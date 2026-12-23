@@ -1,0 +1,333 @@
+# Collab app – Worker module
+
+Dec 21, 2026
+
+## Summary
+
+The Worker module does everything slow or deferred: search indexing, notifications, virus scanning and thumbnails for uploads, canvas thumbnails and exports, and retention clean-up. It is the `worker` package of the Spring Modulith app. Its Kafka consumers and scheduled jobs run only in the `worker` deployment; its read APIs (search, notifications) are served by the `app` deployment. It owns the `worker` schema. Shared rules are in **Collab app – shared contracts and conventions**.
+
+## Responsibilities and non-goals
+
+The Worker owns the search index, notification records, push subscriptions and job processing. It never writes another module’s tables: results go back through Kafka (`collab.jobs-results.v1`) or through module APIs.
+
+Not in scope: email notifications, full-text search inside uploaded files (only file names), OpenSearch (later, behind the same search API).
+
+## Dependencies
+
+| Direction | Party | How | For |
+| --- | --- | --- | --- |
+| Consumes | `collab.messages.v1`, `collab.canvas.v1`, `collab.assets.v1`, `collab.workspaces.v1`, `collab.notifications.v1` | Spring Kafka | All jobs |
+| Publishes | `collab.notifications.v1`, `collab.jobs-results.v1` | `KafkaTemplate` (direct, after the job’s own transaction) | Push requests, job results |
+| Calls | `auth`, `messaging` (`ChannelAccess`, MessagingRetention), `canvas` (`DocumentAccess`, `CanvasRetention`), `assets` (`AssetsApi`, `AssetRetention`) | In process | Access filtering, retention |
+| Calls | PostgreSQL `worker` schema | JPA, `JdbcClient` | Search index, notifications |
+| Calls | Redis | Lettuce | Presence check, `notification.created` on `chat:user:{userId}` |
+| Calls | Object storage | AWS SDK v2 | Read uploads, write thumbnails and exports, purge |
+| Calls | ClamAV (`clamd`) | TCP `INSTREAM` | Virus scanning |
+| Calls | Canvas render service | HTTP (internal) | Canvas thumbnails and exports (see below) |
+| Calls | Web push services | HTTPS, VAPID | Push delivery |
+
+`worker` depends on the other modules; no module depends on `worker`.
+
+## Jobs
+
+| Job | Consumer group or schedule | Input | Output |
+| --- | --- | --- | --- |
+| Search indexer | `collab-worker-search` | Message, canvas and workspace events | `search_entries` rows |
+| Notifier | `collab-worker-notify` | `MessageCreated` | `notifications` rows, Redis live event, `NotificationRequested` |
+| Push sender | `collab-worker-push` | `NotificationRequested` | Web push |
+| Asset processor | `collab-worker-assets` | `AssetUploaded` | Scan, metadata, thumbnails, `AssetProcessed`, file-name index entry |
+| Canvas renderer | `collab-worker-canvas` | `CanvasUpdated`, `ExportRequested` | Thumbnails, exports, `ThumbnailCreated`, `ExportCompleted` |
+| Retention | Daily 02:30 Europe/Brussels, ShedLock | Module retention APIs | Purged rows and objects |
+| Clean-up | Hourly, ShedLock | Stale uploads, old `processed_events` | Deleted rows |
+
+## Domain model and ports
+
+The Worker is mostly orchestration, so most of its logic sits in application services; the domain holds the few real rules.
+
+### Aggregates
+
+| Aggregate | Identity | Invariants |
+| --- | --- | --- |
+| `SearchEntry` | Source entity id | Only a newer `sourceVersion` may replace content; `kind` and container never change |
+| `Notification` | `NotificationId` | Unique per user, source event and kind; can be marked read once |
+| `PushSubscription` | Endpoint URL | Belongs to one user; removed when the push service answers 404 or 410 |
+| `NotificationSettings` | `UserId` | Quiet hours need both start and end |
+
+### Domain services
+
+- `NotificationKindPolicy` – DM beats mention beats thread reply; builds title, body (200 chars) and link.
+- `PushPolicy` – push or not, from presence, settings, quiet hours (in the user’s time zone) and throttling state.
+- `SearchTextBuilder` – replaces mentions with names and trims document text to 100 KB.
+- `SnippetSanitizer` – keeps only `<mark>` in snippets.
+- `RetentionSchedule` – cutoff dates from the rules table.
+
+### Application services (inbound ports)
+
+| Port | Use cases | Service |
+| --- | --- | --- |
+| `IndexContent` | `onMessageCreated/Edited/Deleted`, `onCanvasUpdated`, `onDocumentDeleted`, `onFileReady`, `onAssetDeleted`, `onWorkspaceDeleted` | `SearchIndexingService` |
+| `SearchContent` | `search(user, workspace, query)` | `SearchQueryService` |
+| `Notify` | `onMessageCreated`, `onDocumentShared` | `NotifierService` |
+| `DeliverPush` | `deliver(NotificationRequested)` | `PushDeliveryService` |
+| `ManageNotifications` | List, mark read, settings, push subscriptions, VAPID key | `NotificationService` |
+| `ProcessAsset` | `process(AssetUploaded)` | `AssetProcessingService` |
+| `RenderCanvas` | `thumbnail(CanvasUpdated)`, `export(ExportRequested)` | `CanvasRenderService` |
+| `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
+
+### Outbound ports and adapters
+
+| Port | Adapter |
+| --- | --- |
+| `SearchIndex` (upsert, delete, query with ACL filter) | `adapter.out.persistence` (PostgreSQL full text); later an OpenSearch adapter behind the same port |
+| `NotificationRepository`, `PushSubscriptionRepository`, `NotificationSettingsRepository`, `ProcessedEvents` | `adapter.out.persistence` |
+| `PresenceLookup`, `PushThrottle`, `LiveNotifier`, `RenderThrottle` | `adapter.out.redis` |
+| `PushGateway` | `adapter.out.webpush` |
+| `VirusScanner` | `adapter.out.clamav` (clamd `INSTREAM`) |
+| `ContentTypeDetector` | `adapter.out.tika` |
+| `Thumbnailer` | `adapter.out.imaging` (libvips CLI, PDFBox) |
+| `CanvasRenderer` | `adapter.out.render` (HTTP client for `canvas-render`) |
+| `ObjectStore` | `adapter.out.s3` |
+| `JobResultPublisher`, `NotificationRequestPublisher` | `adapter.out.kafka` (Avro) |
+| `ReadableContainers` | `adapter.out.modules` → `messaging.ChannelAccess`, `canvas.DocumentAccess` |
+| `CanvasSnapshots` | `adapter.out.modules` → `canvas` module API |
+| `ModuleRetention` | `adapter.out.modules` → `MessagingRetention`, `CanvasRetention`, `AssetRetention` |
+| `LegalHolds`, `UserDirectory`, `AuditTrail` | `adapter.out.modules` → `auth` |
+
+Inbound adapters: `adapter.in.kafka` (one listener class per consumer group, `@Profile("worker")`, mapping Avro records to commands), `adapter.in.scheduling` (retention and clean-up, ShedLock, `worker` role), `adapter.in.web` (search and notification APIs, `app` role).
+
+## Search
+
+Search starts as PostgreSQL full-text search in the `worker` schema, behind an API that can later switch to OpenSearch without client changes. Users find messages, canvas documents (by title and text) and files (by name), filtered to what they can read.
+
+### Index table
+
+```sql
+create extension if not exists unaccent;
+create extension if not exists pg_trgm;
+
+create table search_entries (
+  id            uuid primary key,              -- same id as the source entity
+  workspace_id  uuid not null,
+  kind          text not null check (kind in ('MESSAGE','DOCUMENT','FILE')),
+  container_id  uuid not null,                 -- channelId, documentId, or the asset's ownerId
+  container_kind text not null check (container_kind in ('CHANNEL','DOCUMENT')),
+  author_id     uuid,
+  title         text,                          -- document title or file name
+  body          text,                          -- message text or document plain text
+  source_version bigint not null,              -- event time (ms) or snapshotVersion; older updates are ignored
+  created_at    timestamptz not null,
+  updated_at    timestamptz not null,
+  tsv           tsvector generated always as (
+                  setweight(to_tsvector('simple', worker.f_unaccent(coalesce(title,''))), 'A') ||
+                  setweight(to_tsvector('simple', worker.f_unaccent(coalesce(body,''))), 'B')) stored
+);
+create index on search_entries using gin (tsv);
+create index on search_entries using gin (title gin_trgm_ops);
+create index on search_entries (workspace_id, kind, created_at desc);
+```
+
+The `simple` configuration (no stemming) is used because chat at the company mixes Dutch, French and English. `unaccent` needs an immutable wrapper function for the generated column; the migration defines `worker.f_unaccent(text)`.
+
+### Indexing rules
+
+| Event | Action |
+| --- | --- |
+| `MessageCreated` | Upsert a `MESSAGE` entry; `body` = text with `<@id>` mentions replaced by display names |
+| `MessageEdited` | Update `body` if `source_version` is newer |
+| `MessageDeleted` | Delete the entry |
+| `CanvasUpdated` | Upsert a `DOCUMENT` entry with `title` and `plainText` if `snapshotVersion` is newer |
+| `DocumentDeleted` | Delete the entry and `FILE` entries whose container is the document |
+| Asset processed clean (in the asset processor) | Upsert a `FILE` entry with the file name |
+| `AssetDeleted` | Delete the entry |
+| `ChannelChanged` (archived) | No change; archived channels stay searchable |
+| `WorkspaceDeleted` | Delete all entries of the workspace |
+
+Upserts use `insert ... on conflict (id) do update ... where search_entries.source_version < excluded.source_version`, so replays and reordering are harmless.
+
+### Query API
+
+Served by the `app` deployment from `worker.web`; spec in `contracts/openapi/worker.yaml`.
+
+`GET /api/v1/workspaces/{wsId}/search?q=&kind=&containerId=&authorId=&before=&after=&cursor=&limit=`
+
+1. Check the caller is a workspace member.
+2. Get readable containers: `ChannelAccess.readableChannelIds(user, ws)` and `DocumentAccess.readableDocumentIds(user, ws)` (both cached 60 s).
+3. Query `search_entries` with `tsv @@ websearch_to_tsquery('simple', f_unaccent(:q))` and `container_id = any(:readable)`, ranked by `ts_rank_cd` then newest. For queries under 3 characters, or with no full-text hits for `FILE`, fall back to trigram similarity on `title`.
+4. Return `{ items: [{ kind, id, containerId, title, snippet, authorId, createdAt }], nextCursor }`. Snippets come from `ts_headline` with `<mark>` tags, max 200 characters; the client renders only `<mark>`.
+
+Target: p95 under 300 ms with 5 million entries. If that slips, the OpenSearch switch replaces step 3 only.
+
+## Notifications
+
+Notifications are in-app first, with web push for people who are not looking at the app. Email is out of scope.
+
+### Data model
+
+```sql
+create table notifications (
+  id            uuid primary key,
+  workspace_id  uuid not null,
+  user_id       uuid not null,
+  kind          text not null check (kind in ('MENTION','DM','THREAD_REPLY','DOC_SHARED')),
+  title         text not null,               -- "Ada in #design"
+  body          text not null,               -- first 200 chars, mentions resolved
+  link          text not null,               -- app path, e.g. /w/{slug}/c/{channelId}/m/{messageId}
+  source_event_id uuid not null,
+  read_at       timestamptz,
+  created_at    timestamptz not null default now(),
+  unique (user_id, source_event_id, kind)
+);
+create index on notifications (user_id, created_at desc);
+
+create table push_subscriptions (
+  id          uuid primary key,
+  user_id     uuid not null,
+  endpoint    text not null unique,
+  p256dh      text not null,
+  auth        text not null,
+  user_agent  text,
+  created_at  timestamptz not null default now(),
+  last_success_at timestamptz
+);
+
+create table notification_settings (
+  user_id       uuid primary key,
+  push_enabled  boolean not null default true,
+  quiet_from    time,                          -- in the user's timezone
+  quiet_to      time,
+  updated_at    timestamptz not null
+);
+
+create table processed_events (
+  consumer_group text not null,
+  event_id       uuid not null,
+  processed_at   timestamptz not null default now(),
+  primary key (consumer_group, event_id)
+);
+```
+
+### Notifier flow (`MessageCreated`)
+
+1. Skip if `eventId` is already in `processed_events` for `collab-worker-notify`.
+2. For each id in `notifyUserIds`: decide the kind (DM beats mention beats thread reply) and insert a `notifications` row; the unique key makes replays harmless.
+3. Publish `notification.created` on Redis `chat:user:{userId}` so open clients update the bell at once.
+4. If `presence:user:{userId}` is missing or `away`, publish `NotificationRequested` to `collab.notifications.v1`.
+5. Record `processed_events` in the same transaction as steps 1–2, and publish steps 3–4 after commit.
+
+`DOC_SHARED` notifications come from a `DocumentShared` canvas event, defined in the Canvas doc.
+
+### Push sender (`NotificationRequested`)
+
+1. Skip if the user has `push_enabled = false`, is in quiet hours, or has no subscriptions.
+2. Collapse bursts: at most one push per user per channel every 30 s (Redis key `push:throttle:{userId}:{containerId}`, TTL 30 s); later ones in the window are dropped, the in-app record remains.
+3. Send with the `nl.martijndwars:web-push` library (VAPID keys from a Secret), payload `{ title, body, link, notificationId }`, TTL 1 hour, urgency `normal` (DMs `high`).
+4. HTTP 404 or 410 deletes the subscription; 429 and 5xx are retried by the consumer’s error handler.
+
+Push payloads contain the message preview. If that is not acceptable for internal data, send `"New message in #channel"` instead (open question).
+
+### API
+
+Served by the `app` deployment.
+
+| Method and path | Behaviour |
+| --- | --- |
+| `GET /api/v1/notifications?unread=&cursor=` | Caller’s notifications across workspaces, newest first, with an `unreadCount` |
+| `POST /api/v1/notifications/read` | Body `{ ids[] }` or `{ all: true }` |
+| `GET /api/v1/notifications/settings` / `PUT` | Push on or off, quiet hours |
+| `POST /api/v1/notifications/push-subscriptions` | Body = the browser’s `PushSubscription` JSON; upsert by endpoint |
+| `DELETE /api/v1/notifications/push-subscriptions?endpoint=` | Remove (on sign-out or when the user turns push off) |
+| `GET /api/v1/notifications/vapid-public-key` | Public key for `pushManager.subscribe` |
+
+## Asset processing
+
+For each `AssetUploaded`:
+
+1. Stream the object from `collab-uploads` to a temp file (worker pods have a 2 GB `emptyDir`), computing SHA-256 on the way.
+2. Scan with ClamAV: stream to `clamd` with `INSTREAM` (a `clamav` Deployment with a Service, signatures updated by `freshclam`; 60 s timeout).
+3. If infected: delete the object, publish `AssetProcessed { scanStatus: INFECTED }`, stop.
+4. Detect the real content type with Apache Tika (`tika-core` detector, magic bytes only).
+5. Images (PNG, JPEG, GIF first frame, WebP, under 50 megapixels): make 256 px and 1024 px WebP thumbnails (longest side) with libvips (`vipsthumbnail` in the worker image), record width and height. PDFs: render page 1 with PDFBox at 150 DPI, then thumbnail the same way.
+6. Upload thumbnails to `collab-thumbnails`, publish `AssetProcessed { scanStatus: CLEAN, thumbnailKeys, width, height, sha256, detectedContentType }`, and upsert the `FILE` search entry.
+
+Scan errors (ClamAV down, timeout) are retried by the error handler; after the retries the job publishes `scanStatus: FAILED` so the asset does not hang.
+
+## Canvas thumbnails and exports
+
+RFC-0001 leaves thumbnails and exports open: rendering from the JSON projection would mean re-implementing the PixiJS renderer on the server. **Proposed – confirm:** render with the real frontend code in a headless browser, the first alternative the RFC lists.
+
+- `canvas-render` is a small internal Node service (in the `sync/` pnpm workspace, its own Deployment, not exposed by the ingress) running Playwright with Chromium.
+- It serves a render-only page built from `web/` (`/render.html`, the same PixiJS scene code, no editor UI). `POST /render` with `{ snapshot (base64 Yjs state), format: "png" | "pdf", pageId?, width?, scale?, assetUrls: { assetId: presignedUrl } }` loads the snapshot into the page, waits for the scene’s `rendered` signal, and returns a PNG (`canvas.toBlob`) or a PDF (`page.pdf` of the rendered image). SVG export is not offered in v1.
+- Chromium runs with `--use-gl=swiftshader` (software WebGL), a pool of 2 pages per pod, 30 s timeout per render.
+- `CanvasUpdated`: at most once per document per 60 s (Redis throttle key), the Worker fetches the snapshot through `CanvasSnapshots`, renders a 1024 px PNG, converts it to WebP, stores `collab-thumbnails/{workspaceId}/{documentId}/1024.webp`, and publishes `ThumbnailCreated`.
+- `ExportRequested`: fetch that `snapshotVersion`, render, store in `collab-exports`, publish `ExportCompleted` (with `objectKey` or `error`). Exports expire after 7 days (bucket lifecycle rule).
+
+The other RFC-0001 alternative, clients uploading a thumbnail when they close a document, needs no extra service but leaves exports and documents edited in single-user mode without a server path; it stays the fallback if the headless browser proves too heavy.
+
+## Retention
+
+The daily job calls each module’s retention API; modules delete their own rows, and the Worker deletes the objects they return.
+
+```java
+// provided by messaging, canvas, assets (root package of each)
+public interface MessagingRetention { int purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces); }
+public interface CanvasRetention    { List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces); } // returns object keys
+public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces);
+                                      int expireStaleUploads(Instant cutoff); }
+```
+
+| Rule | Cutoff |
+| --- | --- |
+| Soft-deleted messages, documents and assets | 30 days after `deleted_at` |
+| Workspaces deleted by the owner | 30 days, then every row and object of the workspace |
+| Uploads never completed | 24 hours |
+| `processed_events` | 14 days |
+| Notifications | 90 days |
+
+`skipWorkspaces` is every workspace under legal hold (from `WorkspaceDirectory`). Each purge runs in batches of 1,000 rows per transaction. Counts per workspace are written to the Auth audit log through an `AuditApi` that the `auth` module exposes (Proposed – confirm).
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WORKER_CONCURRENCY_<GROUP>` | `3` | Listener threads per consumer group per pod |
+| `CLAMD_HOST`, `CLAMD_PORT` | `clamav`, `3310` | ClamAV daemon |
+| `CLAMD_TIMEOUT` | `PT60S` | Scan timeout |
+| `CANVAS_RENDER_URL` | `http://canvas-render:8080` | Render service |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | – | Web push keys; subject is a `mailto:` address |
+| `RETENTION_CRON` | `0 30 2 * * *` | Daily retention run (Europe/Brussels) |
+| `RETENTION_SOFT_DELETE_DAYS` | `30` | Purge delay |
+| `NOTIFICATIONS_KEEP_DAYS` | `90` | Notification history |
+| `WORKER_TMP_DIR` | `/tmp/worker` | Scratch space for files |
+
+## Errors and resilience
+
+- Every consumer is idempotent (unique keys, `source_version` checks, or `processed_events`). Kafka offsets are committed after the job’s transaction commits; results published after commit can repeat on redelivery, and their consumers are idempotent too.
+- Retries: 3 attempts with 1 s, 5 s and 30 s backoff, then the dead-letter topic. A DLT message count above 0 raises an alert; an admin endpoint `POST /actuator/dlt/{topic}/replay` (management port only) republishes them.
+- Poison input (bad Avro, missing asset object) goes straight to the DLT.
+- Long jobs (scans, renders) run with `max.poll.interval.ms` = 10 minutes so Kafka does not rebalance mid-job.
+- If `canvas-render` is down, thumbnails lag and exports fail with `ExportCompleted { status: FAILED }` after retries; chat and editing are unaffected.
+
+## Observability
+
+- Metrics: consumer lag per group (scaling signal), `worker_job_duration_seconds{job}`, `worker_job_failures_total{job}`, `worker_dlt_messages_total{topic}`, `worker_push_sent_total{result}`, `worker_scan_infected_total`, `worker_retention_purged_total{kind}`, `search_query_seconds`.
+- Traces continue from the `traceparent` Kafka header, so a message send and its notification show as one trace.
+
+## Testing
+
+- **Unit:** notification kind rules, push throttling, quiet hours across time zones, search query building and snippet sanitising, retention cutoffs and legal-hold skipping.
+- **Module:** `@ApplicationModuleTest` with PostgreSQL, Redis and Kafka Testcontainers plus Apicurio; publish Avro events and assert index rows, notifications and results. Replay the same events twice and assert no duplicates.
+- **Asset pipeline:** ClamAV Testcontainer with the EICAR test file (must be quarantined), sample PNG, JPEG, WebP and PDF thumbnails, a mislabelled file.
+- **Search:** seed 100,000 entries; check ACL filtering (a user never sees a channel they cannot read), accents (`cafe` finds `café`), mixed languages, and p95 under 300 ms on CI hardware.
+
+## Build and deploy
+
+- Code: `app/src/main/java/com/<company>/collab/worker/` `in the hexagonal layout from the shared contracts doc, with one sub-package per capability (search, notify, push, assetprocessing, canvasrender, retention) under domain.model, application.port and application.service`.
+- Runs in the `worker` deployment of the `collab-app` image (which also contains `vips` and fonts for PDF rendering). Scale with KEDA on Kafka consumer lag: 1–6 pods, target lag 100 per partition.
+- Additional deployments: `clamav` (1 replica, 2 GB memory) and `canvas-render` (if confirmed).
+
+## Open questions
+
+- [ ] Approve `canvas-render` as a new Node service, or should thumbnails and exports be made in the browser and uploaded?
+- [ ] Should push notifications include message text, or only “New message in #channel”?
+- [ ] Is 90 days of notification history right?
+- [ ] Add `DocumentShared` to the canvas events in the shared contracts doc (needed for `DOC_SHARED` notifications).

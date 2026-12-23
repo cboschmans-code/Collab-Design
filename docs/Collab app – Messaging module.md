@@ -1,0 +1,369 @@
+# Collab app – Messaging module
+
+Dec 21, 2026
+
+## Summary
+
+The Messaging module runs chat: channels, DMs, threads, messages, reactions, read state and presence, delivered live over STOMP WebSockets. It is the `messaging` package of the Spring Modulith app, owns the `messaging` schema, and fans out live traffic across app instances through Redis pub/sub. Shared rules are in **Collab app – shared contracts and conventions**.
+
+## Responsibilities
+
+- Channels (public, private), DMs (1:1 and group DMs of up to 9 people) and channel membership.
+- Messages: send, edit, delete, threads (one level), reactions, @mentions, file attachments by asset id.
+- Read state and unread counts per member per channel.
+- Presence (online, away, offline) and typing indicators.
+- Live delivery over STOMP, across every app instance.
+- Publishing message events so the Worker can index them and send notifications.
+- Answering access questions for other modules (`ChannelAccess`), and providing the AssetAccessPolicy bean for channel attachments.
+
+## Non-goals
+
+- Search queries and notification delivery (Worker).
+- File storage (Assets); Messaging stores only asset ids.
+- Message formatting beyond a Markdown subset rendered by the client (bold, italic, code, links, lists, quotes).
+- Bots, slash commands, integrations and scheduled messages in v1.
+
+## Dependencies
+
+| Direction | Party | How | For |
+| --- | --- | --- | --- |
+| Calls | `auth` module API | In process | Workspace roles, user profiles, legal hold |
+| Calls | `assets` module API | In process | Check attachments exist and belong to the workspace |
+| Calls | PostgreSQL `messaging` schema | JPA, jOOQ for reads | All chat data |
+| Calls | Redis | Lettuce | Fan-out, presence, permission cache, rate limits |
+| Publishes | Kafka `collab.messages.v1` | Modulith externalization | Message and channel events |
+| Listens | `auth` events | `@ApplicationModuleListener` | `MemberRemoved`, `WorkspaceDeleted` |
+| Called by | Web app | REST, STOMP | Everything chat |
+| Called by | `worker module` | `ChannelAccess` API | Can a user read this channel? Who are its members? |
+
+## Module API
+
+```java
+public interface ChannelAccess {
+    boolean canRead(UUID userId, UUID channelId);
+    boolean canPost(UUID userId, UUID channelId);
+    Set<UUID> readableChannelIds(UUID userId, UUID workspaceId);   // cached 60 s
+    List<UUID> memberIds(UUID channelId);
+}
+
+// Application events, @Externalized to collab.messages.v1 keyed by channelId
+public record MessageCreated(UUID workspaceId, UUID messageId, UUID channelId, UUID threadRootId,
+        UUID authorId, String text, List<UUID> mentionedUserIds,
+        List<UUID> notifyUserIds, List<UUID> assetIds) {}
+public record MessageEdited(UUID workspaceId, UUID messageId, UUID channelId, String text,
+        List<UUID> mentionedUserIds) {}
+public record MessageDeleted(UUID workspaceId, UUID messageId, UUID channelId) {}
+public record ChannelChanged(UUID workspaceId, UUID channelId, String name,
+        ChannelVisibility visibility, boolean archived) {}
+```
+
+## Domain model and ports
+
+### Aggregates
+
+| Aggregate | Identity | Holds | Invariants |
+| --- | --- | --- | --- |
+| `Channel` | `ChannelId` | Workspace, kind (channel or DM), `ChannelName`, topic, visibility, DM key, archived | Name unique per workspace (repository check); DMs have no name, are private, and cannot be renamed or archived; an archived channel accepts no new messages |
+| `ChannelMembership` | (`ChannelId`, `UserId`) | Role, last read message id, muted | Last read only moves forward; the last channel owner cannot leave a non-DM channel without handing over (workspace admins can always act) |
+| `Message` | `MessageId` (UUIDv7) | Channel, thread root, author, `MessageText`, mentions, attachments, reply count, last reply time, edited and deleted timestamps | Only the author edits, within the edit window; a deleted message cannot be edited; replies cannot have replies; text 1–40,000 chars |
+| `Reaction` | (`MessageId`, `Emoji`, `UserId`) | Created at | One reaction per user per emoji per message |
+
+A reply changes two aggregates: the new reply `Message` and its root (`replyCount`, `lastReplyAt`, participants). The application service saves both in one transaction; this is the one accepted exception to one-aggregate-per-transaction, because thread counts must never drift.
+
+Value objects: `ChannelName`, `ChannelTopic`, `MessageText`, `Mention`, `Emoji`, `DmKey`, `ClientMessageId`, `PresenceStatus`.
+
+Domain events: `ChannelCreated`, `ChannelUpdated`, `MemberJoinedChannel`, `MemberLeftChannel`, `MessagePosted`, `MessageEditedEvent`, `MessageRemoved`, `ReactionToggled`, `ReadMarkerMoved`.
+
+### Domain services
+
+- `MentionParser` – extracts `<@userId>`, `@here` and `@channel` from text.
+- `NotificationAudiencePolicy` – builds `notifyUserIds` from mentions, DM members, thread participants and mute settings.
+- `BroadcastMentionPolicy` – who may use `@here` / `@channel` in large channels.
+- `ChannelAccessPolicy` – read and post rules from channel visibility, membership, workspace role and archive state.
+- `DmKeyFactory` – a stable key from the sorted member ids.
+
+### Application services (inbound ports)
+
+| Port | Use cases | Service |
+| --- | --- | --- |
+| `ManageChannels` | `create`, `createOrGetDm`, `rename`, `setTopic`, `archive`, `unarchive` | `ChannelService` |
+| `ManageChannelMembers` | `join`, `leave`, `add`, `remove`, `removeFromWorkspace(userId, wsId)` | `ChannelMembershipService` |
+| `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `MessageService` |
+| `React` | `addReaction`, `removeReaction` | `ReactionService` |
+| `TrackReading` | `markRead` | `ReadStateService` |
+| `QueryChat` | Channel lists with unread counts, history pages, thread pages, members | `ChatQueryService` |
+| `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `PresenceService` |
+| `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `ChannelAccessService` |
+
+### Outbound ports and adapters
+
+| Port | Kind | Adapter |
+| --- | --- | --- |
+| `ChannelRepository`, `ChannelMembershipRepository`, `MessageRepository`, `ReactionRepository` | Domain repository | `adapter.out.persistence` (JPA + MapStruct) |
+| `ChatQueries` | Query port (unread counts, history, reaction summaries) | `adapter.out.persistence` (jOOQ) |
+| `LiveEventBroadcaster` | Publish to a channel, a user, or a workspace’s presence | `adapter.out.redis` |
+| `PresenceStore` | Heartbeats, online lists | `adapter.out.redis` |
+| `PermissionCache` | Cached access decisions | `adapter.out.redis` |
+| `WorkspaceMembership` | Workspace role, user profiles, legal hold | `adapter.out.modules` → `auth.WorkspaceDirectory` |
+| `AttachmentValidator` | Check assets can be attached | `adapter.out.modules` → `assets.AssetsApi` |
+| `IntegrationEventPublisher` | Publish `MessageCreated` etc. | `adapter.out.events` |
+
+### Inbound adapters
+
+- `adapter.in.web` – REST controllers.
+- `adapter.in.ws` – STOMP `@MessageMapping` handlers, the `ChannelInterceptor` that authenticates `CONNECT` and authorises `SUBSCRIBE` / `SEND` via `CheckChannelAccess`, and the session registry.
+- `adapter.in.redis` – the fan-out subscriber: subscribes to Redis channels for locally connected users and forwards to the local STOMP broker. It is infrastructure only and calls no use cases.
+- `adapter.in.events` – listeners for `auth.MemberRemoved` and `auth.WorkspaceDeleted`, calling `ManageChannelMembers`; listener for `auth:access-changed` (Redis) evicting `PermissionCache`.
+- `adapter.in.api` – `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy`.
+- `adapter.in.scheduling` – presence expiry (ShedLock).
+
+## REST API
+
+Schemas in `contracts/openapi/messaging.yaml`. Writes can go over REST or STOMP; the web app uses STOMP for sending messages and REST for everything else.
+
+| Method and path | Access | Behaviour |
+| --- | --- | --- |
+| `GET /api/v1/workspaces/{wsId}/channels?joined=true` | Member | Channels the caller is in, with unread count and last message time. `joined=false` lists joinable public channels. |
+| `POST /api/v1/workspaces/{wsId}/channels` | Member+ | Create. Body `{ name, topic?, visibility, memberIds? }`. Names are lowercase, 1–80 chars, `[a-z0-9-_]`, unique per workspace. |
+| `POST /api/v1/workspaces/{wsId}/dms` | Any role | Body `{ userIds[] }` (1–8 others). Returns the existing DM for the same set of people if one exists. |
+| `GET /api/v1/channels/{id}` | Reader | Channel details and member count. |
+| `PATCH /api/v1/channels/{id}` | Channel owner, workspace admin | Rename, change topic, archive or unarchive. |
+| `GET /api/v1/channels/{id}/members?cursor=` | Reader | Members. |
+| `POST /api/v1/channels/{id}/members` | Channel owner (private); self (public) | Add members, or join. |
+| `DELETE /api/v1/channels/{id}/members/{userId}` | Channel owner, self | Remove or leave. |
+| `GET /api/v1/channels/{id}/messages?before=&after=&around=&limit=` | Reader | Top-level messages, newest first, with reaction summaries and thread reply counts. Cursor by message id (UUIDv7 sorts by time). |
+| `GET /api/v1/messages/{id}/replies?cursor=` | Reader | Thread replies, oldest first. |
+| `POST /api/v1/channels/{id}/messages` | Poster | Body `{ clientId, text, threadRootId?, assetIds? }`. Same behaviour as the STOMP send. |
+| `PATCH /api/v1/messages/{id}` | Author | Edit text. Allowed for 24 hours (Proposed – confirm). |
+| `DELETE /api/v1/messages/{id}` | Author, workspace admin | Soft delete; shown as “message deleted” in threads. |
+| `PUT /api/v1/messages/{id}/reactions/{emoji}` | Reader | Add own reaction; idempotent. `emoji` is a Unicode emoji or shortcode, max 64 chars. |
+| `DELETE /api/v1/messages/{id}/reactions/{emoji}` | Reader | Remove own reaction. |
+| `PUT /api/v1/channels/{id}/read` | Reader | Body `{ lastReadMessageId }`. Only moves forward. |
+
+“Reader” = `ChannelAccess.canRead`; “Poster” = `canPost` (readers of non-archived channels).
+
+## WebSocket protocol (STOMP)
+
+Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-memory broker handles subscriptions on each instance; Redis pub/sub moves events between instances (see key flows).
+
+**Connect:** `CONNECT` with header `Authorization: Bearer <token>`. Heartbeats 10 000 ms both ways. On an expired token, the server sends an `ERROR` frame with `message:TOKEN_EXPIRED` and closes; the client refreshes and reconnects.
+
+**Client sends** (`SEND`):
+
+| Destination | Body | Effect |
+| --- | --- | --- |
+| `/app/channels/{id}/messages` | `{ clientId, text, threadRootId?, assetIds? }` | Send a message. Acknowledged on `/user/queue/acks`. |
+| `/app/channels/{id}/typing` | `{}` | Typing indicator, at most once every 3 s per channel. |
+| `/app/presence` | `{ status: "online" \| "away" }` | Heartbeat every 25 s and on status change. |
+| /app/auth | { token } | Replace the session’s token after a refresh. The server verifies it (same user) and extends the session; otherwise it closes the session with TOKEN\_EXPIRED 60 s after the old token’s expiry. |
+
+**Client subscribes:**
+
+| Destination | Receives |
+| --- | --- |
+| `/topic/channels/{id}` | Events for one channel. Subscribe allowed only if `canRead`; the web app subscribes to the open channel and its open thread. |
+| `/user/queue/events` | Everything for the caller across channels: unread changes, new DMs, membership changes, mentions. |
+| `/user/queue/acks` | `{ clientId, messageId, createdAt }` or `{ clientId, error }` for each send. |
+| `/topic/workspaces/{wsId}/presence` | Presence changes for members of the workspace. |
+
+**Event envelope** (same as the Redis payload): `{ "type", "id", "ts", "data" }`.
+
+| `type` | `data` |
+| --- | --- |
+| `message.created` | Full message DTO |
+| `message.edited` | `{ messageId, channelId, text, editedAt }` |
+| `message.deleted` | `{ messageId, channelId }` |
+| `reaction.changed` | `{ messageId, emoji, count, userIds (first 20) }` |
+| `thread.updated` | `{ rootId, replyCount, lastReplyAt, participantIds (first 5) }` |
+| `typing` | `{ channelId, userId }` |
+| `channel.updated` | Channel DTO |
+| `channel.member-joined`, `channel.member-left` | `{ channelId, userId }` |
+| `unread.changed` | `{ channelId, unreadCount, mentionCount }` |
+| `presence.changed` | `{ userId, status }` |
+| `access.revoked` | `{ channelId? , workspaceId? }`; the client drops that channel or workspace |
+| channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou } on /user/queue/events, for channels the client is not viewing |
+
+Clients de-duplicate by `id` and handle unknown types by ignoring them.
+
+## Data model
+
+Schema `messaging`. Migrations in `db/migration/messaging/`.
+
+```sql
+create table channels (
+  id             uuid primary key,
+  workspace_id   uuid not null,
+  kind           text not null check (kind in ('CHANNEL','DM')),
+  name           text,                       -- null for DMs
+  topic          text,
+  visibility     text not null check (visibility in ('PUBLIC','PRIVATE')),  -- DMs are PRIVATE
+  dm_key         text,                       -- sorted member ids joined, DMs only
+  created_by     uuid not null,
+  archived_at    timestamptz,
+  last_message_at timestamptz,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null,
+  version        bigint not null default 0
+);
+create unique index on channels (workspace_id, name) where kind = 'CHANNEL';
+create unique index on channels (workspace_id, dm_key) where kind = 'DM';
+
+create table channel_members (
+  channel_id            uuid not null references channels(id),
+  user_id               uuid not null,
+  workspace_id          uuid not null,
+  role                  text not null check (role in ('OWNER','MEMBER')),
+  last_read_message_id  uuid,
+  muted                 boolean not null default false,
+  joined_at             timestamptz not null default now(),
+  primary key (channel_id, user_id)
+);
+create index on channel_members (user_id, workspace_id);
+
+create table messages (
+  id              uuid primary key,          -- UUIDv7: time-ordered
+  workspace_id    uuid not null,
+  channel_id      uuid not null references channels(id),
+  thread_root_id  uuid references messages(id),
+  author_id       uuid not null,
+  client_id       uuid not null,
+  text            text not null check (length(text) <= 40000),
+  mentions        uuid[] not null default '{}',
+  asset_ids       uuid[] not null default '{}',
+  reply_count     int not null default 0,     -- root messages only
+  last_reply_at   timestamptz,
+  edited_at       timestamptz,
+  deleted_at      timestamptz,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null,
+  version         bigint not null default 0,
+  unique (author_id, client_id)
+);
+create index on messages (channel_id, id desc) where thread_root_id is null;
+create index on messages (thread_root_id, id) where thread_root_id is not null;
+
+create table reactions (
+  message_id  uuid not null references messages(id),
+  user_id     uuid not null,
+  emoji       text not null,
+  created_at  timestamptz not null default now(),
+  primary key (message_id, emoji, user_id)
+);
+
+create table thread_participants (
+  root_id  uuid not null references messages(id),
+  user_id  uuid not null,
+  primary key (root_id, user_id)
+);
+```
+
+Unread counts are computed, not stored: count of top-level messages with `id > last_read_message_id` in the channel, capped at 99 in the response. Mention counts use the `mentions` array with a GIN index, if profiling shows a need.
+
+Edits keep no history in v1 (Proposed – confirm; legal hold may require history).
+
+## Events
+
+| Event | Trigger | `notifyUserIds` |
+| --- | --- | --- |
+| `MessageCreated` | New message or reply | Mentioned members, all other DM members, thread participants (for replies), minus the author and muted members unless mentioned |
+| `MessageEdited` | Text edited | – |
+| `MessageDeleted` | Message deleted | – |
+| `ChannelChanged` | Create, rename, visibility change, archive | – |
+
+`@here` and `@channel` mentions notify every member and are allowed only for channel owners and workspace admins in channels over 20 members.
+
+Messaging listens to:
+
+- `auth.MemberRemoved` → remove the user from all channels in that workspace, publish `access.revoked` to them.
+- `auth.WorkspaceDeleted` → nothing immediately; the Worker purges after 30 days.
+
+## Security
+
+- Every REST call and STOMP frame runs as the user from the JWT. A `ChannelInterceptor` checks `SUBSCRIBE` and `SEND` destinations against `ChannelAccess` before they reach handlers.
+- Unknown channel or no read access returns 404 (REST) or an `ERROR` frame with `NOT_FOUND` (STOMP), so private channel ids are not confirmed.
+- Mentions are written in text as `<@userId>`. The server extracts them, keeps only ids of channel members, and stores them in `mentions`. Text is stored as sent; the client escapes it when rendering.
+- Rate limits: 5 message sends per second per user, 1 typing event per 3 s per channel, 30 reactions per minute.
+- Legal hold: deletes stay soft and are never purged while `WorkspaceDirectory.isUnderLegalHold` is true.
+
+## Key flows
+
+### Sending a message
+
+1. The client sends to `/app/channels/{id}/messages` with a new `clientId` and shows the message as pending.
+2. Messaging checks `canPost`, the rate limit, text length, and that each `assetId` belongs to the workspace and is scanned clean (`AssetsApi`).
+3. In one transaction it inserts the message (a duplicate `(author_id, client_id)` returns the existing row), updates `channels.last_message_at`, updates the thread root and `thread_participants` for replies, and publishes `MessageCreated`.
+4. After commit it publishes `message.created` (and `thread.updated` for replies) on Redis `chat:channel:{id}` and sends the ack to the sender’s `/user/queue/acks`.
+5. Spring Modulith sends `MessageCreated` to Kafka; the Worker indexes it and sends notifications.
+
+### Fan-out across app instances
+
+Each app instance keeps an in-memory map of its connected users and the channels they belong to.
+
+1. When a user connects, the instance loads their channel ids and subscribes to `chat:channel:{id}` for each channel not already subscribed, plus `chat:user:{userId}`. It unsubscribes when the last local user of a channel disconnects. Membership changes update the map.
+2. On a Redis message for a channel, the instance forwards it to local subscribers of `/topic/channels/{id}` (full event) and sends a `channel.activity` to each local member’s `/user/queue/events` (for unread badges), skipping the author.
+3. The sending instance does not deliver locally first; every delivery goes through Redis, so all instances follow one path.
+
+Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `GET /channels/{id}/messages?after=<last id seen>` after any WebSocket or Redis reconnect, and sort and de-duplicate by message id.
+
+### Read state
+
+1. When the user views a channel, the client calls `PUT /channels/{id}/read` with the newest visible message id (debounced to once per 2 s).
+2. Messaging moves `last_read_message_id` forward only, then publishes `unread.changed` on `chat:user:{userId}` so the user’s other devices clear the badge.
+3. On load, the client takes unread counts from `GET /workspaces/{wsId}/channels` and then keeps them up to date from `channel.activity` and `unread.changed`.
+
+### Presence
+
+1. The client sends `/app/presence` every 25 s and on focus or blur (`online` / `away`).
+2. Messaging sets `presence:user:{userId}` (TTL 60 s) and updates `presence:ws:{wsId}` for each of the user’s workspaces. If the status changed, it publishes `presence.changed` on `presence:events:{wsId}`.
+3. A scheduled job every 30 s (one instance at a time, ShedLock) removes users not seen for 60 s from `presence:ws:*` and publishes `offline` for them.
+4. `GET /api/v1/workspaces/{wsId}/presence` returns the current online list for the initial load.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `CHAT_MAX_TEXT_LENGTH` | `40000` | Maximum message length in characters |
+| `CHAT_EDIT_WINDOW` | `PT24H` | How long authors can edit |
+| `CHAT_MAX_DM_MEMBERS` | `9` | Including the creator |
+| `CHAT_SEND_RATE` | `5/s` | Per user |
+| `CHAT_WS_HEARTBEAT_MS` | `10000` | STOMP heartbeats |
+| `CHAT_WS_MAX_SESSIONS_PER_USER` | `10` | Oldest session is closed beyond this |
+| `CHAT_BROADCAST_MENTION_MIN_MEMBERS` | `20` | Channel size above which only owners and admins may use `@here` / `@channel` |
+
+## Errors and resilience
+
+| Situation | Behaviour |
+| --- | --- |
+| Duplicate send (same `clientId`) | Return the existing message in the ack; no second event. |
+| PostgreSQL unavailable | Sends fail with an ack error `UNAVAILABLE`; the client keeps the message pending and retries with backoff (1 s, 2 s, 5 s, then every 10 s). |
+| Redis unavailable | Messages are saved and acked, but live delivery stops. Readiness stays up; clients recover by re-fetching after reconnect. Presence and typing pause. |
+| Kafka unavailable | No effect on chat; event publications stay incomplete and are resubmitted later. |
+| Slow client | Spring’s per-session send buffer limit 512 KB and send time limit 10 s; beyond that the session is closed and the client reconnects and re-fetches. |
+| Instance shutdown | Graceful: stop accepting connections, close WebSockets with code 1012 (service restart), drain within 30 s. Clients reconnect to another instance. |
+
+Ingress must allow WebSocket upgrades on `/ws/chat`, with an idle timeout above 30 s. No sticky sessions are needed.
+
+## Observability
+
+- Metrics: `chat_ws_sessions` (gauge), `chat_messages_sent_total`, `chat_send_latency_seconds` (receive to ack), `chat_fanout_latency_seconds` (Redis publish to local delivery, measured from the envelope `ts`), `chat_redis_subscriptions` (gauge), `chat_send_errors_total{code}`.
+- Traces: the send flow is one trace from the STOMP frame to the Redis publish; the Kafka event carries `traceparent` so Worker spans join it.
+- Logs: never message text. Log `messageId`, `channelId`, `userId`.
+
+## Testing
+
+- **Unit:** mention extraction and filtering, `notifyUserIds` rules (muted, DM, thread, `@here`), DM key building, cursor pagination, permission rules for public, private and archived channels.
+- **Module:** `@ApplicationModuleTest` with PostgreSQL and Redis Testcontainers; `auth` and `assets` APIs mocked. Assert `MessageCreated` is published with the right fields and only after commit.
+- **WebSocket integration:** two app instances in one test (two Spring contexts on random ports) sharing one Redis; a client on each; a message sent on instance A arrives on instance B in under 1 s. Cover reconnect and re-fetch, token expiry, and forbidden subscribe.
+- **Idempotency:** the same `clientId` sent twice creates one row and one event.
+- **Load (before launch):** Gatling or k6 with 2,000 connected clients and 50 messages/s across 200 channels; p95 send-to-delivery under 300 ms.
+
+## Build and deploy
+
+- Code: `app/src/main/java/com/<company>/collab/messaging/` `in the hexagonal layout from the shared contracts doc; STOMP handlers and the interceptor in adapter.in.ws, Redis fan-out subscriptions in adapter.in.redis`.
+- Runs in the `app` role. Scale the app deployment with an HPA on CPU (70%) and a custom metric of WebSocket sessions per pod (target 1,000).
+
+## Open questions
+
+- [ ] Edit history: does legal hold require keeping earlier versions of edited messages?
+- [ ] Should guests be able to start DMs with any member, or only with people in their channels?
+- [ ] Are pinned messages, bookmarks or channel sections needed at launch?
