@@ -6,7 +6,7 @@ Dec 21, 2026
 
 This doc holds every contract that more than one component depends on: repo layout, module rules, API conventions, tokens, permissions, Kafka topics, Avro schemas and Redis keys. Component docs reference it and never redefine these; if a component needs a change here, change this doc first.
 
-The system architecture doc (20 Dec 2026) is the source for domains and data flows, with one change decided on 21 Dec 2026: the five Spring Boot services become modules of one Spring Modulith application. Canvas sync stays a separate Node service. Items marked **Proposed – confirm** are defaults chosen to unblock building; treat them as decided until someone changes them.
+The system architecture doc (20 Dec 2026) is the source for domains and data flows, with one change decided on 21 Dec 2026: the five Spring Boot services become modules of one Spring Modulith application. Canvas sync stays a separate Node service. Error handling follows [Use Vavr for domain validation and use case results](adr/261223-use-vavr-for-domain-validation-and-use-case-results.md), decided on 23 Dec 2026. Items marked **Proposed – confirm** are defaults chosen to unblock building; treat them as decided until someone changes them.
 
 ### Component doc template
 
@@ -66,6 +66,7 @@ messaging/                         # one module; the same shape for auth, canvas
   MessageCreated.java              #   interfaces, DTO records, integration events
   domain/
     model/                         # aggregates, entities, value objects, domain events
+    error/                         # the module's sealed error hierarchy
     service/                       # domain services: pure logic spanning aggregates
     repository/                    # one repository port per aggregate
   application/
@@ -86,25 +87,51 @@ messaging/                         # one module; the same shape for auth, canvas
 
 | Layer | May depend on | Must not use |
 | --- | --- | --- |
-| `domain` | Java, `shared.domain` (ids, `Clock`, base types) | Spring, JPA, Jackson, any adapter or application type |
-| `application` | `domain`, `shared` | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: `@Service`, `@Transactional` |
-| `adapter.in` | `application.port.in`, module API types | Domain repositories or `application.port.out` |
+| `domain` | Java, `io.vavr`, `shared.domain` (ids, `Clock`, base types) | Spring, JPA, Jackson, any adapter or application type |
+| `application` | `domain`, `shared`, `io.vavr` | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: `@Service`, and `@Transactional` only on methods that do not return `Either` |
+| `adapter.in` | `application.port.in`, `domain.error`, `io.vavr`, module API types | Domain repositories or `application.port.out` |
 | `adapter.out` | `application.port.out`, `domain.repository`, `domain.model`, frameworks | `application.port.in`, `application.service` |
-| Module root (API) | `shared` only; plain records and interfaces | Domain or application types in signatures |
+| Module root (API) | `shared` only; plain records and interfaces | Domain, application or Vavr types in signatures |
 
 ### Building blocks
 
-- **Aggregates** are plain Java classes that protect their own invariants. State changes happen only through methods named after the business action (`message.edit(text, editor, now)`), never setters. Other aggregates are referenced by id. One transaction changes one aggregate where possible; cross-aggregate rules go in domain services or are made eventually consistent through events.
-- **Value objects** are records that validate in the constructor (`ChannelName`, `EmailAddress`, `FileSize`).
+- **Aggregates** are plain Java classes that protect their own invariants. State changes happen only through methods named after the business action (`message.edit(text, editor, now)`), never setters. They are created through a static `validateThenCreate(...)` that returns `Validation<Seq<E>, T>`, and a business method that can be refused returns `Either<E, Void>`. Other aggregates are referenced by id. One transaction changes one aggregate where possible; cross-aggregate rules go in domain services or are made eventually consistent through events.
+- **Value objects** are records created through `validateThenCreate(...)` (`ChannelName`, `EmailAddress`, `FileSize`). A record’s constructor cannot be hidden, so it keeps a guard that throws: reaching it with invalid data is a bug.
 - **Domain services** hold rules that do not belong to one aggregate (`OwnershipPolicy`, `MentionParser`). They are pure: no ports, no I/O.
 - **Domain events** are records in `domain.model` collected by the aggregate (`registerEvent(...)`, drained by the application service). They are internal to the module.
-- **Application services** implement one or more use cases from `port/in`: load aggregates through repository ports, call domain methods and services, save, then publish. They own transactions and authorisation checks.
+- **Application services** implement one or more use cases from `port/in`: load aggregates through repository ports, call domain methods and services, save, then publish. They return `Either<E, Void>`, or `Either<E, T>` when the caller needs data back. They own transactions and authorisation checks.
 - **Integration events** (the records in the module root, listed in the Kafka section) are made by the application service from domain events and published through the `IntegrationEventPublisher` port. Its adapter calls Spring’s `ApplicationEventPublisher` inside the transaction, so Spring Modulith’s registry and Kafka externalization work unchanged.
 - **Reads:** list and search screens use query ports in `port/out` (for example `ChannelQueries`) that return DTOs straight from SQL, instead of loading aggregates (light CQRS).
 - **Persistence:** JPA entities live only in `adapter.out.persistence`, mapped to and from aggregates with MapStruct. Aggregates keep a `version` that the mapper copies to the entity for optimistic locking. **Decided 21 Dec 2026:** the domain stays framework-free, at the cost of a second class per aggregate.
 - **Calls between modules:** a module never imports another module’s API directly in its application layer. It defines an outbound port (for example `WorkspaceMembership` in messaging) and an adapter in `adapter.out.modules` that calls the other module’s API. Events from other modules arrive in `adapter.in.events` (`@ApplicationModuleListener`) and become commands on `port/in`.
 
+### Errors and transactions
+
+- **Expected failures are values.** Each module defines its errors as a sealed interface hierarchy of records in `domain.error`. Java requires all permitted types of a sealed interface to be in the same package here, because the app does not use Java modules, so there is one hierarchy per module and no sealed root in `shared`.
+- **Exceptions are for bugs and infrastructure failures** (database down, optimistic lock conflicts). They are not turned into `Left`.
+- **A `Left` rolls the transaction back.** Use cases that write and return `Either` are annotated with `@UseCaseTransaction` from `shared`, not Spring’s `@Transactional`, which commits when a method returns `Left`.
+- `adapter.in` maps each error to a problem-details `code` with an exhaustive `switch` (no `default`), so a new error does not compile until it is mapped.
+
+```java
+public sealed interface MessagingError {
+    sealed interface ChannelError extends MessagingError {
+        record NameTaken(ChannelName name) implements ChannelError {}
+        record Archived(ChannelId id) implements ChannelError {}
+    }
+}
+
+// shared: Transactional is com.emedina.sharedkernel.transactional.Transactional
+@Target({ElementType.METHOD, ElementType.TYPE})
+@Retention(RetentionPolicy.RUNTIME)
+@Transactional(rollbackForWithEither = Object.class)
+public @interface UseCaseTransaction {}
+```
+
+`@UseCaseTransaction` relies on `transactional-either-spring-boot`. Keep `Object.class` as the rule and register the interceptor in our own configuration; the ADR explains why.
+
 ### Verification
+
+- An ArchUnit rule fails the build when a method that returns `Either` carries Spring’s `@Transactional`. One integration test proves that a `Left` returned after a write leaves no row behind.
 
 - Mark code with jMolecules annotations: `@AggregateRoot`, `@ValueObject`, `@DomainEvent`, `@Repository` (jmolecules-ddd) and `@PrimaryPort`, `@SecondaryPort`, `@PrimaryAdapter`, `@SecondaryAdapter` (jmolecules-hexagonal-architecture), set at package level in `package-info.java` where possible.
 - `ModularityTests` runs `ApplicationModules.of(CollabApplication.class).verify()` (module boundaries and cycles) plus ArchUnit with `JMoleculesDddRules.all()`, `JMoleculesArchitectureRules.ensureHexagonal()` and the layer table above as explicit rules.
@@ -143,6 +170,8 @@ The `worker` module’s consumers are only created when the role is `worker` (`@
 | Images | Jib for the app; multi-stage Dockerfile for sync; tagged with the git SHA |
 | Schema migrations | Flyway, per-module folders, run on startup by the `app` role only |
 | Code style | Spotless + google-java-format; ESLint + Prettier |
+| Functional types | Vavr (`io.vavr:vavr`) 1.1.0 |
+| Rollback on `Left` | `io.github.emedina:transactional-either-spring-boot` 1.0.0 (1.1.0 is built for Java 27) |
 | Architecture libraries | jMolecules (ddd, hexagonal-architecture, archunit integration), ArchUnit, MapStruct for entity mapping |
 
 The `contracts` build generates Java classes from Avro with the Gradle Avro plugin and server interfaces from OpenAPI with `openapi-generator` (Spring generator, `interfaceOnly=true`). Controllers implement the generated interfaces so the spec and the code cannot drift.
@@ -167,7 +196,7 @@ All synchronous APIs are REST/JSON over HTTPS, specified OpenAPI-first in `contr
 - **Naming:** plural nouns, kebab-case paths, camelCase JSON fields. Timestamps are ISO-8601 UTC with milliseconds (`2026-12-21T17:45:03.120Z`).
 - **Versioning:** the major version is in the path. Additive changes (new optional fields, new endpoints) need no new version; clients ignore unknown fields.
 - **Pagination:** cursor-based. Requests take `limit` (default 50, max 200) and `cursor`; responses return `{ "items": [...], "nextCursor": "..." | null }`. Cursors are opaque base64url strings.
-- **Errors:** RFC 9457 problem details (`application/problem+json`) with `type`, `title`, `status`, `detail`, `instance` and a `code` extension such as `CHANNEL_NOT_FOUND`. Spring’s `ProblemDetail` produces this.
+- **Errors:** RFC 9457 problem details (`application/problem+json`) with `type`, `title`, `status`, `detail`, `instance` and a `code` extension such as `CHANNEL_NOT_FOUND`. Spring’s `ProblemDetail` produces this. Each expected error maps to one `code`; a failed `Validation` lists every error in one 400 response.
 - **Status codes:** 400 validation, 401 missing or invalid token, 403 permission denied, 404 not found or not visible to the caller, 409 conflict or duplicate `clientId`, 413 payload too large, 429 rate limited, 5xx server errors.
 - **Rate limits:** per user, enforced in the app with Bucket4j backed by Redis. Default 20 requests/s with a burst of 40; message sends 5/s per user.
 - **Headers:** `Authorization: Bearer <access token>` on every call; `traceparent` propagated (W3C Trace Context); `X-Request-Id` echoed back.
