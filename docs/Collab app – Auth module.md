@@ -4,7 +4,7 @@ Dec 21, 2026
 
 ## Summary
 
-The Auth module signs users in through Keycloak, keeps the user and workspace records, and issues the JWTs every other part of the system trusts. It is the `auth` package of the Spring Modulith app and owns the `auth` PostgreSQL schema. Shared rules (token format, roles, Redis keys, topics) are in **Collab app – shared contracts and conventions**; this doc does not repeat them.
+The Auth module signs users in through Keycloak, keeps the user and workspace records, and issues the JWTs every other part of the system trusts. It is the `auth` package of the Spring Modulith app and owns the `auth` PostgreSQL schema. Shared rules (token format, roles, Redis keys, topics) are in **Collab app – shared contracts and conventions**; this doc does not repeat them. Errors follow [Use Vavr for domain validation and use case results](adr/261223-use-vavr-for-domain-validation-and-use-case-results.md).
 
 ## Responsibilities
 
@@ -80,12 +80,46 @@ The current user comes from `shared.security.CurrentUser`, built from the valida
 
 Value objects: `EmailAddress`, `DisplayName`, `WorkspaceSlug`, `WorkspaceName`, `WorkspaceRole`, `RefreshTokenHash`, `IdentityLink`, `ReturnToPath` (same-origin relative paths only).
 
+`User`, `Workspace`, `Membership`, `Invitation` and the value objects are created through `validateThenCreate`. Methods that an invariant can refuse, such as `changeRole`, return `Either<AuthError, Void>`.
+
 Domain events: `MemberJoined`, `MemberLeft`, `MemberRoleChanged`, `WorkspaceDeletedEvent`, `LegalHoldChanged`, `SessionRevoked`.
+
+### Errors
+
+Expected failures are one sealed hierarchy in `domain.error`. No error carries an email address, token or code, because errors may be logged.
+
+```java
+public sealed interface AuthError {
+    sealed interface InvalidInput extends AuthError {
+        record InvalidWorkspaceName() implements InvalidInput {}
+        record InvalidSlug() implements InvalidInput {}
+        record InvalidDisplayName() implements InvalidInput {}
+        record InvalidEmail(int index) implements InvalidInput {}   // position in the request
+        record InvalidReturnTo() implements InvalidInput {}
+    }
+    record InvalidRequest(List<InvalidInput> errors) implements AuthError {} // the failed Validation, as one Left
+
+    sealed interface SignInError extends AuthError {
+        record LoginExpired() implements SignInError {}
+        record UserDisabled() implements SignInError {}
+        record SessionInvalid() implements SignInError {}
+        record SessionRevoked() implements SignInError {}           // a retired token was reused
+        record InvalidClient() implements SignInError {}
+    }
+    sealed interface WorkspaceError extends AuthError {
+        record NotFound() implements WorkspaceError {}              // workspace, member, invitation or session; also when not visible
+        record NotPermitted() implements WorkspaceError {}
+        record SlugTaken() implements WorkspaceError {}
+        record LastOwner() implements WorkspaceError {}
+        record LegalHold() implements WorkspaceError {}
+    }
+}
+```
 
 ### Domain services
 
-- `OwnershipPolicy` – given the current owner count, decides whether a removal, demotion or leave is allowed (`LAST_OWNER` rule).
-- `RolePolicy` – which actor role may grant, change or remove which target role (the roles table in the shared contracts doc).
+- `OwnershipPolicy` – given the current owner count, decides whether a removal, demotion or leave is allowed; returns `Left(LastOwner)` when it is not.
+- `RolePolicy` – which actor role may grant, change or remove which target role (the roles table in the shared contracts doc); returns `Left(NotPermitted)` when it may not.
 - `RefreshTokenRotation` – decides the outcome of a presented token: valid, within the grace window, reused (revoke), unknown.
 
 ### Application services (inbound ports)
@@ -100,6 +134,12 @@ Domain events: `MemberJoined`, `MemberLeft`, `MemberRoleChanged`, `WorkspaceDele
 | `ManageMembers` | `listMembers`, `changeRole`, `remove`, `leave` | `MembershipService` |
 | `ManageInvitations` | `invite(emails, role)`, `list`, `revoke`, `acceptPendingFor(user)` | `InvitationService` |
 | `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `WorkspaceDirectoryService` |
+
+Results follow the shared contracts: commands return `Either<AuthError, Void>`, and use cases that return data return `Either<AuthError, T>`. `QueryWorkspaceDirectory` returns plain values, because its module API does.
+
+- `invite` validates every email before it writes, so one response lists all invalid ones.
+- `acceptPendingFor` skips expired and revoked invitations instead of returning `Left`, so sign-in never fails on an old invitation.
+- `refresh` deletes the session and returns `Left(SessionRevoked)` when a retired token is reused. That deletion must survive the `Left`. It does, because sessions live in Redis, outside the database transaction. Keep Redis transaction support off for `SessionRepository`.
 
 ### Outbound ports and adapters
 
@@ -273,7 +313,7 @@ The Redis publish runs in an `@TransactionalEventListener(phase = AFTER_COMMIT)`
 ### Refresh
 
 1. Auth hashes the cookie value and looks up `auth:refresh:{hash}`.
-2. Not found: if the hash is in the session’s list of retired tokens (reuse after rotation), delete the whole session and return 401 `SESSION_REVOKED`. Otherwise 401.
+2. Not found: if the hash is in the session’s list of retired tokens (reuse after rotation), delete the whole session and return 401 `SESSION_REVOKED`. Otherwise 401 `SESSION_INVALID`.
 3. If the stored Keycloak refresh was more than 15 minutes ago, refresh against Keycloak. A Keycloak error (account disabled, session ended) deletes the session and returns 401.
 4. Issue a new refresh token, retire the old one, extend the session TTL, and return a new access token with current workspace roles.
 
@@ -310,6 +350,19 @@ Common variables are in the shared contracts doc. Auth adds:
 
 ## Errors and resilience
 
+Expected failures reach `adapter.in.web` as a `Left` and map to one problem-details `code` each:
+
+| Error | Response |
+| --- | --- |
+| `InvalidRequest` | 400 `INVALID_REQUEST`, listing every invalid field |
+| `LoginExpired` | 400 `LOGIN_EXPIRED` |
+| `SessionInvalid`, `SessionRevoked`, `InvalidClient` | 401 `SESSION_INVALID`, `SESSION_REVOKED`, `INVALID_CLIENT` |
+| `UserDisabled`, `NotPermitted` | 403 `USER_DISABLED`, `NOT_PERMITTED` |
+| `NotFound` | 404 `NOT_FOUND` |
+| `SlugTaken`, `LastOwner`, `LegalHold` | 409 `SLUG_TAKEN`, `LAST_OWNER`, `LEGAL_HOLD` |
+
+Keycloak and Redis outages and optimistic lock conflicts stay exceptions.
+
 | Situation | Behaviour |
 | --- | --- |
 | Keycloak unreachable at sign-in | Callback returns a 503 page with a retry link. |
@@ -329,7 +382,8 @@ HTTP calls to Keycloak use a 3-second timeout and one retry for idempotent calls
 
 ## Testing
 
-- **Unit:** token issuing and claims, refresh rotation including reuse detection and the 10-second grace window, role rules (last owner, who may grant `OWNER`), `returnTo` validation.
+- **Unit:** token issuing and claims, refresh rotation including reuse detection and the 10-second grace window, role rules (last owner, who may grant `OWNER`), `returnTo` validation, several invalid fields reported together.
+- **Rollback:** a `Left` leaves no row, no audit entry and no event; a reused refresh token still deletes the session.
 - **Module:** `@ApplicationModuleTest` for `auth` with Testcontainers PostgreSQL and Redis; verify each change publishes the expected event (`Scenario` API from `spring-modulith-test`).
 - **Integration:** the full sign-in flow against a Keycloak Testcontainer (`dasniko/testcontainers-keycloak`) with a test realm imported from `app/src/test/resources/keycloak/collab-test-realm.json`; back-channel logout; disabled Keycloak user fails refresh.
 - **Contract:** controllers implement the generated OpenAPI interfaces; a test fails if an endpoint exists that the spec lacks.

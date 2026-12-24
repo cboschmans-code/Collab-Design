@@ -4,7 +4,7 @@ Dec 21, 2026
 
 ## Summary
 
-The Worker module does everything slow or deferred: search indexing, notifications, virus scanning and thumbnails for uploads, canvas thumbnails and exports, and retention clean-up. It is the `worker` package of the Spring Modulith app. Its Kafka consumers and scheduled jobs run only in the `worker` deployment; its read APIs (search, notifications) are served by the `app` deployment. It owns the `worker` schema. Shared rules are in **Collab app – shared contracts and conventions**.
+The Worker module does everything slow or deferred: search indexing, notifications, virus scanning and thumbnails for uploads, canvas thumbnails and exports, and retention clean-up. It is the `worker` package of the Spring Modulith app. Its Kafka consumers and scheduled jobs run only in the `worker` deployment; its read APIs (search, notifications) are served by the `app` deployment. It owns the `worker` schema. Shared rules are in **Collab app – shared contracts and conventions**. Errors follow [Use Vavr for domain validation and use case results](adr/261223-use-vavr-for-domain-validation-and-use-case-results.md).
 
 ## Responsibilities and non-goals
 
@@ -53,6 +53,25 @@ The Worker is mostly orchestration, so most of its logic sits in application ser
 | `PushSubscription` | Endpoint URL | Belongs to one user; removed when the push service answers 404 or 410 |
 | `NotificationSettings` | `UserId` | Quiet hours need both start and end |
 
+The aggregates are created through `validateThenCreate`. Replays are not failures: an older `sourceVersion`, a notification that already exists or one that is already read returns `Right` and changes nothing.
+
+### Errors
+
+Most of what goes wrong here is infrastructure (ClamAV, the render service, push services, storage), so it stays an exception and is retried. The few expected failures are one sealed hierarchy in `domain.error`:
+
+```java
+public sealed interface WorkerError {
+    sealed interface InvalidInput extends WorkerError {
+        record InvalidQuietHours() implements InvalidInput {}        // needs both start and end
+        record InvalidPushSubscription() implements InvalidInput {}
+        record InvalidSearchQuery() implements InvalidInput {}
+    }
+    record InvalidRequest(List<InvalidInput> errors) implements WorkerError {} // the failed Validation, as one Left
+    record NotPermitted() implements WorkerError {}
+    record SourceObjectMissing(String objectKey) implements WorkerError {}
+}
+```
+
 ### Domain services
 
 - `NotificationKindPolicy` – DM beats mention beats thread reply; builds title, body (200 chars) and link.
@@ -73,6 +92,8 @@ The Worker is mostly orchestration, so most of its logic sits in application ser
 | `ProcessAsset` | `process(AssetUploaded)` | `AssetProcessingService` |
 | `RenderCanvas` | `thumbnail(CanvasUpdated)`, `export(ExportRequested)` | `CanvasRenderService` |
 | `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
+
+Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, and `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
 
 ### Outbound ports and adapters
 
@@ -303,7 +324,8 @@ public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cu
 
 - Every consumer is idempotent (unique keys, `source_version` checks, or `processed_events`). Kafka offsets are committed after the job’s transaction commits; results published after commit can repeat on redelivery, and their consumers are idempotent too.
 - Retries: 3 attempts with 1 s, 5 s and 30 s backoff, then the dead-letter topic. A DLT message count above 0 raises an alert; an admin endpoint `POST /actuator/dlt/{topic}/replay` (management port only) republishes them.
-- Poison input (bad Avro, missing asset object) goes straight to the DLT.
+- Poison input goes straight to the DLT, without retries. Bad Avro fails before the use case runs. For a missing asset object the use case returns `Left(SourceObjectMissing)`, and the listener turns that one into a non-retryable exception.
+- On the read APIs, `InvalidRequest` maps to 400 `INVALID_REQUEST` and `NotPermitted` to 403 `NOT_PERMITTED`.
 - Long jobs (scans, renders) run with `max.poll.interval.ms` = 10 minutes so Kafka does not rebalance mid-job.
 - If `canvas-render` is down, thumbnails lag and exports fail with `ExportCompleted { status: FAILED }` after retries; chat and editing are unaffected.
 
@@ -314,7 +336,7 @@ public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cu
 
 ## Testing
 
-- **Unit:** notification kind rules, push throttling, quiet hours across time zones, search query building and snippet sanitising, retention cutoffs and legal-hold skipping.
+- **Unit:** notification kind rules, push throttling, quiet hours across time zones, search query building and snippet sanitising, retention cutoffs and legal-hold skipping, invalid quiet hours as a `Left`.
 - **Module:** `@ApplicationModuleTest` with PostgreSQL, Redis and Kafka Testcontainers plus Apicurio; publish Avro events and assert index rows, notifications and results. Replay the same events twice and assert no duplicates.
 - **Asset pipeline:** ClamAV Testcontainer with the EICAR test file (must be quarantined), sample PNG, JPEG, WebP and PDF thumbnails, a mislabelled file.
 - **Search:** seed 100,000 entries; check ACL filtering (a user never sees a channel they cannot read), accents (`cafe` finds `café`), mixed languages, and p95 under 300 ms on CI hardware.

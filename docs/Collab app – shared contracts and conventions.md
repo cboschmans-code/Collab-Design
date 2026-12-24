@@ -111,6 +111,10 @@ messaging/                         # one module; the same shape for auth, canvas
 - **Exceptions are for bugs and infrastructure failures** (database down, optimistic lock conflicts). They are not turned into `Left`.
 - **A `Left` rolls the transaction back.** Use cases that write and return `Either` are annotated with `@UseCaseTransaction` from `shared`, not Spring’s `@Transactional`, which commits when a method returns `Left`.
 - `adapter.in` maps each error to a problem-details `code` with an exhaustive `switch` (no `default`), so a new error does not compile until it is mapped.
+- **A `Left` never carries work that must be kept.** When a use case stores something and also has bad news (a snapshot over the soft limit, an infected file), that is a `Right` whose value says so.
+- **Kafka listeners** log a `Left` and acknowledge the record, because a retry gives the same answer. Only exceptions are retried and reach the dead-letter topic. A module doc may send a specific `Left` to the dead-letter topic instead.
+- **Module event listeners** (`@ApplicationModuleListener`) already run in a Spring transaction. A `Left` from the use case they call marks that transaction too, so it ends in an `UnexpectedRollbackException` and the event is resubmitted. Use cases called this way therefore return `Right` when there is nothing left to do.
+- **Batches** handle each item in its own transaction, so one `Left` does not undo the others.
 
 ```java
 public sealed interface MessagingError {

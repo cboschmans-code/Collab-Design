@@ -4,7 +4,7 @@ Dec 21, 2026
 
 ## Summary
 
-The Canvas module owns canvas documents: metadata, sharing, stored Yjs state, the JSON projection, versions, comments and export requests. It is the `canvas` package of the Spring Modulith app and owns the `canvas` schema. It never decodes Yjs: the canvas sync service builds snapshots and projections and hands them over through an internal API, as RFC-0001 proposes. Shared rules are in **Collab app – shared contracts and conventions**; the sync side is in **Collab app – Canvas sync service**.
+The Canvas module owns canvas documents: metadata, sharing, stored Yjs state, the JSON projection, versions, comments and export requests. It is the `canvas` package of the Spring Modulith app and owns the `canvas` schema. It never decodes Yjs: the canvas sync service builds snapshots and projections and hands them over through an internal API, as RFC-0001 proposes. Shared rules are in **Collab app – shared contracts and conventions**; the sync side is in **Collab app – Canvas sync service**. Errors follow [Use Vavr for domain validation and use case results](adr/261223-use-vavr-for-domain-validation-and-use-case-results.md).
 
 ## Responsibilities
 
@@ -83,7 +83,41 @@ Canvas also provides the `DOCUMENT` `AssetAccessPolicy` bean: `canRead` = `VIEW`
 
 Grants are value objects inside `CanvasDocument`: `Grant(subject, role)` where the subject is a user, a channel, or the whole workspace, and the role is `EDITOR` or `VIEWER`.
 
+The aggregates and value objects are created through `validateThenCreate`. Methods that an invariant can refuse, such as `transferOwnership`, return `Either<CanvasError, Void>`.
+
 Domain events: `DocumentCreated`, `DocumentRenamed`, `GrantsChanged` (with users who gained and lost access), `OwnershipTransferred`, `SnapshotStored`, `DocumentRemoved`, `ExportRequestedEvent`, `CollaborationToggled`.
+
+### Errors
+
+Expected failures are one sealed hierarchy in `domain.error`. No error carries canvas content or titles, because errors may be logged.
+
+```java
+public sealed interface CanvasError {
+    sealed interface InvalidInput extends CanvasError {
+        record InvalidTitle() implements InvalidInput {}
+        record InvalidVersionName() implements InvalidInput {}
+        record InvalidComment() implements InvalidInput {}
+    }
+    record InvalidRequest(List<InvalidInput> errors) implements CanvasError {} // the failed Validation, as one Left
+    record NotPermitted() implements CanvasError {}
+
+    sealed interface DocumentError extends CanvasError {
+        record DocumentNotFound(DocumentId id) implements DocumentError {} // also when deleted or not visible
+        record ThumbnailNotFound(DocumentId id) implements DocumentError {}
+        record OwnerAccessFixed(DocumentId id) implements DocumentError {} // only transferOwnership may lower it
+        record TooManyGrants(int max) implements DocumentError {}
+    }
+    sealed interface SnapshotError extends CanvasError {
+        record VersionNotFound(long version) implements SnapshotError {}
+        record StaleBaseVersion(long currentVersion) implements SnapshotError {}
+        record StateTooLarge(long bytes, long hardLimit) implements SnapshotError {}
+        record CollaborationOn(WorkspaceId id) implements SnapshotError {}
+    }
+    record CommentNotFound(CommentId id) implements CanvasError {}
+    record ThreadResolved(CommentId id) implements CanvasError {}
+    record ExportNotFound(ExportId id) implements CanvasError {}
+}
+```
 
 ### Domain services
 
@@ -105,6 +139,11 @@ Domain events: `DocumentCreated`, `DocumentRenamed`, `GrantsChanged` (with users
 | `ManageCanvasSettings` | `get`, `setCollaboration` | `CanvasSettingsService` |
 | `QueryDocuments` | Lists and search by title for the document browser | `DocumentQueryService` |
 | `RetainCanvas` | Snapshot pruning, purge of deleted documents | `CanvasRetentionService` |
+
+Results follow the shared contracts: commands return `Either<CanvasError, Void>`, and use cases that return data return `Either<CanvasError, T>`. `ResolveAccess` returns plain values, because `NONE` already is an answer.
+
+- `storeSnapshot` returns `Right(StoredSnapshot(version, overSoftLimit))` for a state over the soft limit or with an invalid projection, because the snapshot must be kept. `adapter.in.internal` answers 413 when `overSoftLimit` is true. Only a stale base or a state over the hard limit is a `Left`, and those store nothing.
+- A repeated `streamId`, or `complete` on an export that is already finished, returns `Right` and changes nothing.
 
 ### Outbound ports and adapters
 
@@ -284,7 +323,7 @@ The latest snapshot and every named version are always kept. The Worker’s dail
 | Stored state size | 10 MB soft, 20 MB hard | Over 8 MB: warning metric and banner. Over 10 MB: stored, `413` returned so sync alerts. Over 20 MB: refused; sync keeps buffering in Redis and alerts |
 | Projection size | 5 MB | Projection dropped, `projection_status = INVALID`, indexing skipped |
 | Editors at once | 25 | Enforced by sync (view-only beyond) |
-| Grants per document | 200 | 422 |
+| Grants per document | 200 | 422 `TOO_MANY_GRANTS` |
 
 ## Events
 
@@ -367,6 +406,19 @@ Target: a removed user loses access to an open session within 5 seconds (Propose
 
 ## Errors and resilience
 
+Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` and map to one problem-details `code` each:
+
+| Error | Response |
+| --- | --- |
+| `InvalidRequest` | 400 `INVALID_REQUEST`, listing every invalid field |
+| `NotPermitted` | 403 `NOT_PERMITTED` |
+| `DocumentNotFound`, `VersionNotFound`, `ThumbnailNotFound`, `CommentNotFound`, `ExportNotFound` | 404 `DOCUMENT_NOT_FOUND`, `VERSION_NOT_FOUND`, `THUMBNAIL_NOT_FOUND`, `COMMENT_NOT_FOUND`, `EXPORT_NOT_FOUND` |
+| `StaleBaseVersion` | 409 `STALE_BASE_VERSION`, with `currentVersion` |
+| `OwnerAccessFixed`, `ThreadResolved` | 409 `OWNER_ACCESS_FIXED`, `THREAD_RESOLVED` |
+| `StateTooLarge` | 413 `STATE_TOO_LARGE` |
+| `TooManyGrants` | 422 `TOO_MANY_GRANTS` |
+| `CollaborationOn` | 423 `COLLABORATION_ON` |
+
 | Situation | Behaviour |
 | --- | --- |
 | Stale `baseVersion` from sync | 409 with `currentVersion`; sync merges and retries. |
@@ -384,7 +436,7 @@ Target: a removed user loses access to an open session within 5 seconds (Propose
 ## Testing
 
 - **Domain:** `AccessResolver` matrix (owner, user grant, channel grant, workspace grant, workspace owner, guest); ownership transfer; grant limits; retention thinning with a fake clock.
-- **Application:** snapshot storing with stale base, duplicate `streamId`, invalid projection; permission-change computation of gained, lost and changed users.
+- **Application:** snapshot storing with stale base, duplicate `streamId`, invalid projection, a state over the soft limit (stored) and over the hard limit (not stored); permission-change computation of gained, lost and changed users.
 - **Adapters:** internal API rejects user tokens and accepts the sync token; multipart snapshot upload of 10 MB; `bytea` streaming.
 - **Contract with canvas sync:** a Pact (or plain recorded-request) test in `sync/` against `canvas-internal.yaml`, run in both builds.
 - **Projection schema:** JSON Schema files in `contracts/canvas-projection/v1.json`, used by Canvas (validation) and by `packages/canvas-model` tests (generation), so both sides agree.

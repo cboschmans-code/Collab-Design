@@ -4,7 +4,7 @@ Dec 21, 2026
 
 ## Summary
 
-The Messaging module runs chat: channels, DMs, threads, messages, reactions, read state and presence, delivered live over STOMP WebSockets. It is the `messaging` package of the Spring Modulith app, owns the `messaging` schema, and fans out live traffic across app instances through Redis pub/sub. Shared rules are in **Collab app – shared contracts and conventions**.
+The Messaging module runs chat: channels, DMs, threads, messages, reactions, read state and presence, delivered live over STOMP WebSockets. It is the `messaging` package of the Spring Modulith app, owns the `messaging` schema, and fans out live traffic across app instances through Redis pub/sub. Shared rules are in **Collab app – shared contracts and conventions**. Errors follow [Use Vavr for domain validation and use case results](adr/261223-use-vavr-for-domain-validation-and-use-case-results.md).
 
 ## Responsibilities
 
@@ -72,7 +72,43 @@ A reply changes two aggregates: the new reply `Message` and its root (`replyCoun
 
 Value objects: `ChannelName`, `ChannelTopic`, `MessageText`, `Mention`, `Emoji`, `DmKey`, `ClientMessageId`, `PresenceStatus`.
 
+The aggregates and value objects are created through `validateThenCreate`. Methods that an invariant can refuse, such as `message.edit(...)`, return `Either<MessagingError, Void>`.
+
 Domain events: `ChannelCreated`, `ChannelUpdated`, `MemberJoinedChannel`, `MemberLeftChannel`, `MessagePosted`, `MessageEditedEvent`, `MessageRemoved`, `ReactionToggled`, `ReadMarkerMoved`.
+
+### Errors
+
+Expected failures are one sealed hierarchy in `domain.error`. No error carries message text, because errors may be logged.
+
+```java
+public sealed interface MessagingError {
+    sealed interface InvalidInput extends MessagingError {
+        record InvalidChannelName() implements InvalidInput {}
+        record InvalidTopic() implements InvalidInput {}
+        record InvalidText(int length, int maxLength) implements InvalidInput {}
+        record InvalidEmoji() implements InvalidInput {}
+        record InvalidDmMembers(int count, int max) implements InvalidInput {}
+    }
+    record InvalidRequest(List<InvalidInput> errors) implements MessagingError {} // the failed Validation, as one Left
+    record NotPermitted() implements MessagingError {}
+
+    sealed interface ChannelError extends MessagingError {
+        record ChannelNotFound(ChannelId id) implements ChannelError {}  // also when the caller may not see it
+        record MemberNotFound() implements ChannelError {}
+        record NameTaken(ChannelName name) implements ChannelError {}
+        record Archived(ChannelId id) implements ChannelError {}
+        record DmNotEditable(ChannelId id) implements ChannelError {}
+        record LastChannelOwner(ChannelId id) implements ChannelError {}
+    }
+    sealed interface MessageError extends MessagingError {
+        record MessageNotFound(MessageId id) implements MessageError {}
+        record AlreadyDeleted(MessageId id) implements MessageError {}
+        record EditWindowClosed(MessageId id) implements MessageError {}
+        record ReplyToReply(MessageId id) implements MessageError {}
+        record AttachmentNotAllowed(Set<UUID> assetIds) implements MessageError {}
+    }
+}
+```
 
 ### Domain services
 
@@ -95,6 +131,11 @@ Domain events: `ChannelCreated`, `ChannelUpdated`, `MemberJoinedChannel`, `Membe
 | `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `PresenceService` |
 | `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `ChannelAccessService` |
 
+Results follow the shared contracts: commands return `Either<MessagingError, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingError, T>`. `CheckChannelAccess` returns plain values, because its module API does.
+
+- Repeats are a `Right`: a duplicate `clientId` returns the existing message, and marking an older message as read or removing a missing reaction changes nothing.
+- `removeFromWorkspace` runs from the `auth.MemberRemoved` event. It returns `Right` when the user is already gone, and the last-owner rule does not stop it, because that user has already left the workspace.
+
 ### Outbound ports and adapters
 
 | Port | Kind | Adapter |
@@ -105,7 +146,7 @@ Domain events: `ChannelCreated`, `ChannelUpdated`, `MemberJoinedChannel`, `Membe
 | `PresenceStore` | Heartbeats, online lists | `adapter.out.redis` |
 | `PermissionCache` | Cached access decisions | `adapter.out.redis` |
 | `WorkspaceMembership` | Workspace role, user profiles, legal hold | `adapter.out.modules` → `auth.WorkspaceDirectory` |
-| `AttachmentValidator` | Check assets can be attached | `adapter.out.modules` → `assets.AssetsApi` |
+| `AttachmentValidator` | Check assets can be attached; returns `Either<MessagingError, Void>` | `adapter.out.modules` → `assets.AssetsApi.checkAttachable`, turning `NotAttachable` into `AttachmentNotAllowed` |
 | `IntegrationEventPublisher` | Publish `MessageCreated` etc. | `adapter.out.events` |
 
 ### Inbound adapters
@@ -163,7 +204,7 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | --- | --- |
 | `/topic/channels/{id}` | Events for one channel. Subscribe allowed only if `canRead`; the web app subscribes to the open channel and its open thread. |
 | `/user/queue/events` | Everything for the caller across channels: unread changes, new DMs, membership changes, mentions. |
-| `/user/queue/acks` | `{ clientId, messageId, createdAt }` or `{ clientId, error }` for each send. |
+| `/user/queue/acks` | `{ clientId, messageId, createdAt }` or `{ clientId, error }` for each send, where `error` is the same `code` as over REST. |
 | `/topic/workspaces/{wsId}/presence` | Presence changes for members of the workspace. |
 
 **Event envelope** (same as the Redis payload): `{ "type", "id", "ts", "data" }`.
@@ -332,6 +373,18 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 
 ## Errors and resilience
 
+Expected failures reach `adapter.in.web` and `adapter.in.ws` as a `Left`. Both use the same `code`: REST in problem details, STOMP in the ack.
+
+| Error | Response |
+| --- | --- |
+| `InvalidRequest` | 400 `INVALID_REQUEST`, listing every invalid field |
+| `NotPermitted` | 403 `NOT_PERMITTED` |
+| `ChannelNotFound`, `MemberNotFound`, `MessageNotFound` | 404 `CHANNEL_NOT_FOUND`, `MEMBER_NOT_FOUND`, `MESSAGE_NOT_FOUND` |
+| `NameTaken`, `Archived`, `DmNotEditable`, `LastChannelOwner` | 409 `CHANNEL_NAME_TAKEN`, `CHANNEL_ARCHIVED`, `DM_NOT_EDITABLE`, `LAST_CHANNEL_OWNER` |
+| `AlreadyDeleted`, `EditWindowClosed`, `ReplyToReply`, `AttachmentNotAllowed` | 409 `MESSAGE_DELETED`, `EDIT_WINDOW_CLOSED`, `REPLY_TO_REPLY`, `ATTACHMENT_NOT_ALLOWED` |
+
+A PostgreSQL outage stays an exception; `adapter.in.ws` turns it into the ack error `UNAVAILABLE`, the only one the client retries by itself.
+
 | Situation | Behaviour |
 | --- | --- |
 | Duplicate send (same `clientId`) | Return the existing message in the ack; no second event. |
@@ -352,6 +405,7 @@ Ingress must allow WebSocket upgrades on `/ws/chat`, with an idle timeout above 
 ## Testing
 
 - **Unit:** mention extraction and filtering, `notifyUserIds` rules (muted, DM, thread, `@here`), DM key building, cursor pagination, permission rules for public, private and archived channels.
+- **Rollback:** a reply refused with a `Left` changes neither the message table nor the thread root, and publishes no event.
 - **Module:** `@ApplicationModuleTest` with PostgreSQL and Redis Testcontainers; `auth` and `assets` APIs mocked. Assert `MessageCreated` is published with the right fields and only after commit.
 - **WebSocket integration:** two app instances in one test (two Spring contexts on random ports) sharing one Redis; a client on each; a message sent on instance A arrives on instance B in under 1 s. Cover reconnect and re-fetch, token expiry, and forbidden subscribe.
 - **Idempotency:** the same `clientId` sent twice creates one row and one event.
