@@ -34,9 +34,9 @@ We do this because functional design emphasises immutability, explicit inputs an
 
 A `Left` marks the transaction for rollback. We use [transactional-either-spring-boot](https://github.com/emedina/transactional-either-spring-boot/tree/d468a6f8b04ca9a9f6d575dd206e826fa36afe1c) for this, because Spring's own `@Transactional` rolls back on unchecked exceptions and on a failed Vavr `Try`, but [not on an `Either`](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html). Handlers carry one shared annotation, `@UseCaseTransaction`, defined as the library's `@Transactional(rollbackForWithEither = Object.class)`.
 
-**Assumption:** use cases that must hand something back return `Either<Error, T>`. `requestUpload`, for example, returns an asset id and upload URL, which `Void` cannot carry.
+Use cases that must hand something back return `Either<Error, T>`. `requestUpload`, for example, returns an asset id and upload URL, which `Void` cannot carry.
 
-**Assumption:** module APIs in the root packages stay plain Java, as the layer rules require.
+Module APIs in the root packages stay plain Java, as the layer rules require.
 
 ## Consequences
 
