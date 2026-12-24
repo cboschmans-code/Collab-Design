@@ -4,7 +4,7 @@ Dec 21, 2026
 
 ## Summary
 
-The Assets module handles uploaded files: it hands out presigned URLs so files go straight between the browser and object storage, keeps file metadata, and gates downloads on the permissions of whatever the file is attached to. It is the `assets` package of the Spring Modulith app and owns the `assets` schema. Virus scanning and thumbnails happen in the Worker. Shared rules are in **Collab app – shared contracts and conventions**.
+The Assets module handles uploaded files: it hands out presigned URLs so files go straight between the browser and object storage, keeps file metadata, and gates downloads on the permissions of whatever the file is attached to. It is the `assets` package of the Spring Modulith app and owns the `assets` schema. Virus scanning and thumbnails happen in the Worker. Shared rules are in **Collab app – shared contracts and conventions**. Errors follow [Use Vavr for domain validation and use case results](adr/261223-use-vavr-for-domain-validation-and-use-case-results.md).
 
 ## Responsibilities
 
@@ -41,11 +41,17 @@ Module dependencies run one way: `messaging` and `canvas` depend on `assets`, ne
 ```java
 // assets root package
 public interface AssetsApi {
-    /** Throws AssetNotAttachableException unless every asset belongs to the workspace
-     *  and owner, was uploaded by userId, and is READY. */
-    void requireAttachable(UUID workspaceId, UUID userId, OwnerType ownerType, UUID ownerId,
-                           Collection<UUID> assetIds);
+    /** Attachable when every asset belongs to the workspace and owner,
+     *  was uploaded by userId, and is READY. */
+    AttachmentCheck checkAttachable(UUID workspaceId, UUID userId, OwnerType ownerType, UUID ownerId,
+                                    Collection<UUID> assetIds);
     List<AssetSummary> find(Collection<UUID> assetIds);
+}
+
+/** Plain Java on purpose: module APIs do not expose Vavr types. */
+public sealed interface AttachmentCheck {
+    record Attachable() implements AttachmentCheck {}
+    record NotAttachable(Set<UUID> assetIds) implements AttachmentCheck {}
 }
 
 public enum OwnerType { CHANNEL, DOCUMENT, USER }
@@ -79,28 +85,51 @@ public record AssetDeleted(UUID workspaceId, UUID assetId, String objectKey, UUI
 ```java
 @AggregateRoot
 public class Asset {
-    public static Asset requestUpload(AssetId id, WorkspaceId ws, Owner owner, UserId uploader,
-                                      FileName name, ContentType type, FileSize size, Instant now);
-    public void confirmUpload(FileSize actualSize, Instant now);      // PENDING_UPLOAD -> SCANNING
-    public void applyProcessingResult(ProcessingResult result, Instant now); // SCANNING -> READY | QUARANTINED | FAILED
-    public void failScan(Instant now);                                // SCANNING -> FAILED (timeout)
-    public void expireUpload(Instant now);                            // PENDING_UPLOAD -> DELETED
-    public void delete(UserId actor, Instant now);                     // READY | FAILED | QUARANTINED -> DELETED
+    public static Validation<Seq<InvalidInput>, Asset> validateThenCreate(
+            AssetId id, WorkspaceId ws, Owner owner, UserId uploader,
+            String fileName, String contentType, long sizeBytes, long maxSizeBytes, Instant now);
+    public Either<AssetError, Void> confirmUpload(FileSize actualSize, Instant now);      // PENDING_UPLOAD -> SCANNING
+    public Either<AssetError, Void> applyProcessingResult(ProcessingResult result, Instant now); // SCANNING -> READY | QUARANTINED | FAILED
+    public Either<AssetError, Void> failScan(Instant now);                                // SCANNING -> FAILED (timeout)
+    public Either<AssetError, Void> expireUpload(Instant now);                            // PENDING_UPLOAD -> DELETED
+    public Either<AssetError, Void> delete(UserId actor, Instant now);                    // READY | FAILED | QUARANTINED -> DELETED
     public boolean isDownloadable();                                  // READY only
     public ObjectKey objectKey();
 }
 ```
 
-Illegal transitions throw `IllegalAssetTransition`; `applyProcessingResult` on an asset that is no longer `SCANNING` is a no-op (idempotent replays).
+`validateThenCreate` builds `FileName`, `ContentType` and `FileSize` through their own `validateThenCreate` and combines them, so one call reports every invalid field. An illegal transition returns `Left(IllegalTransition)` and leaves the asset unchanged. `applyProcessingResult` on an asset that is no longer `SCANNING` returns `Right` and changes nothing (idempotent replays).
 
 Value objects: `Owner` (`OwnerType` + id), `FileName` (sanitised), `ContentType`, `FileSize` (1 byte to the configured maximum), `ObjectKey`, `ProcessingResult`, `Dimensions`, `Sha256`.
 
 Domain events: `UploadRequested`, `UploadConfirmed`, `AssetBecameReady`, `AssetQuarantined`, `AssetRemoved`.
 
+### Errors
+
+Expected failures are one sealed hierarchy in `domain.error`. No error carries a file name, because errors may be logged.
+
+```java
+public sealed interface AssetError {
+    sealed interface InvalidInput extends AssetError {
+        record InvalidFileName() implements InvalidInput {}      // empty after sanitising
+        record InvalidContentType() implements InvalidInput {}
+        record InvalidFileSize(long sizeBytes, long maxSizeBytes) implements InvalidInput {}
+    }
+    record InvalidUpload(List<InvalidInput> errors) implements AssetError {} // the failed Validation, as one Left
+    record QuotaExceeded(long quotaBytes) implements AssetError {}
+    record UploadIncomplete(AssetId id) implements AssetError {}
+    record AssetNotFound(AssetId id) implements AssetError {}    // also when the caller may not see it
+    record NotPermitted() implements AssetError {}
+    record AssetNotReady(AssetId id, AssetStatus status) implements AssetError {}
+    record ThumbnailNotFound(AssetId id) implements AssetError {}
+    record IllegalTransition(AssetId id, AssetStatus from, AssetStatus to) implements AssetError {}
+}
+```
+
 ### Domain services
 
 - `FileNameSanitizer` – strips path separators and control characters, limits to 255 characters.
-- `QuotaPolicy` – given current workspace usage and the new size, allows or rejects the upload.
+- `QuotaPolicy` – given current workspace usage and the new size, returns `Either<AssetError, Void>`: `Left(QuotaExceeded)` when the upload does not fit.
 - `ContentDispositionFormatter` – RFC 6266 header with an RFC 5987 encoded file name.
 
 ### Application services (inbound ports)
@@ -111,8 +140,12 @@ Domain events: `UploadRequested`, `UploadConfirmed`, `AssetBecameReady`, `AssetQ
 | `ReadAssets` | `get`, `getMany`, `downloadUrl`, `thumbnailUrl` | `AssetReadService` |
 | `DeleteAssets` | `delete` | `AssetDeletionService` |
 | `RecordProcessing` | `applyResult(AssetProcessed)`, `failStuckScans` | `ProcessingResultService` |
-| `CheckAttachments` | Backs `AssetsApi.requireAttachable` and `find` | `AttachmentService` |
+| `CheckAttachments` | Backs `AssetsApi.checkAttachable` and `find` | `AttachmentService` |
 | `RetainAssets` | Backs `AssetRetention` (purge, expire stale uploads) | `AssetRetentionService` |
+
+Results follow the shared contracts. Commands return `Either<AssetError, Void>`; `requestUpload` returns `Either<AssetError, UploadTicket>` (asset id, URL, headers, expiry), `confirmUpload` returns `Either<AssetError, AssetView>`, and `get`, `downloadUrl` and `thumbnailUrl` return `Either<AssetError, T>` with what they read. `getMany` returns a plain list, because unreadable ids are omitted. Use cases that write carry `@UseCaseTransaction`, so a `Left` rolls back.
+
+`failStuckScans` and expiring stale uploads handle each asset in its own transaction, so one `Left` does not undo the rest of the batch.
 
 ### Outbound ports and adapters
 
@@ -141,7 +174,7 @@ Schemas in `contracts/openapi/assets.yaml`.
 | `GET /api/v1/assets/{id}/thumbnail?size=256\|1024` | `canRead`, thumbnail exists | 302 to a presigned GET valid for 1 hour (cacheable by the browser). |
 | `DELETE /api/v1/assets/{id}` | Uploader, workspace admin | Soft delete, publishes `AssetDeleted`. Messages and documents show “file removed”. |
 
-The `ownerId` for a file attached to a message that is not yet sent is the channel id; for canvas images it is the document id. A message or document that references an asset calls `AssetsApi.requireAttachable` before saving.
+The `ownerId` for a file attached to a message that is not yet sent is the channel id; for canvas images it is the document id. A message or document that references an asset calls `AssetsApi.checkAttachable` before saving, and turns `NotAttachable` into an error of its own module.
 
 ## Data model
 
@@ -248,10 +281,25 @@ Presigned URLs must use the public storage hostname (`S3_PUBLIC_ENDPOINT`), whic
 
 ## Errors and resilience
 
+Expected failures reach `adapter.in.web` as a `Left` and map to one problem-details `code` each, in an exhaustive `switch`:
+
+| Error | Response |
+| --- | --- |
+| `InvalidUpload` | 400 `INVALID_UPLOAD`, listing every invalid field |
+| `NotPermitted` | 403 `NOT_PERMITTED` |
+| `AssetNotFound` | 404 `ASSET_NOT_FOUND` |
+| `ThumbnailNotFound` | 404 `THUMBNAIL_NOT_FOUND` |
+| `UploadIncomplete` | 409 `UPLOAD_INCOMPLETE` |
+| `AssetNotReady` | 409 `ASSET_NOT_READY` |
+| `IllegalTransition` | 409 `ILLEGAL_ASSET_TRANSITION` |
+| `QuotaExceeded` | 413 `QUOTA_EXCEEDED` |
+
+An `InvalidInput` only reaches the web adapter inside `InvalidUpload`; on its own it maps to the same 400. The `AssetProcessed` listener logs a `Left` and acknowledges the message, because a retry would give the same answer. Only exceptions are retried.
+
 | Situation | Behaviour |
 | --- | --- |
 | Object missing or wrong size on `complete` | 409 `UPLOAD_INCOMPLETE`; the client may retry the PUT while the URL is valid, or start again. |
-| Storage unreachable | Presign still works (it is local signing); `complete` returns 503 and the client retries. |
+| Storage unreachable | Presign still works (it is local signing). An infrastructure failure, so `ObjectStore` throws; `complete` returns 503 and the client retries. |
 | Duplicate `AssetProcessed` | Ignored unless the asset is `SCANNING`. |
 | Quota exceeded | 413 `QUOTA_EXCEEDED` on `POST /uploads`. |
 
@@ -262,8 +310,8 @@ Presigned URLs must use the public storage hostname (`S3_PUBLIC_ENDPOINT`), whic
 
 ## Testing
 
-- **Unit:** state transitions, file name sanitising, `Content-Disposition` encoding, quota maths.
-- **Module:** `@ApplicationModuleTest` with PostgreSQL and a Garage or SeaweedFS Testcontainer; real presigned PUT and GET round trip; `AssetUploaded` published only after a valid `complete`.
+- **Unit:** state transitions (including `Left(IllegalTransition)` for each illegal one), several invalid fields reported together by `validateThenCreate`, file name sanitising, `Content-Disposition` encoding, quota maths.
+- **Module:** `@ApplicationModuleTest` with PostgreSQL and a Garage or SeaweedFS Testcontainer; real presigned PUT and GET round trip; `AssetUploaded` published only after a valid `complete`; a `Left` returned after a write leaves no row and no event.
 - **Access:** a user without read access to a channel gets 404 for its assets; quarantined and pending assets cannot be downloaded or attached.
 
 ## Build and deploy
