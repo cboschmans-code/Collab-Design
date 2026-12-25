@@ -44,6 +44,7 @@ Other modules use only these types from the `auth` root package:
 public interface WorkspaceDirectory {
     Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
     boolean isMember(UUID userId, UUID workspaceId);
+    boolean shareWorkspace(UUID userId, UUID otherUserId);
     boolean isUnderLegalHold(UUID workspaceId);
     List<UserSummary> users(Collection<UUID> userIds);          // max 500 ids
     List<UUID> memberIds(UUID workspaceId);

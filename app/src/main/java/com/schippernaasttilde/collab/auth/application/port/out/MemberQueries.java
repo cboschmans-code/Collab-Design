@@ -24,5 +24,7 @@ public interface MemberQueries {
 
   List<UserSummary> users(Collection<UUID> ids);
 
+  boolean shareWorkspace(UUID userId, UUID otherUserId);
+
   List<UserSummary> usersSharingAWorkspace(UUID callerId, Collection<UUID> ids);
 }

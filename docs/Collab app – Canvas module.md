@@ -33,7 +33,7 @@ The Canvas module owns canvas documents: metadata, sharing, stored Yjs state, th
 | Calls | Redis | Lettuce | `canvas:permissions-changed`, `canvas:collab-flag-changed`, permission cache |
 | Calls | Object storage | AWS SDK v2 | Presigned URLs for thumbnails and exports |
 | Publishes | Kafka `collab.canvas.v1` | Modulith externalization | `CanvasUpdated`, `DocumentDeleted`, `DocumentShared`, `ExportRequested` |
-| Consumes | Kafka `collab.jobs-results.v1` | Spring Kafka, `app` role | `ThumbnailCreated`, `ExportCompleted` |
+| Consumes | Kafka `collab.jobs-results.v1` | Spring Kafka, `app` role, group `collab-app-jobs-results-canvas` | `ThumbnailCreated`, `ExportCompleted` |
 | Called by | Web app | REST | Everything except live editing |
 | Called by | Canvas sync | `/internal/*` REST with a service token | Access checks, load state, store snapshots |
 | Called by | `assets`, `worker` modules | Module API | Access, snapshots, retention |

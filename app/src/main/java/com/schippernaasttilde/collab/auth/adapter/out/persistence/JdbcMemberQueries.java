@@ -126,6 +126,24 @@ class JdbcMemberQueries implements MemberQueries {
   }
 
   @Override
+  public boolean shareWorkspace(UUID userId, UUID otherUserId) {
+    return jdbc.sql(
+            """
+            select exists (
+              select 1
+              from auth.workspace_members mine
+              join auth.workspace_members theirs on theirs.workspace_id = mine.workspace_id
+              join auth.workspaces w on w.id = mine.workspace_id
+              where mine.user_id = :userId and theirs.user_id = :otherUserId
+                and w.deleted_at is null)
+            """)
+        .param("userId", userId)
+        .param("otherUserId", otherUserId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Override
   public List<UserSummary> usersSharingAWorkspace(UUID callerId, Collection<UUID> ids) {
     if (ids.isEmpty()) {
       return List.of();

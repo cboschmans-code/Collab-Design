@@ -3,8 +3,24 @@ spring:
   flyway:
     enabled: true
 
-# Sign-in; see "Configuration" in the Auth module doc.
+# See "Configuration" in the module docs.
 collab:
+  assets:
+    bucket-uploads: ${ASSETS_BUCKET_UPLOADS:collab-uploads}
+    bucket-thumbnails: ${ASSETS_BUCKET_THUMBNAILS:collab-thumbnails}
+    max-size-bytes: ${ASSETS_MAX_SIZE_BYTES:104857600}
+    upload-url-ttl: ${ASSETS_UPLOAD_URL_TTL:PT15M}
+    download-url-ttl: ${ASSETS_DOWNLOAD_URL_TTL:PT5M}
+    thumbnail-url-ttl: ${ASSETS_THUMBNAIL_URL_TTL:PT1H}
+    scan-timeout: ${ASSETS_SCAN_TIMEOUT:PT15M}
+    workspace-quota-bytes: ${ASSETS_WORKSPACE_QUOTA_BYTES:53687091200}
+    uploads-per-minute: ${ASSETS_UPLOADS_PER_MINUTE:20}
+    s3:
+      endpoint: ${S3_ENDPOINT}
+      public-endpoint: ${S3_PUBLIC_ENDPOINT:${S3_ENDPOINT}}
+      region: ${S3_REGION}
+      access-key: ${S3_ACCESS_KEY}
+      secret-key: ${S3_SECRET_KEY}
   auth:
     public-url: ${COLLAB_PUBLIC_URL}
     signing-keys: ${JWT_SIGNING_KEYS}

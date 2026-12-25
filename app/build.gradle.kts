@@ -35,6 +35,14 @@ dependencies {
     }
     implementation(libs.oauth2.oidc.sdk)
     implementation(libs.resilience4j.circuitbreaker)
+    implementation(libs.bucket4j.lettuce)
+    implementation(libs.aws.s3) {
+        // We use the client on top of the JDK instead.
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "apache5-client")
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
+    implementation(libs.aws.url.connection.client)
     // Argon2, for the secret of canvas sync.
     runtimeOnly(libs.bouncycastle)
     implementation(libs.shedlock.spring)

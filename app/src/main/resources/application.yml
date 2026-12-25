@@ -33,6 +33,16 @@ spring:
       value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
       properties:
         enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Hands a record that cannot be read to the error handler, instead of failing forever.
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: io.confluent.kafka.serializers.KafkaAvroDeserializer
+        specific.avro.reader: true
+    # Leave template.observation-enabled off: it asks Kafka for its cluster id before a send, so while
+    # Kafka is down every retry of the outbox hangs.
     properties:
       schema.registry.url: ${SCHEMA_REGISTRY_URL}
       value.subject.name.strategy: io.confluent.kafka.serializers.subject.TopicRecordNameStrategy

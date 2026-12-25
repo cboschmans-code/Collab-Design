@@ -202,7 +202,7 @@ All synchronous APIs are REST/JSON over HTTPS, specified OpenAPI-first in `contr
 - **Pagination:** cursor-based. Requests take `limit` (default 50, max 200) and `cursor`; responses return `{ "items": [...], "nextCursor": "..." | null }`. Cursors are opaque base64url strings.
 - **Errors:** RFC 9457 problem details (`application/problem+json`) with `type`, `title`, `status`, `detail`, `instance` and a `code` extension such as `CHANNEL_NOT_FOUND`. Spring’s `ProblemDetail` produces this. Each expected error maps to one `code`; a failed `Validation` lists every error in one 400 response.
 - **Status codes:** 400 validation, 401 missing or invalid token, 403 permission denied, 404 not found or not visible to the caller, 409 conflict or duplicate `clientId`, 413 payload too large, 429 rate limited, 5xx server errors.
-- **Rate limits:** per user, enforced in the app with Bucket4j backed by Redis. Default 20 requests/s with a burst of 40; message sends 5/s per user.
+- **Rate limits:** per user, enforced in the app with Bucket4j backed by Redis. Default 20 requests/s with a burst of 40; message sends 5/s per user. Over the limit: 429 `RATE_LIMITED` with `Retry-After`. Without Redis nothing is limited.
 - **Headers:** `Authorization: Bearer <access token>` on every call; `traceparent` propagated (W3C Trace Context); `X-Request-Id` echoed back.
 - **CORS:** only the web app origin, configured per environment.
 
@@ -334,7 +334,7 @@ Messaging fills `notifyUserIds` (mentioned users, DM members, thread participant
 
 - Spring Kafka with `DefaultErrorHandler`: 3 retries with backoff of 1 s, 5 s and 30 s, then `DeadLetterPublishingRecoverer` to `<topic>.dlt`. Validation and deserialization errors go straight to the DLT.
 - Delivery is at least once. Consumers are idempotent: each consumer group records `eventId` in a `processed_events` table (deleted after 14 days) in the same transaction as its side effect, or makes the side effect idempotent by key.
-- Consumer group ids: `collab-worker-<purpose>` (for example `collab-worker-search`) and `collab-app-jobs-results`.
+- Consumer group ids: `collab-worker-<purpose>` (for example `collab-worker-search`) and `collab-app-jobs-results-<module>`. Assets and Canvas each have their own group, because in one shared group each would only see part of the records. A listener ignores record types it does not know.
 
 ## Redis keys and channels
 
@@ -378,7 +378,7 @@ Object storage (S3 API) uses four buckets, all private, accessed through presign
 
 | Bucket | Object key | Contents |
 | --- | --- | --- |
-| `collab-uploads` | `{workspaceId}/{assetId}/original` | Uploaded files |
+| `collab-uploads` | `{workspaceId}/{assetId}/upload`, then `{workspaceId}/{assetId}/{random id}` | Uploaded files: where the browser writes, and the copy that is scanned and served |
 | `collab-thumbnails` | `{workspaceId}/{assetId or documentId}/{size}.webp` | Sizes `256`, `1024` |
 | `collab-exports` | `{workspaceId}/{exportId}.{png,svg,pdf}` | Canvas exports, expire after 7 days |
 | `collab-snapshots` | `{workspaceId}/{documentId}/{snapshotVersion}.bin` | Not used: snapshots stay in PostgreSQL bytea (RFC-0001) |
@@ -404,6 +404,7 @@ Configuration comes from environment variables, set by Helm values, ConfigMaps a
 | `REDIS_SENTINELS`, `REDIS_MASTER`, `REDIS_PASSWORD` | `collab-redis-sentinel:26379` | app, sync |
 | `KAFKA_BOOTSTRAP` | `collab-kafka-bootstrap:9092` | app |
 | `SCHEMA_REGISTRY_URL` | `http://apicurio:8080/apis/ccompat/v7` | app |
+| `S3_PUBLIC_ENDPOINT` | the storage hostname that browsers reach; defaults to `S3_ENDPOINT` | app |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `http://garage:3900` | app |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Keycloak realm URL | app (Auth) |
 | `JWT_SIGNING_KEYS` | mounted JWK set (Secret) | app (Auth) |

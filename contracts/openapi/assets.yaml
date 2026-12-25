@@ -3,74 +3,244 @@ info:
   title: Collab Assets API
   version: 1.0.0
   description: >-
-    First endpoints only. Add the rest from the module doc as they are built.
+    Uploaded files. The files themselves go straight between the browser and object storage.
 servers:
   - url: /
 security:
   - bearer: []
 paths:
+  /api/v1/assets/uploads:
+    post:
+      tags: [Assets]
+      operationId: requestUpload
+      summary: Announces a file and returns where to PUT it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewUpload" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadTicket" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "413": { $ref: "#/components/responses/QuotaExceeded" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/assets/{id}/complete:
+    post:
+      tags: [Assets]
+      operationId: completeUpload
+      summary: Tells that the PUT is done, which starts the scan. For the uploader.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Asset" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/assets:
+    get:
+      tags: [Assets]
+      operationId: getAssets
+      summary: Metadata of several assets. Those the caller may not read are left out.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssetList" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
   /api/v1/assets/{id}:
     get:
       tags: [Assets]
       operationId: getAsset
       summary: Metadata and status.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: "#/components/parameters/AssetId"
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Asset"
+              schema: { $ref: "#/components/schemas/Asset" }
         "401":
           $ref: "./common.yaml#/components/responses/Unauthorized"
         "404":
           $ref: "./common.yaml#/components/responses/NotFound"
+    delete:
+      tags: [Assets]
+      operationId: deleteAsset
+      summary: Deletes a file. For the uploader and for workspace admins.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/assets/{id}/download:
+    get:
+      tags: [Assets]
+      operationId: downloadAsset
+      summary: Redirects to the file, valid for 5 minutes.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - $ref: "#/components/parameters/Redirect"
+      responses:
+        "200":
+          description: The URL, with redirect=false.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignedUrl" }
+        "302":
+          description: To object storage.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/assets/{id}/thumbnail:
+    get:
+      tags: [Assets]
+      operationId: getAssetThumbnail
+      summary: Redirects to a WebP thumbnail, valid for 1 hour.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - name: size
+          in: query
+          description: Longest side in pixels.
+          schema: { type: integer, enum: [256, 1024], default: 256 }
+        - $ref: "#/components/parameters/Redirect"
+      responses:
+        "200":
+          description: The URL, with redirect=false.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignedUrl" }
+        "302":
+          description: To object storage.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
 components:
   securitySchemes:
     bearer:
       $ref: "./common.yaml#/components/securitySchemes/bearer"
+  parameters:
+    AssetId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Redirect:
+      name: redirect
+      in: query
+      description: False returns the URL as JSON, for callers that cannot follow the redirect.
+      schema: { type: boolean, default: true }
+  responses:
+    QuotaExceeded:
+      description: The workspace has no room left.
+      content:
+        application/problem+json:
+          schema: { $ref: "./common.yaml#/components/schemas/Problem" }
+    RateLimited:
+      description: Too many uploads. See Retry-After.
+      content:
+        application/problem+json:
+          schema: { $ref: "./common.yaml#/components/schemas/Problem" }
   schemas:
+    OwnerType:
+      type: string
+      description: What the file belongs to. It decides who may see the file.
+      enum: [CHANNEL, DOCUMENT, USER]
+    AssetStatus:
+      type: string
+      enum: [PENDING_UPLOAD, SCANNING, READY, QUARANTINED, FAILED, DELETED]
+    NewUpload:
+      type: object
+      required: [workspaceId, ownerType, ownerId, fileName, contentType, sizeBytes]
+      properties:
+        workspaceId: { type: string, format: uuid }
+        ownerType: { $ref: "#/components/schemas/OwnerType" }
+        ownerId: { type: string, format: uuid }
+        fileName: { type: string }
+        contentType: { type: string, example: image/png }
+        sizeBytes: { type: integer, format: int64 }
+    UploadTicket:
+      type: object
+      required: [assetId, uploadUrl, headers, expiresAt]
+      properties:
+        assetId: { type: string, format: uuid }
+        uploadUrl: { type: string }
+        headers:
+          description: Send exactly these with the PUT. The browser adds Content-Length itself.
+          type: object
+          additionalProperties: { type: string }
+        expiresAt: { type: string, format: date-time }
+    SignedUrl:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: { type: string }
+        expiresAt: { type: string, format: date-time }
+    AssetList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Asset" }
     Asset:
       type: object
-      required: [id, workspaceId, ownerType, ownerId, fileName, contentType, sizeBytes, status, hasThumbnail, createdAt]
+      required:
+        [id, workspaceId, ownerType, ownerId, uploadedBy, fileName, contentType, sizeBytes, status, hasThumbnail, createdAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        workspaceId:
-          type: string
-          format: uuid
-        ownerType:
-          type: string
-          enum: [CHANNEL, DOCUMENT, USER]
-        ownerId:
-          type: string
-          format: uuid
-        fileName:
-          type: string
-        contentType:
-          type: string
-        sizeBytes:
-          type: integer
-          format: int64
-        status:
-          type: string
-          enum: [PENDING_UPLOAD, SCANNING, READY, QUARANTINED, FAILED, DELETED]
-        hasThumbnail:
-          type: boolean
-        width:
-          type: integer
-          nullable: true
-        height:
-          type: integer
-          nullable: true
-        createdAt:
-          type: string
-          format: date-time
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        ownerType: { $ref: "#/components/schemas/OwnerType" }
+        ownerId: { type: string, format: uuid }
+        uploadedBy: { type: string, format: uuid }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        status: { $ref: "#/components/schemas/AssetStatus" }
+        hasThumbnail: { type: boolean }
+        width: { type: integer, nullable: true }
+        height: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }

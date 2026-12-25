@@ -29,6 +29,11 @@ class WorkspaceDirectoryService implements QueryWorkspaceDirectory {
   }
 
   @Override
+  public boolean shareWorkspace(UUID userId, UUID otherUserId) {
+    return members.shareWorkspace(userId, otherUserId);
+  }
+
+  @Override
   public boolean isUnderLegalHold(UUID workspaceId) {
     return workspaces.isUnderLegalHold(workspaceId);
   }

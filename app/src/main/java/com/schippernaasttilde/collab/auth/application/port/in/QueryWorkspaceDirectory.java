@@ -12,6 +12,8 @@ public interface QueryWorkspaceDirectory {
 
   Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
 
+  boolean shareWorkspace(UUID userId, UUID otherUserId);
+
   boolean isUnderLegalHold(UUID workspaceId);
 
   List<UserSummary> users(Collection<UUID> userIds);

@@ -12,8 +12,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Runs a Spring test against PostgreSQL in Docker. Redis, Kafka and Keycloak get addresses nobody
- * listens on: the clients connect lazily, so a test that needs them has to add its own container.
+ * Runs a Spring test against PostgreSQL in Docker. Redis, Kafka, storage and Keycloak get addresses
+ * nobody listens on: the clients connect lazily, so a test that needs them has to add its own
+ * container.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -24,6 +25,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "REDIS_MASTER=test",
       "KAFKA_BOOTSTRAP=localhost:1",
       "SCHEMA_REGISTRY_URL=http://localhost:1",
+      "S3_ENDPOINT=http://localhost:1",
+      "S3_REGION=us-east-1",
+      "S3_ACCESS_KEY=test",
+      "S3_SECRET_KEY=test-secret",
       "COLLAB_PUBLIC_URL=http://localhost:8000",
       "JWT_SIGNING_KEYS=src/test/resources/jwt-signing-keys.json",
       "SESSION_ENCRYPTION_KEY=dGVzdC1vbmx5LWtleS13aXRoLTMyLWJ5dGVzLWxvbmc=",

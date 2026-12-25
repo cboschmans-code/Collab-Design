@@ -32,6 +32,11 @@ class WorkspaceDirectoryAdapter implements WorkspaceDirectory {
   }
 
   @Override
+  public boolean shareWorkspace(UUID userId, UUID otherUserId) {
+    return directory.shareWorkspace(userId, otherUserId);
+  }
+
+  @Override
   public boolean isUnderLegalHold(UUID workspaceId) {
     return directory.isUnderLegalHold(workspaceId);
   }

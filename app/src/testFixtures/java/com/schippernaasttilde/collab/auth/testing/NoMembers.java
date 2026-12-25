@@ -40,6 +40,11 @@ public class NoMembers implements MemberQueries {
   }
 
   @Override
+  public boolean shareWorkspace(UUID userId, UUID otherUserId) {
+    return false;
+  }
+
+  @Override
   public List<UserSummary> usersSharingAWorkspace(UUID callerId, Collection<UUID> ids) {
     return List.of();
   }

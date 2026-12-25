@@ -11,6 +11,9 @@ public interface WorkspaceDirectory {
 
   boolean isMember(UUID userId, UUID workspaceId);
 
+  /** Also true for the same user, when they belong to a workspace. */
+  boolean shareWorkspace(UUID userId, UUID otherUserId);
+
   boolean isUnderLegalHold(UUID workspaceId);
 
   /** Accepts at most 500 ids. */

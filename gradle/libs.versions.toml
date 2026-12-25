@@ -6,7 +6,9 @@ spring-modulith = "2.2.0"
 
 archunit = "1.5.1"
 avro = "1.12.2"
+aws-sdk = "2.61.7"
 bouncycastle = "1.87"
+bucket4j = "8.23.0"
 confluent = "8.4.1"
 google-java-format = "2.0.0"
 jmolecules = "2026.0.0"
@@ -31,6 +33,9 @@ jmolecules-bom = { module = "org.jmolecules:jmolecules-bom", version.ref = "jmol
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 avro = { module = "org.apache.avro:avro", version.ref = "avro" }
 avro-tools = { module = "org.apache.avro:avro-tools", version.ref = "avro" }
+aws-s3 = { module = "software.amazon.awssdk:s3", version.ref = "aws-sdk" }
+aws-url-connection-client = { module = "software.amazon.awssdk:url-connection-client", version.ref = "aws-sdk" }
+bucket4j-lettuce = { module = "com.bucket4j:bucket4j_jdk17-lettuce", version.ref = "bucket4j" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 kafka-avro-serializer = { module = "io.confluent:kafka-avro-serializer", version.ref = "confluent" }
 mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }

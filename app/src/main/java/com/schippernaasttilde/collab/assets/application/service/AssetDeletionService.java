@@ -1,0 +1,56 @@
+package com.schippernaasttilde.collab.assets.application.service;
+
+import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssets;
+import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
+import com.schippernaasttilde.collab.assets.application.port.out.WorkspaceMembership;
+import com.schippernaasttilde.collab.assets.domain.error.AssetError;
+import com.schippernaasttilde.collab.assets.domain.error.AssetError.AssetNotFound;
+import com.schippernaasttilde.collab.assets.domain.error.AssetError.NotPermitted;
+import com.schippernaasttilde.collab.assets.domain.model.Asset;
+import com.schippernaasttilde.collab.assets.domain.model.AssetId;
+import com.schippernaasttilde.collab.assets.domain.model.UserId;
+import com.schippernaasttilde.collab.assets.domain.repository.AssetRepository;
+import io.vavr.control.Either;
+import java.util.UUID;
+
+public class AssetDeletionService implements DeleteAssets {
+
+  private final AssetRepository assets;
+  private final AssetTransitions transitions;
+  private final OwnerAccess access;
+  private final WorkspaceMembership membership;
+
+  public AssetDeletionService(
+      AssetRepository assets,
+      AssetTransitions transitions,
+      OwnerAccess access,
+      WorkspaceMembership membership) {
+    this.assets = assets;
+    this.transitions = transitions;
+    this.access = access;
+    this.membership = membership;
+  }
+
+  @Override
+  public Either<AssetError, Void> delete(UUID userId, UUID assetId) {
+    var id = new AssetId(assetId);
+    return assets
+        .findById(id)
+        .<Either<AssetError, Asset>>map(Either::right)
+        .orElseGet(() -> Either.left(new AssetNotFound(id)))
+        .flatMap(asset -> permit(userId, asset))
+        .flatMap(asset -> transitions.delete(id, new UserId(userId)))
+        .map(asset -> null);
+  }
+
+  private Either<AssetError, Asset> permit(UUID userId, Asset asset) {
+    var workspaceId = asset.workspaceId().value();
+    var isUploader =
+        asset.uploadedBy().value().equals(userId) && membership.isMember(userId, workspaceId);
+    if (isUploader || membership.isAdmin(userId, workspaceId)) {
+      return Either.right(asset);
+    }
+    return Either.left(
+        access.canRead(userId, asset.owner()) ? new NotPermitted() : new AssetNotFound(asset.id()));
+  }
+}

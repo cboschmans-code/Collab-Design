@@ -53,11 +53,14 @@ val openApiTasks = specs.map { spec ->
         // Outside the app's root package, so Spring Modulith does not see it as a module.
         apiPackage = "com.schippernaasttilde.contracts.$packageName.api"
         modelPackage = "com.schippernaasttilde.contracts.$packageName.model"
+        // Files that are no longer generated would otherwise stay and be compiled.
+        cleanupOutput = true
         generateApiTests = false
         generateModelTests = false
         typeMappings = mapOf("OffsetDateTime" to "Instant")
         importMappings = mapOf("java.time.OffsetDateTime" to "java.time.Instant")
         configOptions = mapOf(
+            "configPackage" to "com.schippernaasttilde.contracts.$packageName.config",
             "interfaceOnly" to "true",
             "skipDefaultInterface" to "true",
             "useSpringBoot4" to "true",
