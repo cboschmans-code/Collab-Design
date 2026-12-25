@@ -3,12 +3,162 @@ info:
   title: Collab Auth API
   version: 1.0.0
   description: >-
-    First endpoints only. Add the rest from the module doc as they are built.
+    Sign-in, sessions and tokens, plus the first workspace endpoint. Add the user and workspace
+    endpoints from the module doc as they are built.
 servers:
   - url: /
 security:
   - bearer: []
 paths:
+  /api/v1/auth/login:
+    get:
+      tags: [SignIn]
+      operationId: startLogin
+      summary: Starts a sign-in and redirects to Keycloak.
+      security: []
+      parameters:
+        - name: returnTo
+          in: query
+          description: Where to go afterwards. A path on this site.
+          schema: { type: string }
+        - $ref: "#/components/parameters/LoginCookie"
+      responses:
+        "302": { description: To Keycloak. }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+  /api/v1/auth/callback:
+    get:
+      tags: [SignIn]
+      operationId: completeLogin
+      summary: Keycloak sends the browser here. Errors are HTML pages.
+      security: []
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/LoginCookie"
+      responses:
+        "302": { description: "To returnTo, with the refresh cookie." }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Sessions]
+      operationId: refreshSession
+      summary: Rotates the refresh token and returns a new access token.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestedWith"
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessToken" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+  /api/v1/auth/logout:
+    post:
+      tags: [Sessions]
+      operationId: logout
+      summary: Deletes the session and clears the refresh cookie.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestedWith"
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoggedOut" }
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+  /api/v1/auth/backchannel-logout:
+    post:
+      tags: [Sessions]
+      operationId: backchannelLogout
+      summary: Keycloak calls this when a Keycloak session ends.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token: { type: string }
+      responses:
+        "204": { description: The sessions are gone. }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+  /api/v1/auth/sessions:
+    get:
+      tags: [Sessions]
+      operationId: listSessions
+      summary: The caller's sessions, last used first.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionList" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/auth/sessions/{sessionId}:
+    delete:
+      tags: [Sessions]
+      operationId: revokeSession
+      summary: Signs out one of the caller's sessions.
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Signed out. }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/auth/token:
+    post:
+      tags: [Tokens]
+      operationId: issueServiceToken
+      summary: Client-credentials grant for canvas sync (RFC 6749, section 4.4).
+      security:
+        - client: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, example: client_credentials }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceToken" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/auth/.well-known/jwks.json:
+    get:
+      tags: [Tokens]
+      operationId: getSigningKeys
+      summary: The public keys that access and service tokens are signed with.
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
   /api/v1/workspaces:
     get:
       tags: [Workspaces]
@@ -27,7 +177,74 @@ components:
   securitySchemes:
     bearer:
       $ref: "./common.yaml#/components/securitySchemes/bearer"
+    client:
+      type: http
+      scheme: basic
+  parameters:
+    LoginCookie:
+      name: collab_login
+      in: cookie
+      description: Ties a sign-in to the browser that started it.
+      schema: { type: string }
+    RefreshCookie:
+      name: collab_refresh
+      in: cookie
+      schema: { type: string }
+    RequestedWith:
+      name: X-Requested-With
+      in: header
+      description: Must be `collab`, as a check against cross-site requests. Anything else is a 403.
+      schema: { type: string }
   schemas:
+    AccessToken:
+      type: object
+      required: [accessToken, expiresAt, user]
+      properties:
+        accessToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/SignedInUser" }
+    SignedInUser:
+      type: object
+      required: [id, displayName, email, timezone]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string }
+        avatarAssetId: { type: string, format: uuid, nullable: true }
+        timezone: { type: string, example: Europe/Brussels }
+    LoggedOut:
+      type: object
+      required: [endSessionUrl]
+      properties:
+        endSessionUrl:
+          type: string
+          nullable: true
+          description: Navigate here to sign out of Keycloak too. Null when Keycloak is unreachable.
+    SessionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+        nextCursor: { type: string, nullable: true }
+    Session:
+      type: object
+      required: [id, createdAt, lastUsedAt, current]
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        userAgent: { type: string, nullable: true }
+        current: { type: boolean, description: The session of this request. }
+    ServiceToken:
+      description: Field names as RFC 6749 requires them.
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, example: Bearer }
+        expires_in: { type: integer }
     WorkspaceList:
       type: object
       required: [items]

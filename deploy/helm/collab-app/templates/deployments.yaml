@@ -30,6 +30,9 @@ spec:
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
           env:
             - { name: COLLAB_ROLE, value: {{ $role }} }
+            {{- if eq $role "app" }}
+            - { name: JWT_SIGNING_KEYS, value: /etc/collab/keys/jwks.json }
+            {{- end }}
             - { name: OTEL_SERVICE_NAME, value: {{ $name }} }
             - name: POD_NAME
               valueFrom: { fieldRef: { fieldPath: metadata.name } }
@@ -61,7 +64,14 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
+            {{- if eq $role "app" }}
+            - { name: signing-keys, mountPath: /etc/collab/keys, readOnly: true }
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 2Gi }
+        {{- if eq $role "app" }}
+        - name: signing-keys
+          secret: { secretName: {{ required "signingKeysSecret is required" $.Values.signingKeysSecret }} }
+        {{- end }}
 {{- end }}

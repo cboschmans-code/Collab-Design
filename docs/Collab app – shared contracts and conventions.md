@@ -349,8 +349,12 @@ Deployment: one primary with two replicas behind Sentinel, AOF persistence on (s
 | `presence:user:{userId}` | string (`online` / `away`) | 60 s | Messaging | Refreshed by client heartbeat every 25 s. Missing key = offline. |
 | `presence:ws:{workspaceId}` | sorted set (userId → last seen ms) | none; pruned every minute | Messaging | Online list for a workspace. |
 | `presence:events:{workspaceId}` | pub/sub | – | Messaging | Presence changes, fanned out to clients. |
-| `auth:session:{sessionId}` | hash (`userId`, `createdAt`, `lastUsedAt`, `userAgent`) | 30 days, extended on refresh | Auth | Session record. |
-| `auth:refresh:{sha256(token)}` | string → `sessionId` | 30 days | Auth | Refresh token lookup; deleted on rotation. |
+| `auth:session:{sessionId}` | hash (`userId`, `createdAt`, `lastUsedAt`, `userAgent` and more, see the Auth doc) | 30 days, extended on refresh | Auth | Session record. |
+| `auth:login:{state}` | string (JSON) | 10 min | Auth | A sign-in that is under way at Keycloak. Read once. |
+| `auth:user-sessions:{userId}` | set of `sessionId` | 30 days, extended on refresh | Auth | The sessions of one user. |
+| `auth:idp-sessions:{sid}` | set of `sessionId` | 30 days, extended on refresh | Auth | The sessions that belong to one Keycloak session, for back-channel logout. |
+| `auth:active-sessions` | sorted set (`sessionId` → expiry in ms) | none; pruned every 5 min | Auth | Counts the active sessions. |
+| `auth:refresh:{sha256(token)}` | string → `sessionId` | 30 days | Auth | Refresh token lookup. Stays after rotation until its TTL ends, so that a reused token still leads to the session it has to revoke. |
 | `auth:access-changed` | pub/sub | – | Auth | `{userId, workspaceId}` when membership or role changes. |
 | `perm:{module}:{userId}:{resourceId}` | string (role) | 60 s | Messaging, Canvas | Cached permission check results. |
 | `ratelimit:{bucket}:{userId}` | Bucket4j state | per bucket | app | Rate limiting. |

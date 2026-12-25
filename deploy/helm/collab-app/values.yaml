@@ -8,6 +8,8 @@ image:
 env: {}
 # Name of an existing Secret with DB_USER, DB_PASSWORD, REDIS_PASSWORD and other credentials.
 existingSecret: ""
+# Name of an existing Secret whose key jwks.json holds the JWK set that signs our tokens.
+signingKeysSecret: collab-signing-keys
 
 app:
   replicas: 2

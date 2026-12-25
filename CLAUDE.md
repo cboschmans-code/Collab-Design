@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 it is a scaffold: everything builds, starts and is wired together, but no feature exists yet.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the first part of the Auth module works. The rest is a scaffold.
 
-- The modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations. Every API call answers 401 until Auth validates tokens.
+- `auth` has sign-in, sessions, tokens and token validation. Still to build there: users and workspaces endpoints, members, invitations (also accepting them at first sign-in), legal hold, the audit log, the `WorkspaceDirectory` implementation and its events.
+- The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
 - `web/` has the routes with placeholder screens. It does not sign in.
 - Each OpenAPI spec has one endpoint, to prove code generation. Add the others as you build them.
@@ -109,7 +110,10 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 ### What the scaffold enforces
 
 - Only packages with `@ApplicationModule` are modules (`detection-strategy: explicitly-annotated`), because the Avro classes live in `com.schippernaasttilde.collab.events`. `ModularityTests` lists the modules by name.
-- Annotate every new layer package in its `package-info.java` with the jMolecules role; the hexagonal rules skip unannotated packages. `LayerRulesTests` checks the layer table by package name.
+- Annotate every new port, adapter and `application/service` package in its `package-info.java` with the jMolecules role; the hexagonal rules skip unannotated packages. Leave `domain/{model,error,service}` without one: jMolecules would then forbid adapters and ports to use domain types, which our layer table allows. `LayerRulesTests` checks that table by package name.
+- Get the caller with `CurrentUser.get()`. `/internal/**` only accepts a service token, everything else only a user's token.
+- In-memory fakes of ports go in `app/src/testFixtures`. `SignInFlowTests` shows how to test against a real Keycloak and Redis.
+- The application layer may not use `@Profile`. Services that must not run in the worker have no `@Service` and are imported by the module's `config` class, as in `AuthConfiguration`.
 - REST controllers and anything else that must not run in the worker need `@Profile("app")`; consumers and jobs of the worker need `@Profile("worker")`.
 - Migrations run per module, each with its own history table: `db/migration/__root` first, then `db/migration/<module>`. Qualify every table with its schema.
 - Kafka values are Avro. An `@Externalized` event still needs a mapping to its Avro record before it can be published; none exists yet. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.

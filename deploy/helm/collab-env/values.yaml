@@ -13,6 +13,7 @@ alerts:
   labels: {}
 
 collab-app:
+  # Also holds OIDC_CLIENT_SECRET, SESSION_ENCRYPTION_KEY and SYNC_CLIENT_SECRET_HASH.
   existingSecret: collab-app
   env:
     DB_URL: jdbc:postgresql://collab-pg-rw:5432/collab
@@ -20,6 +21,9 @@ collab-app:
     REDIS_MASTER: collab
     KAFKA_BOOTSTRAP: collab-kafka-bootstrap:9092
     SCHEMA_REGISTRY_URL: http://apicurio:8080/apis/ccompat/v7
+    # COLLAB_PUBLIC_URL and OIDC_ISSUER depend on open decisions: the domain and the Keycloak.
+    OIDC_CLIENT_ID: collab
+    SYNC_CLIENT_ID: canvas-sync
     # The alerts need these metrics.
     COLLAB_OTLP_ENABLED: "true"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

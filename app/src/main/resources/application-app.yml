@@ -2,3 +2,20 @@
 spring:
   flyway:
     enabled: true
+
+# Sign-in; see "Configuration" in the Auth module doc.
+collab:
+  auth:
+    public-url: ${COLLAB_PUBLIC_URL}
+    signing-keys: ${JWT_SIGNING_KEYS}
+    access-ttl: ${JWT_ACCESS_TTL:PT10M}
+    session-ttl: ${SESSION_TTL:P30D}
+    session-encryption-key: ${SESSION_ENCRYPTION_KEY}
+    keycloak-refresh-interval: ${KEYCLOAK_REFRESH_INTERVAL:PT15M}
+    oidc:
+      issuer: ${OIDC_ISSUER}
+      client-id: ${OIDC_CLIENT_ID}
+      client-secret: ${OIDC_CLIENT_SECRET}
+    sync-client:
+      id: ${SYNC_CLIENT_ID}
+      secret-hash: ${SYNC_CLIENT_SECRET_HASH}

@@ -1,0 +1,34 @@
+package com.schippernaasttilde.collab.auth.application.service;
+
+import com.schippernaasttilde.collab.auth.application.port.in.IssueServiceToken;
+import com.schippernaasttilde.collab.auth.application.port.out.ServiceClients;
+import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
+import com.schippernaasttilde.collab.auth.domain.error.AuthError;
+import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.InvalidClient;
+import io.vavr.control.Either;
+import java.util.Map;
+
+public class ServiceTokenService implements IssueServiceToken {
+
+  private final ServiceClients clients;
+  private final TokenSigner signer;
+
+  public ServiceTokenService(ServiceClients clients, TokenSigner signer) {
+    this.clients = clients;
+    this.signer = signer;
+  }
+
+  @Override
+  public Either<AuthError, ServiceToken> issue(String clientId, String clientSecret) {
+    if (!clients.matches(clientId, clientSecret)) {
+      return Either.left(new InvalidClient());
+    }
+    var token = signer.serviceToken(clientId);
+    return Either.right(new ServiceToken(token.value(), token.timeToLive()));
+  }
+
+  @Override
+  public Map<String, Object> publicKeys() {
+    return signer.publicKeys();
+  }
+}

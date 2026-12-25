@@ -5,6 +5,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /** The layer table from the shared contracts doc. */
 class LayerRulesTests {
@@ -70,6 +73,8 @@ class LayerRulesTests {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
+            module + ".domain.model..",
+            module + ".domain.service..",
             module + ".domain.repository..",
             module + ".application.port.out..",
             module + ".application.service..",
@@ -83,6 +88,8 @@ class LayerRulesTests {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
+            module + ".domain.service..",
+            module + ".domain.error..",
             module + ".application.port.in..",
             module + ".application.service..",
             module + ".adapter.in..")
@@ -98,6 +105,18 @@ class LayerRulesTests {
                 .or(
                     resideInAnyPackage(
                         ROOT + "shared..", "org.springframework.modulith..", module)))
+        .check(CLASSES);
+  }
+
+  /** The generated interfaces carry the mappings, so an endpoint the spec lacks cannot exist. */
+  @Test
+  void endpointsOnlyComeFromTheSpec() {
+    noMethods()
+        .that()
+        .areDeclaredInClassesThat()
+        .areAnnotatedWith(RestController.class)
+        .should()
+        .beMetaAnnotatedWith(RequestMapping.class)
         .check(CLASSES);
   }
 

@@ -6,11 +6,15 @@ spring-modulith = "2.2.0"
 
 archunit = "1.5.1"
 avro = "1.12.2"
+bouncycastle = "1.87"
 confluent = "8.4.1"
 google-java-format = "2.0.0"
 jmolecules = "2026.0.0"
 mapstruct = "1.6.3"
+oauth2-oidc-sdk = "11.39.1"
+resilience4j = "2.4.0"
 shedlock = "7.13.0"
+testcontainers-keycloak = "4.4.1"
 # Stay on 1.0.0 while on Java 25: 1.1.0 is built for Java 27 (see the Vavr ADR).
 transactional-either = "1.0.0"
 vavr = "1.1.0"
@@ -27,11 +31,15 @@ jmolecules-bom = { module = "org.jmolecules:jmolecules-bom", version.ref = "jmol
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 avro = { module = "org.apache.avro:avro", version.ref = "avro" }
 avro-tools = { module = "org.apache.avro:avro-tools", version.ref = "avro" }
+bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 kafka-avro-serializer = { module = "io.confluent:kafka-avro-serializer", version.ref = "confluent" }
 mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
 mapstruct-processor = { module = "org.mapstruct:mapstruct-processor", version.ref = "mapstruct" }
+oauth2-oidc-sdk = { module = "com.nimbusds:oauth2-oidc-sdk", version.ref = "oauth2-oidc-sdk" }
+resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker", version.ref = "resilience4j" }
 shedlock-provider-jdbc = { module = "net.javacrumbs.shedlock:shedlock-provider-jdbc-template", version.ref = "shedlock" }
 shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
+testcontainers-keycloak = { module = "com.github.dasniko:testcontainers-keycloak", version.ref = "testcontainers-keycloak" }
 transactional-either = { module = "io.github.emedina:transactional-either-spring-boot", version.ref = "transactional-either" }
 vavr = { module = "io.vavr:vavr", version.ref = "vavr" }
 

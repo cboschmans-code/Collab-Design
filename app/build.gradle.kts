@@ -1,4 +1,5 @@
 plugins {
+    `java-test-fixtures`
     id("collab.java-conventions")
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.jib)
@@ -10,6 +11,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
@@ -31,6 +33,10 @@ dependencies {
         // Confluent's own build of the client; Spring Boot manages the Apache one.
         exclude(group = "org.apache.kafka", module = "kafka-clients")
     }
+    implementation(libs.oauth2.oidc.sdk)
+    implementation(libs.resilience4j.circuitbreaker)
+    // Argon2, for the secret of canvas sync.
+    runtimeOnly(libs.bouncycastle)
     implementation(libs.shedlock.spring)
     implementation(libs.shedlock.provider.jdbc)
     implementation(libs.mapstruct)
@@ -47,10 +53,17 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.jmolecules.integrations:jmolecules-archunit")
     testImplementation(libs.archunit.junit5)
+    testImplementation(libs.testcontainers.keycloak)
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    options.compilerArgs.add("-Amapstruct.defaultComponentModel=spring")
+    options.compilerArgs.addAll(
+        listOf(
+            "-Amapstruct.defaultComponentModel=spring",
+            // Otherwise a field that MapStruct cannot see is silently left empty.
+            "-Amapstruct.unmappedTargetPolicy=ERROR",
+        ),
+    )
 }
 
 // Built from deploy/images/app-base: the Java runtime plus vips and fonts, which the worker needs.

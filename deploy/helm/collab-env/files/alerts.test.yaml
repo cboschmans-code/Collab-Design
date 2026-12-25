@@ -9,7 +9,11 @@ tests:
       - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x30" }
       - { series: 'collab_outbox_oldest_unsent_seconds{instance="a"}', values: "5x30" }
     promql_expr_test:
-      - { expr: 'count(ALERTS) or vector(0)', eval_time: 30m, exp_samples: [{ labels: "{}", value: 0 }] }
+      - {
+          expr: "count(ALERTS) or vector(0)",
+          eval_time: 30m,
+          exp_samples: [{ labels: "{}", value: 0 }],
+        }
 
   - name: both down, and a growing outbox is not reported on top of Kafka
     interval: 1m

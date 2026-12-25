@@ -1,6 +1,10 @@
 package com.schippernaasttilde.collab.shared.security;
 
 import com.schippernaasttilde.collab.shared.web.Problems;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,28 +14,48 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Closed by default. Actuator has its own port, which the ingress does not expose; everything else
- * needs a signed-in user. Until the auth module adds token validation, every API call gets a 401.
+ * needs one of our tokens, which the auth module validates. The worker has no {@link JwtDecoder},
+ * so there every call gets a 401.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
+  private static final String USER = "USER";
+  private static final String SERVICE = "SERVICE";
+
   @Bean
-  SecurityFilterChain defaultSecurity(HttpSecurity http, JsonMapper json) {
+  SecurityFilterChain defaultSecurity(
+      HttpSecurity http, JsonMapper json, ObjectProvider<JwtDecoder> tokens) {
+    var unauthenticated = problem(json, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
+    var forbidden = problem(json, HttpStatus.FORBIDDEN, "NOT_PERMITTED");
+    var decoder = tokens.getIfAvailable();
+    if (decoder != null) {
+      http.oauth2ResourceServer(it ->
+          it.jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(authorities()))
+              .authenticationEntryPoint((request, response, e) -> unauthenticated.write(response))
+              .accessDeniedHandler((request, response, e) -> forbidden.write(response)));
+    }
     return http.csrf(AbstractHttpConfigurer::disable) // bearer tokens, no session cookie
         .logout(AbstractHttpConfigurer::disable)
         .sessionManagement(it -> it.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(it ->
             it.requestMatchers(EndpointRequest.toAnyEndpoint())
                 .permitAll()
+                .requestMatchers("/internal/**")
+                .hasRole(SERVICE)
                 .anyRequest()
-                .authenticated())
-        .exceptionHandling(it -> it.authenticationEntryPoint(unauthorized(json)))
+                .hasRole(USER))
+        .exceptionHandling(it ->
+            it.authenticationEntryPoint((request, response, e) -> unauthenticated.write(response))
+                .accessDeniedHandler((request, response, e) -> forbidden.write(response)))
         .build();
   }
 
@@ -41,12 +65,26 @@ class SecurityConfiguration {
     return authentication -> null;
   }
 
-  private static AuthenticationEntryPoint unauthorized(JsonMapper json) {
-    return (request, response, exception) -> {
-      response.setStatus(HttpStatus.UNAUTHORIZED.value());
+  /** A service token opens /internal and nothing else; a user's token everything but that. */
+  private static JwtAuthenticationConverter authorities() {
+    var converter = new JwtAuthenticationConverter();
+    converter.setJwtGrantedAuthoritiesConverter(token ->
+        List.of(
+            new SimpleGrantedAuthority(
+                "ROLE_" + ("internal".equals(token.getClaimAsString("scope")) ? SERVICE : USER))));
+    return converter;
+  }
+
+  @FunctionalInterface
+  private interface ProblemWriter {
+    void write(HttpServletResponse response) throws IOException;
+  }
+
+  private static ProblemWriter problem(JsonMapper json, HttpStatus status, String code) {
+    return response -> {
+      response.setStatus(status.value());
       response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-      json.writeValue(
-          response.getOutputStream(), Problems.of(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED"));
+      json.writeValue(response.getOutputStream(), Problems.of(status, code));
     };
   }
 }

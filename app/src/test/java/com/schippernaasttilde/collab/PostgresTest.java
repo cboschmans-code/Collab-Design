@@ -12,8 +12,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Runs a Spring test against PostgreSQL in Docker. Redis and Kafka get addresses nobody listens on:
- * both clients connect lazily, so a test that needs them has to add its own container.
+ * Runs a Spring test against PostgreSQL in Docker. Redis, Kafka and Keycloak get addresses nobody
+ * listens on: the clients connect lazily, so a test that needs them has to add its own container.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -23,7 +23,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "REDIS_SENTINELS=localhost:1",
       "REDIS_MASTER=test",
       "KAFKA_BOOTSTRAP=localhost:1",
-      "SCHEMA_REGISTRY_URL=http://localhost:1"
+      "SCHEMA_REGISTRY_URL=http://localhost:1",
+      "COLLAB_PUBLIC_URL=http://localhost:8000",
+      "JWT_SIGNING_KEYS=src/test/resources/jwt-signing-keys.json",
+      "SESSION_ENCRYPTION_KEY=dGVzdC1vbmx5LWtleS13aXRoLTMyLWJ5dGVzLWxvbmc=",
+      "OIDC_ISSUER=http://localhost:1/realms/collab-test",
+      "OIDC_CLIENT_ID=collab",
+      "OIDC_CLIENT_SECRET=collab-test-secret",
+      "SYNC_CLIENT_ID=canvas-sync",
+      // Argon2 hash of collab-dev-secret.
+      "SYNC_CLIENT_SECRET_HASH=$argon2id$v=19$m=16384,t=2,p=1$9of9n0+q8qJSBSKjJBb3ig$8dtwoOKiLNKeI/W9yl+k+ufec8LwrPcgfjgQN1u8qfs"
     })
 public @interface PostgresTest {
 
