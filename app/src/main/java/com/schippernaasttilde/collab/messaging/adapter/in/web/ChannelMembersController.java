@@ -1,0 +1,78 @@
+package com.schippernaasttilde.collab.messaging.adapter.in.web;
+
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
+import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
+import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
+import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
+import com.schippernaasttilde.collab.shared.security.CurrentUser;
+import com.schippernaasttilde.collab.shared.web.Cursors;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@Profile("app")
+class ChannelMembersController
+    implements com.schippernaasttilde.contracts.messaging.api.ChannelMembersApi {
+
+  private final ManageChannelMembers members;
+  private final QueryChat chat;
+
+  ChannelMembersController(ManageChannelMembers members, QueryChat chat) {
+    this.members = members;
+    this.chat = chat;
+  }
+
+  @Override
+  public ResponseEntity<com.schippernaasttilde.contracts.messaging.model.ChannelMemberList>
+      listChannelMembers(UUID id, String cursor, Integer limit) {
+    var after =
+        cursor == null
+            ? null
+            : Cursors.decode(
+                cursor,
+                2,
+                it -> new MemberPosition(Instant.parse(it.get(0)), UUID.fromString(it.get(1))));
+    var found =
+        chat.members(CurrentUser.get().id(), id, after, limit + 1)
+            .getOrElseThrow(MessagingProblems::exception);
+    var page = found.subList(0, Math.min(found.size(), limit));
+    return ResponseEntity.ok(
+        new com.schippernaasttilde.contracts.messaging.model.ChannelMemberList(
+                page.stream().map(ApiModels::member).toList())
+            .nextCursor(
+                found.size() > limit
+                    ? Cursors.encode(
+                        page.getLast().joinedAt().toString(), page.getLast().userId().toString())
+                    : null));
+  }
+
+  @Override
+  public ResponseEntity<Void> addChannelMembers(
+      UUID id, com.schippernaasttilde.contracts.messaging.model.NewChannelMembers request) {
+    members
+        .add(CurrentUser.get().id(), id, request.getUserIds())
+        .getOrElseThrow(MessagingProblems::exception);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<Void> changeChannelRole(
+      UUID id,
+      UUID userId,
+      com.schippernaasttilde.contracts.messaging.model.ChannelRoleChange request) {
+    members
+        .changeRole(
+            CurrentUser.get().id(), id, userId, ChannelView.Role.valueOf(request.getRole().name()))
+        .getOrElseThrow(MessagingProblems::exception);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<Void> removeChannelMember(UUID id, UUID userId) {
+    members.remove(CurrentUser.get().id(), id, userId).getOrElseThrow(MessagingProblems::exception);
+    return ResponseEntity.noContent().build();
+  }
+}

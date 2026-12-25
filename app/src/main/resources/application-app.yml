@@ -21,6 +21,13 @@ collab:
       region: ${S3_REGION}
       access-key: ${S3_ACCESS_KEY}
       secret-key: ${S3_SECRET_KEY}
+  messaging:
+    max-text-length: ${CHAT_MAX_TEXT_LENGTH:40000}
+    edit-window: ${CHAT_EDIT_WINDOW:PT24H}
+    max-dm-members: ${CHAT_MAX_DM_MEMBERS:9}
+    sends-per-second: ${CHAT_SEND_RATE:5}
+    reactions-per-minute: ${CHAT_REACTION_RATE:30}
+    broadcast-mention-min-members: ${CHAT_BROADCAST_MENTION_MIN_MEMBERS:20}
   auth:
     public-url: ${COLLAB_PUBLIC_URL}
     signing-keys: ${JWT_SIGNING_KEYS}

@@ -29,7 +29,7 @@ The Messaging module runs chat: channels, DMs, threads, messages, reactions, rea
 | --- | --- | --- | --- |
 | Calls | `auth` module API | In process | Workspace roles, user profiles, legal hold |
 | Calls | `assets` module API | In process | Check attachments exist and belong to the workspace |
-| Calls | PostgreSQL `messaging` schema | JPA, jOOQ for reads | All chat data |
+| Calls | PostgreSQL `messaging` schema | JPA, `JdbcClient` for reads | All chat data |
 | Calls | Redis | Lettuce | Fan-out, presence, permission cache, rate limits |
 | Publishes | Kafka `collab.messages.v1` | Modulith externalization | Message and channel events |
 | Listens | `auth` events | `@ApplicationModuleListener` | `MemberRemoved`, `WorkspaceDeleted` |
@@ -47,14 +47,15 @@ public interface ChannelAccess {
 }
 
 // Application events, @Externalized to collab.messages.v1 keyed by channelId
-public record MessageCreated(UUID workspaceId, UUID messageId, UUID channelId, UUID threadRootId,
+public record MessageCreated(UUID eventId, Instant occurredAt, UUID workspaceId, UUID messageId, UUID channelId, UUID threadRootId,
         UUID authorId, String text, List<UUID> mentionedUserIds,
         List<UUID> notifyUserIds, List<UUID> assetIds) {}
-public record MessageEdited(UUID workspaceId, UUID messageId, UUID channelId, String text,
-        List<UUID> mentionedUserIds) {}
-public record MessageDeleted(UUID workspaceId, UUID messageId, UUID channelId) {}
-public record ChannelChanged(UUID workspaceId, UUID channelId, String name,
-        ChannelVisibility visibility, boolean archived) {}
+public record MessageEdited(UUID eventId, Instant occurredAt, UUID workspaceId, UUID messageId, UUID channelId, String text,
+        List<UUID> mentionedUserIds, UUID actorId) {}
+public record MessageDeleted(UUID eventId, Instant occurredAt, UUID workspaceId, UUID messageId, UUID channelId,
+        UUID actorId) {}
+public record ChannelChanged(UUID eventId, Instant occurredAt, UUID workspaceId, UUID channelId, String name,
+        ChannelVisibility visibility, boolean archived, UUID actorId) {}
 ```
 
 ## Domain model and ports
@@ -64,11 +65,11 @@ public record ChannelChanged(UUID workspaceId, UUID channelId, String name,
 | Aggregate | Identity | Holds | Invariants |
 | --- | --- | --- | --- |
 | `Channel` | `ChannelId` | Workspace, kind (channel or DM), `ChannelName`, topic, visibility, DM key, archived | Name unique per workspace (repository check); DMs have no name, are private, and cannot be renamed or archived; an archived channel accepts no new messages |
-| `ChannelMembership` | (`ChannelId`, `UserId`) | Role, last read message id, muted | Last read only moves forward; the last channel owner cannot leave a non-DM channel without handing over (workspace admins can always act) |
-| `Message` | `MessageId` (UUIDv7) | Channel, thread root, author, `MessageText`, mentions, attachments, reply count, last reply time, edited and deleted timestamps | Only the author edits, within the edit window; a deleted message cannot be edited; replies cannot have replies; text 1–40,000 chars |
-| `Reaction` | (`MessageId`, `Emoji`, `UserId`) | Created at | One reaction per user per emoji per message |
+| `ChannelMember` (a value, changed with SQL) | (`ChannelId`, `UserId`) | Role, last read message id, muted | Last read only moves forward; the last channel owner cannot leave a non-DM channel without handing over (workspace admins can always act) |
+| `Message` | `MessageId` (UUIDv7) | Channel, thread root, author, `MessageText`, mentions, attachments, edited and deleted timestamps | Only the author edits, within the edit window; a deleted message cannot be edited; replies cannot have replies; text 1–40,000 chars |
+| Reaction (only a row) | (`MessageId`, `Emoji`, `UserId`) | Created at | One reaction per user per emoji per message |
 
-A reply changes two aggregates: the new reply `Message` and its root (`replyCount`, `lastReplyAt`, participants). The application service saves both in one transaction; this is the one accepted exception to one-aggregate-per-transaction, because thread counts must never drift.
+Sending also changes `channels.last_message_at`, and for a reply the root’s `reply_count`, `last_reply_at` and participants, in the same transaction. These are not part of the aggregates: they are changed with one SQL `update` each. With optimistic locking, people who post in the same channel or thread at the same moment would get a 409.
 
 Value objects: `ChannelName`, `ChannelTopic`, `MessageText`, `Mention`, `Emoji`, `DmKey`, `ClientMessageId`, `PresenceStatus`.
 
@@ -91,6 +92,7 @@ public sealed interface MessagingError {
     }
     record InvalidRequest(List<InvalidInput> errors) implements MessagingError {} // the failed Validation, as one Left
     record NotPermitted() implements MessagingError {}
+    record WorkspaceNotFound() implements MessagingError {}  // also when the caller is not a member
 
     sealed interface ChannelError extends MessagingError {
         record ChannelNotFound(ChannelId id) implements ChannelError {}  // also when the caller may not see it
@@ -122,13 +124,14 @@ public sealed interface MessagingError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `ManageChannels` | `create`, `createOrGetDm`, `rename`, `setTopic`, `archive`, `unarchive` | `ChannelService` |
-| `ManageChannelMembers` | `join`, `leave`, `add`, `remove`, `removeFromWorkspace(userId, wsId)` | `ChannelMembershipService` |
+| `ManageChannels` | `create`, `createOrGetDm`, `update` (name, topic, archived) | `ChannelService` |
+| `ManageChannelMembers` | `add` (also to join), `changeRole`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)` | `ChannelMembershipService` |
 | `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `MessageService` |
 | `React` | `addReaction`, `removeReaction` | `ReactionService` |
 | `TrackReading` | `markRead` | `ReadStateService` |
 | `QueryChat` | Channel lists with unread counts, history pages, thread pages, members | `ChatQueryService` |
 | `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `PresenceService` |
+| `PurgeMessages` | Backs `MessagingRetention`. A deleted message that still has replies stays as an empty row until they are gone | `MessagePurgeService` |
 | `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `ChannelAccessService` |
 
 Results follow the shared contracts: commands return `Either<MessagingError, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingError, T>`. `CheckChannelAccess` returns plain values, because its module API does.
@@ -140,13 +143,13 @@ Results follow the shared contracts: commands return `Either<MessagingError, Voi
 
 | Port | Kind | Adapter |
 | --- | --- | --- |
-| `ChannelRepository`, `ChannelMembershipRepository`, `MessageRepository`, `ReactionRepository` | Domain repository | `adapter.out.persistence` (JPA + MapStruct) |
-| `ChatQueries` | Query port (unread counts, history, reaction summaries) | `adapter.out.persistence` (jOOQ) |
+| `ChannelRepository`, `ChannelMemberRepository`, `MessageRepository`, `ReactionRepository` | Domain repository | `adapter.out.persistence` (JPA + MapStruct for channels and messages, `JdbcClient` for the others) |
+| `ChatQueries` | Query port (unread counts, history, reaction summaries) | `adapter.out.persistence` (`JdbcClient`) |
 | `LiveEventBroadcaster` | Publish to a channel, a user, or a workspace’s presence | `adapter.out.redis` |
 | `PresenceStore` | Heartbeats, online lists | `adapter.out.redis` |
 | `PermissionCache` | Cached access decisions | `adapter.out.redis` |
 | `WorkspaceMembership` | Workspace role, user profiles, legal hold | `adapter.out.modules` → `auth.WorkspaceDirectory` |
-| `AttachmentValidator` | Check assets can be attached; returns `Either<MessagingError, Void>` | `adapter.out.modules` → `assets.AssetsApi.checkAttachable`, turning `NotAttachable` into `AttachmentNotAllowed` |
+| `AttachmentValidator` | Check assets can be attached; returns the refused ids | `adapter.out.modules` → `assets.AssetsApi.checkAttachable`, which the service turns into `AttachmentNotAllowed` |
 | `IntegrationEventPublisher` | Publish `MessageCreated` etc. | `adapter.out.events` |
 
 ### Inbound adapters
@@ -166,13 +169,14 @@ Schemas in `contracts/openapi/messaging.yaml`. Writes can go over REST or STOMP;
 | --- | --- | --- |
 | `GET /api/v1/workspaces/{wsId}/channels?joined=true` | Member | Channels the caller is in, with unread count and last message time. `joined=false` lists joinable public channels. |
 | `POST /api/v1/workspaces/{wsId}/channels` | Member+ | Create. Body `{ name, topic?, visibility, memberIds? }`. Names are lowercase, 1–80 chars, `[a-z0-9-_]`, unique per workspace. |
-| `POST /api/v1/workspaces/{wsId}/dms` | Any role | Body `{ userIds[] }` (1–8 others). Returns the existing DM for the same set of people if one exists. |
+| `POST /api/v1/workspaces/{wsId}/dms` | Any role | Body `{ userIds[] }` (1–8 others). Returns the existing DM for the same set of people if one exists. A guest can only start a DM with people who share a channel with them (decided 25 Dec 2026). |
 | `GET /api/v1/channels/{id}` | Reader | Channel details and member count. |
 | `PATCH /api/v1/channels/{id}` | Channel owner, workspace admin | Rename, change topic, archive or unarchive. |
 | `GET /api/v1/channels/{id}/members?cursor=` | Reader | Members. |
-| `POST /api/v1/channels/{id}/members` | Channel owner (private); self (public) | Add members, or join. |
-| `DELETE /api/v1/channels/{id}/members/{userId}` | Channel owner, self | Remove or leave. |
-| `GET /api/v1/channels/{id}/messages?before=&after=&around=&limit=` | Reader | Top-level messages, newest first, with reaction summaries and thread reply counts. Cursor by message id (UUIDv7 sorts by time). |
+| `POST /api/v1/channels/{id}/members` | Channel owner; self (public, not guests) | Body `{ userIds[] }`. Add members, or join with only your own id. Workspace admins can also add people to public channels, and to a private channel that has no owner left. They cannot let themselves into other private channels. |
+| `PATCH /api/v1/channels/{id}/members/{userId}` | Channel owner, workspace admin | Body `{ role }`. This is how an owner hands over before leaving. |
+| `DELETE /api/v1/channels/{id}/members/{userId}` | Channel owner, workspace admin, self | Remove or leave. |
+| `GET /api/v1/channels/{id}/messages?before=&after=&around=&limit=` | Reader | Top-level messages, newest first, with reaction summaries and thread reply counts. Cursor by message id (UUIDv7 sorts by time), with at most one of `before`, `after` and `around`. Returns `{ items, hasOlder, hasNewer }`. `after` returns the messages that directly follow, so repeat it while `hasNewer` is true. A deleted message stays in the list with `deleted: true` and without its text. |
 | `GET /api/v1/messages/{id}/replies?cursor=` | Reader | Thread replies, oldest first. |
 | `POST /api/v1/channels/{id}/messages` | Poster | Body `{ clientId, text, threadRootId?, assetIds? }`. Same behaviour as the STOMP send. |
 | `PATCH /api/v1/messages/{id}` | Author | Edit text. Allowed for 24 hours (Proposed – confirm). |
@@ -180,6 +184,8 @@ Schemas in `contracts/openapi/messaging.yaml`. Writes can go over REST or STOMP;
 | `PUT /api/v1/messages/{id}/reactions/{emoji}` | Reader | Add own reaction; idempotent. `emoji` is a Unicode emoji or shortcode, max 64 chars. |
 | `DELETE /api/v1/messages/{id}/reactions/{emoji}` | Reader | Remove own reaction. |
 | `PUT /api/v1/channels/{id}/read` | Reader | Body `{ lastReadMessageId }`. Only moves forward. |
+
+The workspace owner’s right to read every message is for compliance exports. It does not open private channels or DMs here.
 
 “Reader” = `ChannelAccess.canRead`; “Poster” = `canPost` (readers of non-archived channels).
 
@@ -271,6 +277,7 @@ create table messages (
   text            text not null check (length(text) <= 40000),
   mentions        uuid[] not null default '{}',
   asset_ids       uuid[] not null default '{}',
+  mentions_everyone boolean not null default false,  -- @here or @channel by someone who may use it
   reply_count     int not null default 0,     -- root messages only
   last_reply_at   timestamptz,
   edited_at       timestamptz,
@@ -294,11 +301,12 @@ create table reactions (
 create table thread_participants (
   root_id  uuid not null references messages(id),
   user_id  uuid not null,
+  joined_at timestamptz not null default now(),
   primary key (root_id, user_id)
 );
 ```
 
-Unread counts are computed, not stored: count of top-level messages with `id > last_read_message_id` in the channel, capped at 99 in the response. Mention counts use the `mentions` array with a GIN index, if profiling shows a need.
+Unread counts are computed, not stored: count of top-level messages with `id > last_read_message_id` in the channel, without the user’s own and deleted ones, capped at 99 in the response. Someone who joins starts with everything read. Mention counts use the `mentions` array with a GIN index, if profiling shows a need.
 
 Edits keep no history in v1 (Proposed – confirm; legal hold may require history).
 
@@ -311,7 +319,7 @@ Edits keep no history in v1 (Proposed – confirm; legal hold may require histor
 | `MessageDeleted` | Message deleted | – |
 | `ChannelChanged` | Create, rename, visibility change, archive | – |
 
-`@here` and `@channel` mentions notify every member and are allowed only for channel owners and workspace admins in channels over 20 members.
+`@here` and `@channel` mentions notify every member and are allowed only for channel owners and workspace admins in channels over 20 members. For others the message is sent, but the words notify nobody.
 
 Messaging listens to:
 
@@ -366,7 +374,8 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 | `CHAT_MAX_TEXT_LENGTH` | `40000` | Maximum message length in characters |
 | `CHAT_EDIT_WINDOW` | `PT24H` | How long authors can edit |
 | `CHAT_MAX_DM_MEMBERS` | `9` | Including the creator |
-| `CHAT_SEND_RATE` | `5/s` | Per user |
+| `CHAT_SEND_RATE` | `5` | Messages per second per user |
+| `CHAT_REACTION_RATE` | `30` | Reactions per minute per user |
 | `CHAT_WS_HEARTBEAT_MS` | `10000` | STOMP heartbeats |
 | `CHAT_WS_MAX_SESSIONS_PER_USER` | `10` | Oldest session is closed beyond this |
 | `CHAT_BROADCAST_MENTION_MIN_MEMBERS` | `20` | Channel size above which only owners and admins may use `@here` / `@channel` |
@@ -379,7 +388,7 @@ Expected failures reach `adapter.in.web` and `adapter.in.ws` as a `Left`. Both u
 | --- | --- |
 | `InvalidRequest` | 400 `INVALID_REQUEST`, listing every invalid field |
 | `NotPermitted` | 403 `NOT_PERMITTED` |
-| `ChannelNotFound`, `MemberNotFound`, `MessageNotFound` | 404 `CHANNEL_NOT_FOUND`, `MEMBER_NOT_FOUND`, `MESSAGE_NOT_FOUND` |
+| `WorkspaceNotFound`, `ChannelNotFound`, `MemberNotFound`, `MessageNotFound` | 404 `WORKSPACE_NOT_FOUND`, `CHANNEL_NOT_FOUND`, `MEMBER_NOT_FOUND`, `MESSAGE_NOT_FOUND` |
 | `NameTaken`, `Archived`, `DmNotEditable`, `LastChannelOwner` | 409 `CHANNEL_NAME_TAKEN`, `CHANNEL_ARCHIVED`, `DM_NOT_EDITABLE`, `LAST_CHANNEL_OWNER` |
 | `AlreadyDeleted`, `EditWindowClosed`, `ReplyToReply`, `AttachmentNotAllowed` | 409 `MESSAGE_DELETED`, `EDIT_WINDOW_CLOSED`, `REPLY_TO_REPLY`, `ATTACHMENT_NOT_ALLOWED` |
 
@@ -419,5 +428,4 @@ Ingress must allow WebSocket upgrades on `/ws/chat`, with an idle timeout above 
 ## Open questions
 
 - [ ] Edit history: does legal hold require keeping earlier versions of edited messages?
-- [ ] Should guests be able to start DMs with any member, or only with people in their channels?
 - [ ] Are pinned messages, bookmarks or channel sections needed at launch?

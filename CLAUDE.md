@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the Auth and Assets modules work. The rest is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the Auth and Assets modules and the REST half of Messaging work. The rest is a scaffold.
 
 - `auth` is built, except for the `AuditApi` that the Worker doc proposes for purge counts.
-- `assets` is built. Only avatars work end to end, until `messaging` and `canvas` supply an `AssetAccessPolicy` for channels and documents. Nothing scans uploads until the worker does: they become `FAILED` after 15 minutes.
-- The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads so far.
+- `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`. Nothing scans uploads until the worker does: they become `FAILED` after 15 minutes.
+- `messaging` works over REST: channels, DMs, members, messages, threads, reactions, read state, access checks and Kafka events. Still to build: STOMP (`/ws/chat`), Redis fan-out, presence, typing, `PermissionCache` (so `readableChannelIds` is not cached yet), domain events and the chat metrics.
+- The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends and reactions so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
 - `web/` has the routes with placeholder screens. It does not sign in.
@@ -121,6 +122,8 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Kafka values are Avro. Every `@Externalized` event implements `IntegrationEvent` and needs an `AvroMapping` bean, as in `AuthAvroMappings`. Without one it can never be sent, and it blocks later events with the same key. `TrustedAvroClasses` lets Avro load our event classes; test code that reads or writes them without Spring must call it. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
 - Permissions are checked in application services against the database, not with `@PreAuthorize` on the token's roles. Someone who is not a member gets a 404.
 - Every `@KafkaListener` gets the shared retries and dead-letter topic from `KafkaListenerConfiguration`. Give each module its own consumer group per topic, and ignore record types it does not know.
+- `last_message_at` of a channel and the reply counts of a message are not in their JPA entities. They change with one SQL `update`, because optimistic locking would refuse people who post at the same moment. Repositories in `messaging` flush on save, because rows written over JDBC refer to the new one.
+- In SQL for `JdbcClient`, write array slices as `[1\\:20]`: Spring reads `:20` as a parameter.
 - Never scan or serve the object key that a browser can write to: its upload URL still works afterwards. `UploadService` copies the file to a new key first.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.

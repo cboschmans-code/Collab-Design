@@ -1,0 +1,153 @@
+package com.schippernaasttilde.collab.messaging.application.service;
+
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
+import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
+import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.Archived;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.ChannelNotFound;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.DmNotEditable;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.LastChannelOwner;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.MemberNotFound;
+import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.NotPermitted;
+import com.schippernaasttilde.collab.messaging.domain.model.Channel;
+import com.schippernaasttilde.collab.messaging.domain.model.ChannelMember;
+import com.schippernaasttilde.collab.messaging.domain.model.ChannelRole;
+import com.schippernaasttilde.collab.messaging.domain.model.UserId;
+import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceId;
+import com.schippernaasttilde.collab.messaging.domain.repository.ChannelMemberRepository;
+import com.schippernaasttilde.collab.messaging.domain.service.ChannelAccessPolicy;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
+import io.vavr.control.Either;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/** Every change locks the channel, so two owners cannot both leave because the other one stays. */
+public class ChannelMembershipService implements ManageChannelMembers {
+
+  private final ChannelMemberRepository members;
+  private final ChannelGate gate;
+  private final WorkspaceMembership workspaces;
+  private final Clock clock;
+
+  public ChannelMembershipService(
+      ChannelMemberRepository members,
+      ChannelGate gate,
+      WorkspaceMembership workspaces,
+      Clock clock) {
+    this.members = members;
+    this.gate = gate;
+    this.workspaces = workspaces;
+    this.clock = clock;
+  }
+
+  @Override
+  @UseCaseTransaction
+  public Either<MessagingError, Void> add(
+      UUID userId, UUID channelId, Collection<UUID> newMembers) {
+    var users = new LinkedHashSet<UserId>();
+    newMembers.forEach(it -> users.add(new UserId(it)));
+    return gate.lockForChange(userId, channelId)
+        .flatMap(access -> {
+          var channel = access.channel();
+          var joining = users.equals(Set.of(new UserId(userId)));
+          var allowed =
+              joining && ChannelAccessPolicy.canJoin(channel, access.role())
+                  || ChannelAccessPolicy.canAddOthers(
+                      channel, access.role(), access.member(), members.hasOwner(channel.id()));
+          if (!allowed && !access.canRead()) {
+            return Either.left(new ChannelNotFound(channel.id()));
+          }
+          if (channel.isDm()) {
+            return Either.left(new DmNotEditable(channel.id()));
+          }
+          if (joining && access.member() != null) {
+            return Either.right(null);
+          }
+          if (!allowed) {
+            return Either.left(new NotPermitted());
+          }
+          if (channel.isArchived()) {
+            return Either.left(new Archived(channel.id()));
+          }
+          if (!workspaces.areMembers(users, channel.workspaceId())) {
+            return Either.left(new MemberNotFound());
+          }
+          members.add(channel, users, ChannelRole.MEMBER, clock.instant());
+          return Either.right(null);
+        });
+  }
+
+  @Override
+  @UseCaseTransaction
+  public Either<MessagingError, Void> changeRole(
+      UUID userId, UUID channelId, UUID memberId, ChannelView.Role role) {
+    var newRole = ChannelRole.valueOf(role.name());
+    return gate.lockForChange(userId, channelId)
+        .flatMap(access ->
+            manageable(access, false)
+                .flatMap(channel -> member(channel, memberId))
+                .flatMap(member ->
+                    newRole == ChannelRole.OWNER
+                        ? Either.<MessagingError, ChannelMember>right(member)
+                        : keepAnOwner(access, member))
+                .map(member -> {
+                  members.changeRole(access.channel().id(), member.userId(), newRole);
+                  return null;
+                }));
+  }
+
+  @Override
+  @UseCaseTransaction
+  public Either<MessagingError, Void> remove(UUID userId, UUID channelId, UUID memberId) {
+    return gate.lockForChange(userId, channelId)
+        .flatMap(access ->
+            manageable(access, userId.equals(memberId))
+                .flatMap(channel -> member(channel, memberId))
+                .flatMap(member -> keepAnOwner(access, member))
+                .map(member -> {
+                  members.remove(access.channel().id(), member.userId());
+                  return null;
+                }));
+  }
+
+  @Override
+  @UseCaseTransaction
+  public Either<MessagingError, Void> removeFromWorkspace(
+      UUID userId, UUID workspaceId, Instant leftAt) {
+    members.removeFromWorkspace(new UserId(userId), new WorkspaceId(workspaceId), leftAt);
+    return Either.right(null);
+  }
+
+  private static Either<MessagingError, Channel> manageable(
+      ChannelGate.Access access, boolean self) {
+    var channel = access.channel();
+    if (!access.canManage() && !access.canRead()) {
+      return Either.left(new ChannelNotFound(channel.id()));
+    }
+    if (channel.isDm()) {
+      return Either.left(new DmNotEditable(channel.id()));
+    }
+    return self || access.canManage() ? Either.right(channel) : Either.left(new NotPermitted());
+  }
+
+  private Either<MessagingError, ChannelMember> member(Channel channel, UUID memberId) {
+    return members
+        .find(channel.id(), new UserId(memberId))
+        .<Either<MessagingError, ChannelMember>>map(Either::right)
+        .orElseGet(() -> Either.left(new MemberNotFound()));
+  }
+
+  /** Workspace admins may leave a channel without an owner: they can appoint another. */
+  private Either<MessagingError, ChannelMember> keepAnOwner(
+      ChannelGate.Access access, ChannelMember member) {
+    var id = access.channel().id();
+    return member.isOwner() && !access.role().isAdmin() && members.isOnlyOwner(id, member.userId())
+        ? Either.left(new LastChannelOwner(id))
+        : Either.right(member);
+  }
+}
