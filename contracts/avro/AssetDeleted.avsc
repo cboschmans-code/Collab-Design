@@ -1,0 +1,22 @@
+{
+  "type": "record",
+  "name": "AssetDeleted",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "assetId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "objectKey",
+      "type": "string"
+    }
+  ]
+}

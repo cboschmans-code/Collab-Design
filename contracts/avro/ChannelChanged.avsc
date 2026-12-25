@@ -1,0 +1,41 @@
+{
+  "type": "record",
+  "name": "ChannelChanged",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "channelId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "name",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "visibility",
+      "type": {
+        "type": "enum",
+        "name": "ChannelVisibility",
+        "symbols": [
+          "PUBLIC",
+          "PRIVATE"
+        ]
+      }
+    },
+    {
+      "name": "archived",
+      "type": "boolean"
+    }
+  ]
+}

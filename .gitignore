@@ -1,0 +1,27 @@
+# JVM
+.gradle/
+.kotlin/
+build/
+bin/
+*.class
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+packages/api-client/src/generated/
+
+# Helm: dependency archives are rebuilt with `helm dependency build`
+deploy/helm/*/charts/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Editors, OS, Claude Code
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.claude/settings.local.json

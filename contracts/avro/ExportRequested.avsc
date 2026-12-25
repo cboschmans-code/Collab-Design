@@ -1,0 +1,47 @@
+{
+  "type": "record",
+  "name": "ExportRequested",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "exportId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "documentId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "snapshotVersion",
+      "type": "long"
+    },
+    {
+      "name": "format",
+      "type": {
+        "type": "enum",
+        "name": "ExportFormat",
+        "symbols": [
+          "png",
+          "pdf"
+        ]
+      }
+    },
+    {
+      "name": "requestedBy",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    }
+  ]
+}

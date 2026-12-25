@@ -1,0 +1,214 @@
+# The whole stack for local development. See "Commands" in CLAUDE.md.
+# Image versions come from docs/platform/versions.md. Credentials here are for this machine only,
+# and every port is bound to localhost.
+name: collab
+
+x-app: &app
+  image: collab-app:local
+  environment: &app-env
+    COLLAB_PUBLIC_URL: http://localhost:8000
+    DB_URL: jdbc:postgresql://postgres:5432/collab
+    DB_USER: collab
+    DB_PASSWORD: collab
+    REDIS_SENTINELS: redis-sentinel:26379
+    REDIS_MASTER: collab
+    REDIS_PASSWORD: collab
+    KAFKA_BOOTSTRAP: kafka:9092
+    SCHEMA_REGISTRY_URL: http://apicurio:8080/apis/ccompat/v7
+    S3_ENDPOINT: http://storage:8333
+    S3_PUBLIC_ENDPOINT: http://localhost:8333
+    S3_REGION: us-east-1
+    S3_ACCESS_KEY: collab
+    S3_SECRET_KEY: collab-dev-secret
+    OIDC_ISSUER: http://keycloak.localhost:8180/realms/collab-dev
+    OIDC_CLIENT_ID: collab
+    OIDC_CLIENT_SECRET: collab-dev-secret
+    CLAMD_HOST: clamav
+    COLLAB_OTLP_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  healthcheck:
+    # The image has no curl.
+    test:
+      - CMD
+      - bash
+      - -c
+      - |
+        exec 3<>/dev/tcp/localhost/8081
+        printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3
+        grep -q '"status":"UP"' <&3
+    interval: 5s
+    timeout: 5s
+    retries: 30
+
+services:
+  gateway:
+    image: nginx/nginx-unprivileged:1.30.9
+    ports: ["127.0.0.1:8000:8080"]
+    volumes: ["./deploy/local/gateway.conf:/etc/nginx/conf.d/default.conf:ro"]
+
+  app:
+    <<: *app
+    environment:
+      <<: *app-env
+      COLLAB_ROLE: app
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis-sentinel: { condition: service_healthy }
+      kafka-topics: { condition: service_completed_successfully }
+      storage-buckets: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      COLLAB_ROLE: worker
+    # The app role runs the migrations.
+    depends_on:
+      app: { condition: service_healthy }
+
+  sync:
+    image: collab-sync:local
+    build: { context: ., dockerfile: sync/Dockerfile }
+
+  web:
+    image: collab-web:local
+    build: { context: ., dockerfile: web/Dockerfile }
+    environment:
+      CSP_STORAGE_ORIGIN: http://localhost:8333
+
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: collab
+      POSTGRES_USER: collab
+      POSTGRES_PASSWORD: collab
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      # Over TCP: the socket already answers while the image is still initialising.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "collab"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8.12.2
+    command: redis-server --requirepass collab --appendonly yes --appendfsync everysec
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a collab --no-auth-warning ping | grep -q PONG"]
+      interval: 2s
+      retries: 30
+
+  # One Sentinel, because the app only knows how to find Redis through Sentinel.
+  redis-sentinel:
+    image: redis:8.12.2
+    command: /start-sentinel.sh
+    environment: { REDIS_MASTER: collab, REDIS_PASSWORD: collab }
+    volumes: ["./deploy/local/start-sentinel.sh:/start-sentinel.sh:ro"]
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        ["CMD-SHELL", "redis-cli -p 26379 sentinel get-master-addr-by-name collab | grep -q redis"]
+      interval: 2s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports: ["127.0.0.1:9094:9094"]
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh",
+          "--bootstrap-server",
+          "localhost:9092",
+        ]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  kafka-topics:
+    image: apache/kafka:4.4.0
+    command: /create-topics.sh
+    volumes: ["./deploy/local/create-topics.sh:/create-topics.sh:ro"]
+    depends_on:
+      kafka: { condition: service_healthy }
+
+  apicurio:
+    image: apicurio/apicurio-registry:3.4.1
+    ports: ["127.0.0.1:8081:8080"]
+
+  # A stand-in: the design has not chosen between Garage, SeaweedFS and Ceph. The app only uses the
+  # S3 API, so changing this changes nothing in the code.
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    command: server -dir=/data -s3 -s3.port=8333 -s3.allowedOrigins=http://localhost:8000,http://localhost:5173 -ip=storage -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=512
+    environment:
+      AWS_ACCESS_KEY_ID: collab
+      AWS_SECRET_ACCESS_KEY: collab-dev-secret
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["storage:/data"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null http://localhost:9333/cluster/healthz && nc -z localhost 8333",
+        ]
+      interval: 3s
+      retries: 30
+
+  storage-buckets:
+    image: chrislusf/seaweedfs:4.59
+    entrypoint: /create-buckets.sh
+    volumes: ["./deploy/local/create-buckets.sh:/create-buckets.sh:ro"]
+    depends_on:
+      storage: { condition: service_healthy }
+
+  # Browsers resolve *.localhost to this machine, and the alias below does the same between
+  # containers, so the issuer URL is identical on both sides.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: start-dev --import-realm --http-port=8180
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://keycloak.localhost:8180
+    ports: ["127.0.0.1:8180:8180"]
+    volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
+    networks:
+      default:
+        aliases: [keycloak.localhost]
+
+  clamav:
+    image: clamav/clamav:1.5.5
+    volumes: ["clamav:/var/lib/clamav"]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: --config=/etc/otel.yaml
+    volumes: ["./deploy/local/otel-collector.yaml:/etc/otel.yaml:ro"]
+
+volumes:
+  postgres:
+  redis:
+  kafka:
+  storage:
+  clamav:

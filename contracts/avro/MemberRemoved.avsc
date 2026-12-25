@@ -1,0 +1,18 @@
+{
+  "type": "record",
+  "name": "MemberRemoved",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "userId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    }
+  ]
+}

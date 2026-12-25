@@ -1,0 +1,12 @@
+dependencies:
+- name: collab-app
+  repository: file://../collab-app
+  version: 0.1.0
+- name: collab-sync
+  repository: file://../collab-sync
+  version: 0.1.0
+- name: collab-web
+  repository: file://../collab-web
+  version: 0.1.0
+digest: sha256:14ef70ae23a128c97dbe8f13be3e21aa64b76db26676970943acc68de7cfc5cf
+generated: "2026-12-25T16:45:14.914820233+01:00"

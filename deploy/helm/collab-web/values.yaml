@@ -1,0 +1,20 @@
+image:
+  repository: collab-web
+  # The git SHA of the build.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicas: 2
+
+# Served as /config.json; read by the browser at startup.
+config:
+  apiBaseUrl: /
+
+# Extra origins the Content Security Policy allows.
+csp:
+  storageOrigin: ""
+  otelOrigin: ""
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 128Mi }

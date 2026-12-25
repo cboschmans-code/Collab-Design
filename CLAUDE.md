@@ -4,7 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo will hold the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 it contains only docs: no build files, no code, no containers. Update this file as each part is scaffolded, above all **Commands**.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 it is a scaffold: everything builds, starts and is wired together, but no feature exists yet.
+
+- The modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations. Every API call answers 401 until Auth validates tokens.
+- `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
+- `web/` has the routes with placeholder screens. It does not sign in.
+- Each OpenAPI spec has one endpoint, to prove code generation. Add the others as you build them.
+- Libraries that only a later feature needs (S3, STOMP, PixiJS, ioredis, ...) are not installed yet.
+- There is no CI, because no Git host is chosen.
+
+Update this file as parts are built.
 
 ## Which doc to read
 
@@ -31,30 +40,41 @@ Where the docs disagree or are out of date:
 - Avro schemas go in `contracts/avro/`; the `libs/contracts/avro/` path in the shared contracts doc does not match its own repo layout.
 - The specs cite RFC-0001 (canvas co-editing), which is not in this repo.
 - `docs/summary.md` is a snapshot of the folder from 2026-12-22, not an index.
+- The shared contracts doc sets event externalization to `outbox` mode. In Spring Modulith 2.x that needs an extra outbox product (Namastack or JobRunr). What the doc describes is the default mode on the JDBC event registry, so that is what we use.
+- `AssetUploaded.ownerType` has only `CHANNEL` and `DOCUMENT` in the shared contracts doc, but the Assets doc also uploads for `USER` (avatars). The Avro schema follows the shared contracts doc.
+- The shared contracts doc puts Redis and Kafka in readiness; the Messaging doc wants chat to stay up without them. The code follows the shared contracts doc.
 - `<company>` in package names is `schippernaasttilde`, so the Java root package is `com.schippernaasttilde.collab`. In hostnames (`collab.<company>`) it is still a placeholder: the domain is not decided.
 
 ## Commands
 
-None of these work yet. They follow from the chosen tools (Gradle Kotlin DSL, pnpm workspace, Vitest, Helm); correct them when the builds exist.
+Needs a JDK (25; Gradle downloads it when another version starts Gradle), Node 24, pnpm 12 and Docker. Integration tests start PostgreSQL through Testcontainers and fail without Docker.
 
 ```bash
 # JVM: app/, contracts/
 ./gradlew build                                   # compile, Spotless check, all tests
 ./gradlew :app:test --tests '*ModularityTests'    # one test class; add .methodName for one test
 ./gradlew spotlessApply
-./gradlew :app:jibDockerBuild                     # app image into the local Docker daemon
 
 # Node: sync/, web/, packages/
 pnpm install
-pnpm --filter web build
-pnpm --filter sync exec vitest run <file> -t '<test name>'
+pnpm build                                        # all packages, in dependency order; run once before the rest
+pnpm test && pnpm lint                            # pnpm format fixes formatting
+pnpm --filter @collab/sync exec vitest run <file> -t '<test name>'
+pnpm --filter @collab/web dev                     # http://localhost:5173, sends /api and /ws to the local stack
+
+# Local stack: http://localhost:8000
+docker build -t collab-app-base:local deploy/images/app-base   # once, and when the base changes
+./gradlew :app:jibDockerBuild                     # app image into the local Docker daemon
+docker compose up -d --build                      # everything; sync and web are built here
+docker compose down                               # add -v to delete the data
 
 # Helm
 helm lint deploy/helm/<chart>
-helm template deploy/helm/<chart>
+helm dependency build deploy/helm/collab-env      # after changing one of the charts it includes
+helm template deploy/helm/collab-env --set ingress.host=<host>
 ```
 
-JVM and sync integration tests use Testcontainers, so they need a running Docker daemon.
+JVM versions are in `gradle/libs.versions.toml`, Node versions in the catalog in `pnpm-workspace.yaml`. TypeScript stays on 5.9 until typescript-eslint and openapi-typescript support 7.
 
 ## Architecture
 
@@ -88,6 +108,15 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - To call another module, define a port in `application/port/out` and an adapter in `adapter/out/modules`. Never import the other module's API in the application layer.
 - REST is OpenAPI-first: edit `contracts/openapi/<module>.yaml`, then implement the generated interface.
 
+### What the scaffold enforces
+
+- Only packages with `@ApplicationModule` are modules (`detection-strategy: explicitly-annotated`), because the Avro classes live in `com.schippernaasttilde.collab.events`. `ModularityTests` lists the modules by name.
+- Annotate every new layer package in its `package-info.java` with the jMolecules role; the hexagonal rules skip unannotated packages. `LayerRulesTests` checks the layer table by package name.
+- REST controllers and anything else that must not run in the worker need `@Profile("app")`; consumers and jobs of the worker need `@Profile("worker")`.
+- Migrations run per module, each with its own history table: `db/migration/__root` first, then `db/migration/<module>`. Qualify every table with its schema.
+- Kafka values are Avro. An `@Externalized` event still needs a mapping to its Avro record before it can be published; none exists yet.
+- In `web/`, a feature may import another feature only through its `index.ts` (ESLint).
+
 ### Errors and transactions
 
 From the Vavr ADR; getting this wrong silently commits bad data:
@@ -102,16 +131,17 @@ From the Vavr ADR; getting this wrong silently commits bad data:
 
 ## Running and deploying
 
-- **Local:** the stack runs in Docker. The specs do not describe this setup yet.
+- **Local:** `compose.yaml` runs the whole stack; `deploy/local/` holds its configuration. A gateway stands in for the ingress. Keycloak is on port 8180 (`admin`/`admin`, users `ada`/`ada` and `grace`/`grace`).
 - **Kubernetes:** packaged with Helm under `deploy/helm/`: a chart per deployable (`collab-app` holds both the app and worker deployments) and the `collab-env` umbrella chart per environment. On-prem first, AKS later, with only values changing.
 - Images: Jib for the app, multi-stage Dockerfile for sync, nginx-unprivileged for web. The app image also needs `vips` and fonts, so Jib needs a base image that contains them.
 
-What the local setup has to respect:
+What the local setup respects, and changes to it must too:
 
 - Configuration is environment variables only. `app` and `worker` are the only Spring profiles; do not add a `local` or `dev` one.
 - Run the image twice, once per `COLLAB_ROLE`. Without the worker, uploads are never scanned and time out as `FAILED`.
 - The specs configure Redis through Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER`) and define no single-node setting.
 - Presigned URLs must use a hostname the browser can reach: set `S3_PUBLIC_ENDPOINT` apart from `S3_ENDPOINT`.
-- Object storage is Garage, SeaweedFS or Ceph (not chosen yet). The architecture doc rules out MinIO.
-- The Keycloak dev realm belongs in `deploy/keycloak/`.
+- Object storage is Garage, SeaweedFS or Ceph (not chosen yet). The architecture doc rules out MinIO. The local stack uses SeaweedFS as a stand-in, which is not a decision.
+- The Keycloak dev realm is in `deploy/keycloak/`.
+- Telemetry is only exported when `COLLAB_OTLP_ENABLED` is `true`, to `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - Take image versions from `docs/platform/versions.md`. It tracks Debian 13 for Node images, where the sync doc still says `node:24-slim`.

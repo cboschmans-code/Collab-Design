@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Collab Assets API
+  version: 1.0.0
+  description: >-
+    First endpoints only. Add the rest from the module doc as they are built.
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /api/v1/assets/{id}:
+    get:
+      tags: [Assets]
+      operationId: getAsset
+      summary: Metadata and status.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearer:
+      $ref: "./common.yaml#/components/securitySchemes/bearer"
+  schemas:
+    Asset:
+      type: object
+      required: [id, workspaceId, ownerType, ownerId, fileName, contentType, sizeBytes, status, hasThumbnail, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        ownerType:
+          type: string
+          enum: [CHANNEL, DOCUMENT, USER]
+        ownerId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [PENDING_UPLOAD, SCANNING, READY, QUARANTINED, FAILED, DELETED]
+        hasThumbnail:
+          type: boolean
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time

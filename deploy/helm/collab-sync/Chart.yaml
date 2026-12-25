@@ -1,0 +1,6 @@
+apiVersion: v2
+name: collab-sync
+description: "Canvas sync, the Node service that relays Yjs updates"
+type: application
+version: 0.1.0
+appVersion: "0.0.0"

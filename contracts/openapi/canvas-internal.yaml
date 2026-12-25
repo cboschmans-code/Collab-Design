@@ -1,0 +1,67 @@
+openapi: 3.0.3
+info:
+  title: Collab Canvas internal API
+  version: 1.0.0
+  description: >-
+    Called only by canvas sync, with its service token. Blocked at the ingress. First endpoints only. Add the rest from the module doc as they are built.
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /internal/canvas/documents/{id}/access:
+    post:
+      tags: [CanvasInternal]
+      operationId: resolveAccess
+      summary: Fresh access decision for one user; never served from cache.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessDecision"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+components:
+  securitySchemes:
+    bearer:
+      $ref: "./common.yaml#/components/securitySchemes/bearer"
+  schemas:
+    AccessRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+    AccessDecision:
+      type: object
+      required: [access, collaborationEnabled, deleted]
+      properties:
+        access:
+          type: string
+          enum: [EDIT, VIEW, NONE]
+        workspaceId:
+          type: string
+          format: uuid
+          nullable: true
+        collaborationEnabled:
+          type: boolean
+        deleted:
+          type: boolean

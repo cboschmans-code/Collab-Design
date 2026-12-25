@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: Collab Messaging API
+  version: 1.0.0
+  description: >-
+    First endpoints only. Add the rest from the module doc as they are built.
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /api/v1/channels/{id}:
+    get:
+      tags: [Channels]
+      operationId: getChannel
+      summary: Channel details and member count.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearer:
+      $ref: "./common.yaml#/components/securitySchemes/bearer"
+  schemas:
+    Channel:
+      type: object
+      required: [id, workspaceId, kind, visibility, archived, memberCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [CHANNEL, DM]
+        name:
+          type: string
+          nullable: true
+        topic:
+          type: string
+          nullable: true
+        visibility:
+          type: string
+          enum: [PUBLIC, PRIVATE]
+        archived:
+          type: boolean
+        memberCount:
+          type: integer

@@ -1,0 +1,15 @@
+ingress:
+  # The domain is not decided yet, so there is no default.
+  host: ""
+  className: ""
+  annotations: {}
+  tlsSecretName: ""
+
+collab-app:
+  existingSecret: collab-app
+  env:
+    DB_URL: jdbc:postgresql://collab-pg-rw:5432/collab
+    REDIS_SENTINELS: collab-redis-sentinel:26379
+    REDIS_MASTER: collab
+    KAFKA_BOOTSTRAP: collab-kafka-bootstrap:9092
+    SCHEMA_REGISTRY_URL: http://apicurio:8080/apis/ccompat/v7

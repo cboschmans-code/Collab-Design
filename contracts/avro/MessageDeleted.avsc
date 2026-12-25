@@ -1,0 +1,25 @@
+{
+  "type": "record",
+  "name": "MessageDeleted",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "messageId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "channelId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    }
+  ]
+}

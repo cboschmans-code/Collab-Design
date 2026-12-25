@@ -1,0 +1,11 @@
+{
+  "type": "enum",
+  "name": "WorkspaceRole",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "symbols": [
+    "OWNER",
+    "ADMIN",
+    "MEMBER",
+    "GUEST"
+  ]
+}

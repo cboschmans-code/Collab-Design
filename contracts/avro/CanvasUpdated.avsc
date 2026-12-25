@@ -1,0 +1,40 @@
+{
+  "type": "record",
+  "name": "CanvasUpdated",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "documentId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "title",
+      "type": "string"
+    },
+    {
+      "name": "snapshotVersion",
+      "type": "long"
+    },
+    {
+      "name": "plainText",
+      "type": "string"
+    },
+    {
+      "name": "editorIds",
+      "type": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "logicalType": "uuid"
+        }
+      }
+    }
+  ]
+}

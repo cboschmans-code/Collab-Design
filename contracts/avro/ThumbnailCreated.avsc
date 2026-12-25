@@ -1,0 +1,26 @@
+{
+  "type": "record",
+  "name": "ThumbnailCreated",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "documentId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "snapshotVersion",
+      "type": "long"
+    },
+    {
+      "name": "objectKey",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "type": "record",
+  "name": "AssetUploaded",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "assetId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "ownerType",
+      "type": {
+        "type": "enum",
+        "name": "AssetOwnerType",
+        "symbols": [
+          "CHANNEL",
+          "DOCUMENT"
+        ]
+      }
+    },
+    {
+      "name": "ownerId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "objectKey",
+      "type": "string"
+    },
+    {
+      "name": "fileName",
+      "type": "string"
+    },
+    {
+      "name": "contentType",
+      "type": "string"
+    },
+    {
+      "name": "sizeBytes",
+      "type": "long"
+    }
+  ]
+}

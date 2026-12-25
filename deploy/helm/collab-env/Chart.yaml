@@ -1,0 +1,9 @@
+apiVersion: v2
+name: collab-env
+description: One Collab environment. Differences between environments are values only.
+type: application
+version: 0.1.0
+dependencies:
+  - { name: collab-app, version: 0.1.0, repository: "file://../collab-app" }
+  - { name: collab-sync, version: 0.1.0, repository: "file://../collab-sync" }
+  - { name: collab-web, version: 0.1.0, repository: "file://../collab-web" }

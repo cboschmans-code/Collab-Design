@@ -1,0 +1,22 @@
+{
+  "type": "record",
+  "name": "RoleChanged",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "userId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "role",
+      "type": "WorkspaceRole"
+    }
+  ]
+}

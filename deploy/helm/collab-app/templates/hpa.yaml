@@ -1,0 +1,18 @@
+{{- with .Values.app.autoscaling }}
+{{- if .enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: collab-app
+  labels: { app.kubernetes.io/part-of: collab }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: collab-app }
+  minReplicas: {{ .minReplicas }}
+  maxReplicas: {{ .maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .targetCPUUtilizationPercentage }} }
+{{- end }}
+{{- end }}

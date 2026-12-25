@@ -1,0 +1,35 @@
+{{- $host := required "ingress.host is required" .Values.ingress.host }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: collab
+  labels: { app.kubernetes.io/part-of: collab }
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tlsSecretName }}
+  tls:
+    - hosts: [{{ $host }}]
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ $host }}
+      http:
+        # /internal is not routed to the app: it falls through to the static web app.
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: collab-app, port: { name: http } } }
+          - path: /ws/chat
+            pathType: Prefix
+            backend: { service: { name: collab-app, port: { name: http } } }
+          - path: /ws/canvas
+            pathType: Prefix
+            backend: { service: { name: collab-sync, port: { name: http } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: collab-web, port: { name: http } } }

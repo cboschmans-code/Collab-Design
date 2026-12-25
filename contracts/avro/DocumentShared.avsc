@@ -1,0 +1,50 @@
+{
+  "type": "record",
+  "name": "DocumentShared",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "documentId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "title",
+      "type": "string"
+    },
+    {
+      "name": "sharedBy",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "newUserIds",
+      "type": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "logicalType": "uuid"
+        }
+      }
+    },
+    {
+      "name": "role",
+      "type": {
+        "type": "enum",
+        "name": "DocumentRole",
+        "symbols": [
+          "EDITOR",
+          "VIEWER"
+        ]
+      }
+    }
+  ]
+}

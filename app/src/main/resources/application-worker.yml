@@ -1,0 +1,3 @@
+# Kafka consumers and scheduled jobs. Only actuator is served, on the management port.
+server:
+  port: 8081

@@ -1,0 +1,11 @@
+{
+  "type": "record",
+  "name": "WorkspaceDeleted",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    }
+  ]
+}

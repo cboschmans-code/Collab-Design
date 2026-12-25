@@ -1,0 +1,94 @@
+# Configuration comes from environment variables. The only profiles are the two roles.
+spring:
+  application:
+    name: collab
+  profiles:
+    active: ${COLLAB_ROLE:app}
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  flyway:
+    # Only the app role migrates.
+    enabled: false
+  data:
+    redis:
+      password: ${REDIS_PASSWORD:}
+      sentinel:
+        nodes: ${REDIS_SENTINELS}
+        master: ${REDIS_MASTER}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP}
+    producer:
+      acks: all
+      compression-type: zstd
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
+      properties:
+        enable.idempotence: true
+    properties:
+      schema.registry.url: ${SCHEMA_REGISTRY_URL}
+      value.subject.name.strategy: io.confluent.kafka.serializers.subject.TopicRecordNameStrategy
+  modulith:
+    # The Avro classes live in com.schippernaasttilde.collab.events, inside the root package.
+    # Only packages with @ApplicationModule count as modules, so that one does not.
+    detection-strategy: explicitly-annotated
+    runtime:
+      # db/migration/__root first, then db/migration/<module> in dependency order.
+      flyway-enabled: true
+    events:
+      jdbc:
+        schema: modulith
+      kafka:
+        enable-json: false
+      republish-outstanding-events-on-restart: false
+      # After a crash, publications stay in one of these states. Then they count as failed,
+      # and EventPublicationMaintenance resubmits them.
+      staleness:
+        published: 1m
+        resubmitted: 1m
+        processing: 5m
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  server:
+    port: 8081
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis,kafka
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,modulith
+  # Nothing is exported until the standard OTEL_EXPORTER_OTLP_ENDPOINT is set.
+  otlp:
+    metrics:
+      export:
+        enabled: ${COLLAB_OTLP_ENABLED:false}
+  tracing:
+    export:
+      otlp:
+        enabled: ${COLLAB_OTLP_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${COLLAB_OTLP_ENABLED:false}
+
+logging:
+  structured:
+    format:
+      console: logstash

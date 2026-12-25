@@ -1,0 +1,55 @@
+openapi: 3.0.3
+info:
+  title: Collab Auth API
+  version: 1.0.0
+  description: >-
+    First endpoints only. Add the rest from the module doc as they are built.
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /api/v1/workspaces:
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: Workspaces the caller belongs to.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceList"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+components:
+  securitySchemes:
+    bearer:
+      $ref: "./common.yaml#/components/securitySchemes/bearer"
+  schemas:
+    WorkspaceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Workspace"
+        nextCursor:
+          type: string
+          nullable: true
+    Workspace:
+      type: object
+      required: [id, name, slug, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        role:
+          type: string
+          enum: [OWNER, ADMIN, MEMBER, GUEST]

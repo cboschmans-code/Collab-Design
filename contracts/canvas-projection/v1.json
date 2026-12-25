@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Canvas projection v1",
+  "type": "object",
+  "required": [
+    "documentId",
+    "schemaVersion",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "documentId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "layers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "layers": {
+            "description": "In stacking order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/layer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "name",
+        "parentId",
+        "bounds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "rect",
+            "ellipse",
+            "text",
+            "image",
+            "frame",
+            "connector"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bounds": {
+          "description": "x, y, width, height in canvas units.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "text": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assetId": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

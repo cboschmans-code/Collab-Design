@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collab-web
+  labels: { app.kubernetes.io/part-of: collab }
+data:
+  config.json: {{ toJson .Values.config | quote }}

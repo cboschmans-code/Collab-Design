@@ -1,0 +1,69 @@
+{
+  "type": "record",
+  "name": "AssetProcessed",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "assetId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "scanStatus",
+      "type": {
+        "type": "enum",
+        "name": "ScanStatus",
+        "symbols": [
+          "CLEAN",
+          "INFECTED",
+          "FAILED"
+        ]
+      }
+    },
+    {
+      "name": "thumbnailKeys",
+      "type": {
+        "type": "array",
+        "items": "string"
+      }
+    },
+    {
+      "name": "width",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "height",
+      "type": [
+        "null",
+        "int"
+      ],
+      "default": null
+    },
+    {
+      "name": "sha256",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "detectedContentType",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+image:
+  repository: collab-sync
+  # The git SHA of the build.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicas: 1
+
+# Environment variables without secrets; see "Configuration" in the canvas sync doc.
+env: {}
+# Name of an existing Secret with SYNC_CLIENT_SECRET and REDIS_PASSWORD.
+existingSecret: ""
+
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { memory: 2Gi }

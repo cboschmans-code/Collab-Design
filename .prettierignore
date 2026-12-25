@@ -1,0 +1,17 @@
+# Documents and JVM code have their own rules
+docs/
+CLAUDE.md
+.claude/
+app/
+contracts/
+build-logic/
+gradle/
+
+pnpm-lock.yaml
+dist/
+build/
+.gradle/
+packages/api-client/src/generated/
+# Helm templates are not valid YAML
+deploy/helm/*/templates/
+deploy/helm/*/charts/

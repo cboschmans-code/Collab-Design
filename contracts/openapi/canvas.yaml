@@ -1,0 +1,67 @@
+openapi: 3.0.3
+info:
+  title: Collab Canvas API
+  version: 1.0.0
+  description: >-
+    First endpoints only. Add the rest from the module doc as they are built.
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /api/v1/documents/{id}:
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: Metadata and the caller's access.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearer:
+      $ref: "./common.yaml#/components/securitySchemes/bearer"
+  schemas:
+    Document:
+      type: object
+      required: [id, workspaceId, title, ownerId, myAccess, collaborationEnabled, syncUrl, snapshotVersion, sizeBytes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        myAccess:
+          type: string
+          enum: [EDIT, VIEW]
+        collaborationEnabled:
+          type: boolean
+        syncUrl:
+          type: string
+        snapshotVersion:
+          type: integer
+          format: int64
+        sizeBytes:
+          type: integer
+          format: int64

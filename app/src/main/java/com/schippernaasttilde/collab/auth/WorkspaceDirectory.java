@@ -1,0 +1,20 @@
+package com.schippernaasttilde.collab.auth;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface WorkspaceDirectory {
+
+  Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
+
+  boolean isMember(UUID userId, UUID workspaceId);
+
+  boolean isUnderLegalHold(UUID workspaceId);
+
+  /** Accepts at most 500 ids. */
+  List<UserSummary> users(Collection<UUID> userIds);
+
+  List<UUID> memberIds(UUID workspaceId);
+}

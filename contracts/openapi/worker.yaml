@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Collab search and notifications API
+  version: 1.0.0
+  description: >-
+    The Worker module's read side, served by the app role. First endpoints only. Add the rest from the module doc as they are built.
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /api/v1/notifications/vapid-public-key:
+    get:
+      tags: [Notifications]
+      operationId: getVapidPublicKey
+      summary: Public key for pushManager.subscribe.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VapidPublicKey"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+components:
+  securitySchemes:
+    bearer:
+      $ref: "./common.yaml#/components/securitySchemes/bearer"
+  schemas:
+    VapidPublicKey:
+      type: object
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: string

@@ -1,0 +1,57 @@
+{
+  "type": "record",
+  "name": "NotificationRequested",
+  "namespace": "com.schippernaasttilde.collab.events",
+  "fields": [
+    {
+      "name": "header",
+      "type": "EventHeader"
+    },
+    {
+      "name": "notificationId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "userId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
+      "name": "kind",
+      "type": {
+        "type": "enum",
+        "name": "NotificationKind",
+        "symbols": [
+          "MENTION",
+          "DM",
+          "THREAD_REPLY",
+          "DOC_SHARED"
+        ]
+      }
+    },
+    {
+      "name": "title",
+      "type": "string"
+    },
+    {
+      "name": "body",
+      "type": "string"
+    },
+    {
+      "name": "link",
+      "type": "string"
+    },
+    {
+      "name": "sourceEventId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    }
+  ]
+}
