@@ -100,7 +100,7 @@ messaging/                         # one module; the same shape for auth, canvas
 - **Domain services** hold rules that do not belong to one aggregate (`OwnershipPolicy`, `MentionParser`). They are pure: no ports, no I/O.
 - **Domain events** are records in `domain.model` collected by the aggregate (`registerEvent(...)`, drained by the application service). They are internal to the module.
 - **Application services** implement one or more use cases from `port/in`: load aggregates through repository ports, call domain methods and services, save, then publish. They return `Either<E, Void>`, or `Either<E, T>` when the caller needs data back. They own transactions and authorisation checks.
-- **Integration events** (the records in the module root, listed in the Kafka section) are made by the application service from domain events and published through the `IntegrationEventPublisher` port. Its adapter calls Spring’s `ApplicationEventPublisher` inside the transaction, so Spring Modulith’s registry and Kafka externalization work unchanged.
+- **Integration events** (the records in the module root, listed in the Kafka section) are made by the application service from domain events and published through the `IntegrationEventPublisher` port. Its adapter calls Spring’s `ApplicationEventPublisher` inside the transaction, so Spring Modulith’s registry (for module listeners) and the outbox (for Kafka) both record the event with the change.
 - **Reads:** list and search screens use query ports in `port/out` (for example `ChannelQueries`) that return DTOs straight from SQL, instead of loading aggregates (light CQRS).
 - **Persistence:** JPA entities live only in `adapter.out.persistence`, mapped to and from aggregates with MapStruct. Aggregates keep a `version` that the mapper copies to the entity for optimistic locking. **Decided 21 Dec 2026:** the domain stays framework-free, at the cost of a second class per aggregate.
 - **Calls between modules:** a module never imports another module’s API directly in its application layer. It defines an outbound port (for example `WorkspaceMembership` in messaging) and an adapter in `adapter.out.modules` that calls the other module’s API. Events from other modules arrive in `adapter.in.events` (`@ApplicationModuleListener`) and become commands on `port/in`.
@@ -271,11 +271,13 @@ Kafka carries events from the app’s modules to the Worker deployment, durably 
 
 ### Publishing (outbox)
 
-Modules publish events with `ApplicationEventPublisher` inside the same transaction that saves the data. Spring Modulith’s event publication registry (JDBC, table in the `modulith` schema) records them, and externalization in `outbox` mode sends them to Kafka after commit. Events to externalize are annotated `@Externalized("<topic>::#{<key expression>}")`.
+Modules publish events with `ApplicationEventPublisher` inside the same transaction that saves the data. Spring Modulith’s externalization runs in `outbox` mode on [Namastack Outbox](https://outbox.namastack.io/) (decided 25 Dec 2026): the event is stored in `modulith.outbox_record` in that same transaction and sent to Kafka after commit, in order per key. Events for `@ApplicationModuleListener`s in other modules go through Modulith’s own event publication registry (JDBC, also in the `modulith` schema). Events to externalize are annotated `@Externalized("<topic>::#{<key expression>}")`.
 
 - Producer: `acks=all`, idempotence on, compression `zstd`.
-- Incomplete publications are resubmitted on a schedule (every 60 s) by one instance, never on restart (`republish-outstanding-events-on-restart=false`).
-- Completed publications are deleted after 7 days.
+- The outbox never gives up on an event: it retries with a backoff of up to 1 minute for as long as Kafka or the schema registry is down. Namastack’s default is 3 retries, after which the event would never be sent. An event that can never be sent therefore holds up later events with the same key, so alert on the outbox backlog.
+- The outbox runs in both roles, which share the work, because worker jobs can call use cases that publish events.
+- Failed module listener publications are resubmitted on a schedule (every 60 s) by one instance, never on restart (`republish-outstanding-events-on-restart=false`).
+- Completed outbox records and publications are deleted after 7 days.
 
 ### Topics
 
@@ -316,7 +318,7 @@ The `traceparent` travels as a Kafka header, not in the record.
 | canvas | `CanvasUpdated` | `documentId`, `title`, `snapshotVersion`, `plainText` (max 100 KB, for search), `editorIds[]` |
 | canvas | `DocumentDeleted` | `documentId` |
 | canvas | `ExportRequested` | `exportId`, `documentId`, `snapshotVersion`, `format` (`png, pdf`), `requestedBy` |
-| assets | `AssetUploaded` | `assetId`, `ownerType` (`CHANNEL`, `DOCUMENT`), `ownerId`, `objectKey`, `fileName`, `contentType`, `sizeBytes` |
+| assets | `AssetUploaded` | `assetId`, `ownerType` (`CHANNEL`, `DOCUMENT`, `USER`), `ownerId`, `objectKey`, `fileName`, `contentType`, `sizeBytes` |
 | assets | `AssetDeleted` | `assetId`, `objectKey` |
 | workspaces | `MemberAdded`, `MemberRemoved`, `RoleChanged` | `userId`, `role?` |
 | workspaces | `WorkspaceDeleted` | (header only) |
@@ -358,7 +360,7 @@ Payloads on pub/sub channels are JSON envelopes: `{ "type": "message.created", "
 
 ## Data conventions
 
-One PostgreSQL 17 cluster (CloudNativePG), one database `collab`, one schema per module: `auth`, `messaging`, `canvas`, `assets`, `worker`, plus `modulith` for the event publication registry. The app connects with one role; module boundaries are enforced by `ModularityTests` and code review, not database grants.
+One PostgreSQL 17 cluster (CloudNativePG), one database `collab`, one schema per module: `auth`, `messaging`, `canvas`, `assets`, `worker`, plus `modulith` for the outbox and the event publication registry. The app connects with one role; module boundaries are enforced by `ModularityTests` and code review, not database grants.
 
 - **Tables:** snake\_case, plural (`channel_members`). Every table has `id uuid primary key` (UUIDv7), `created_at timestamptz not null default now()`, `updated_at timestamptz not null`.
 - **Tenancy:** every workspace-scoped table has `workspace_id uuid not null`, and it leads every index used by list queries.
@@ -381,9 +383,9 @@ Object storage (S3 API) uses four buckets, all private, accessed through presign
 
 - **Traces and metrics:** OpenTelemetry. The app uses the OpenTelemetry Spring Boot starter; canvas sync uses the Node SDK. Both export OTLP to an OpenTelemetry Collector on the cluster. Spring Modulith’s observability module adds a span per module call.
 - **Logs:** JSON to stdout, one line per event, with `traceId`, `spanId`, `userId`, `workspaceId`, `module`. Never log message text, canvas content, tokens or file names.
-- **Health:** `/actuator/health/liveness` and `/actuator/health/readiness` on the management port. Readiness includes PostgreSQL, Redis and Kafka.
+- **Health:** `/actuator/health/liveness` and `/actuator/health/readiness` on the management port. For the app image, readiness includes PostgreSQL only: without Redis or Kafka chat keeps working in a reduced form (see the Messaging doc), and taking every instance out of service would turn that into a full outage. Alert on Redis and Kafka instead. Canvas sync has its own readiness rules.
 - **Ports:** 8080 for traffic, 8081 for management (not exposed by the ingress).
-- **Required metrics:** HTTP latency by route, open WebSocket connections, STOMP messages in and out, outbox backlog (incomplete event publications), Kafka consumer lag per group, DLT message count.
+- **Required metrics:** HTTP latency by route, open WebSocket connections, STOMP messages in and out, outbox backlog (unsent outbox records), Kafka consumer lag per group, DLT message count.
 
 ## Configuration
 

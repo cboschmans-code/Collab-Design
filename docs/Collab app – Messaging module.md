@@ -390,7 +390,7 @@ A PostgreSQL outage stays an exception; `adapter.in.ws` turns it into the ack er
 | Duplicate send (same `clientId`) | Return the existing message in the ack; no second event. |
 | PostgreSQL unavailable | Sends fail with an ack error `UNAVAILABLE`; the client keeps the message pending and retries with backoff (1 s, 2 s, 5 s, then every 10 s). |
 | Redis unavailable | Messages are saved and acked, but live delivery stops. Readiness stays up; clients recover by re-fetching after reconnect. Presence and typing pause. |
-| Kafka unavailable | No effect on chat; event publications stay incomplete and are resubmitted later. |
+| Kafka unavailable | No effect on chat, and readiness stays up; events wait in the outbox and are sent later. |
 | Slow client | Spring’s per-session send buffer limit 512 KB and send time limit 10 s; beyond that the session is closed and the client reconnects and re-fetches. |
 | Instance shutdown | Graceful: stop accepting connections, close WebSockets with code 1012 (service restart), drain within 30 s. Clients reconnect to another instance. |
 

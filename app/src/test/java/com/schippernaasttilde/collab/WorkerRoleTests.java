@@ -7,7 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-@SpringBootTest(properties = "COLLAB_ROLE=worker")
+/** The outbox is off because it needs its tables, and nothing creates them in this test. */
+@SpringBootTest(properties = {"COLLAB_ROLE=worker", "namastack.outbox.enabled=false"})
 @PostgresTest
 class WorkerRoleTests {
 

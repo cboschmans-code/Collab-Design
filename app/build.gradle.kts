@@ -19,6 +19,7 @@ dependencies {
 
     implementation("org.springframework.modulith:spring-modulith-starter-jdbc")
     implementation("org.springframework.modulith:spring-modulith-events-kafka")
+    implementation("org.springframework.modulith:spring-modulith-starter-namastack")
     implementation("org.springframework.modulith:spring-modulith-starter-insight")
 
     implementation("org.jmolecules:jmolecules-ddd")
@@ -42,6 +43,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.springframework.modulith:spring-modulith-starter-test")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-kafka")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.jmolecules.integrations:jmolecules-archunit")
     testImplementation(libs.archunit.junit5)

@@ -40,9 +40,6 @@ Where the docs disagree or are out of date:
 - Avro schemas go in `contracts/avro/`; the `libs/contracts/avro/` path in the shared contracts doc does not match its own repo layout.
 - The specs cite RFC-0001 (canvas co-editing), which is not in this repo.
 - `docs/summary.md` is a snapshot of the folder from 2026-12-22, not an index.
-- The shared contracts doc sets event externalization to `outbox` mode. In Spring Modulith 2.x that needs an extra outbox product (Namastack or JobRunr). What the doc describes is the default mode on the JDBC event registry, so that is what we use.
-- `AssetUploaded.ownerType` has only `CHANNEL` and `DOCUMENT` in the shared contracts doc, but the Assets doc also uploads for `USER` (avatars). The Avro schema follows the shared contracts doc.
-- The shared contracts doc puts Redis and Kafka in readiness; the Messaging doc wants chat to stay up without them. The code follows the shared contracts doc.
 - `<company>` in package names is `schippernaasttilde`, so the Java root package is `com.schippernaasttilde.collab`. In hostnames (`collab.<company>`) it is still a placeholder: the domain is not decided.
 
 ## Commands
@@ -90,7 +87,7 @@ A fourth, `canvas-render` (Playwright, thumbnails and exports), is proposed but 
 
 - PostgreSQL is the system of record, with one schema per module and no foreign keys across schemas.
 - **Redis carries what may be lost** (live fan-out, presence, caches). **Kafka carries what may not** (indexing, notifications, scans, exports). Every flow saves first, then delivers. Exception: the per-document Redis stream is the durability point for canvas edits, so sync must append an update there before applying or relaying it.
-- Integration events are published inside the saving transaction through Spring Modulith's event registry and reach Kafka after commit. Delivery is at least once, so consumers must be idempotent.
+- Integration events are stored in the Namastack outbox (`modulith.outbox_record`) inside the saving transaction and reach Kafka after commit, in order per key. Module listeners go through Spring Modulith's event registry instead. Delivery is at least once, so consumers must be idempotent.
 - The Worker never writes another module's tables. Results return through `collab.jobs-results.v1` or module APIs.
 - Files go straight between browser and object storage through presigned URLs.
 - The Java side never decodes Yjs. It stores the state as bytes plus a JSON projection that sync builds.
@@ -114,7 +111,10 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Annotate every new layer package in its `package-info.java` with the jMolecules role; the hexagonal rules skip unannotated packages. `LayerRulesTests` checks the layer table by package name.
 - REST controllers and anything else that must not run in the worker need `@Profile("app")`; consumers and jobs of the worker need `@Profile("worker")`.
 - Migrations run per module, each with its own history table: `db/migration/__root` first, then `db/migration/<module>`. Qualify every table with its schema.
-- Kafka values are Avro. An `@Externalized` event still needs a mapping to its Avro record before it can be published; none exists yet.
+- Kafka values are Avro. An `@Externalized` event still needs a mapping to its Avro record before it can be published; none exists yet. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
+- `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
+- The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.
+- Readiness covers PostgreSQL only. Do not add Redis or Kafka: chat has to stay up without them.
 - In `web/`, a feature may import another feature only through its `index.ts` (ESLint).
 
 ### Errors and transactions

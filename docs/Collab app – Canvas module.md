@@ -424,7 +424,7 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 | Stale `baseVersion` from sync | 409 with `currentVersion`; sync merges and retries. |
 | Snapshot retry after a timeout | Same `streamId` returns the stored version (idempotent). |
 | Invalid projection | State stored, projection dropped, metric and log; editing is never blocked. |
-| Kafka down | Snapshots still stored; `CanvasUpdated` waits in the event publication registry. |
+| Kafka down | Snapshots still stored; `CanvasUpdated` waits in the outbox. |
 | Redis down | Grants still change; sync may miss the change until its next access re-check (on reconnect or token refresh, at most 10 minutes). Alert on Redis errors. |
 | Large snapshot reads | `JdbcClient` streams `bytea` to the response; never loaded through JPA. |
 

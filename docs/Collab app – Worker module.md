@@ -158,7 +158,7 @@ The `simple` configuration (no stemming) is used because chat at the company mix
 | `MessageDeleted` | Delete the entry |
 | `CanvasUpdated` | Upsert a `DOCUMENT` entry with `title` and `plainText` if `snapshotVersion` is newer |
 | `DocumentDeleted` | Delete the entry and `FILE` entries whose container is the document |
-| Asset processed clean (in the asset processor) | Upsert a `FILE` entry with the file name |
+| Asset processed clean (in the asset processor) | Upsert a `FILE` entry with the file name. Not for avatars (`ownerType = USER`): they belong to no channel or document |
 | `AssetDeleted` | Delete the entry |
 | `ChannelChanged` (archived) | No change; archived channels stay searchable |
 | `WorkspaceDeleted` | Delete all entries of the workspace |
@@ -268,7 +268,7 @@ For each `AssetUploaded`:
 3. If infected: delete the object, publish `AssetProcessed { scanStatus: INFECTED }`, stop.
 4. Detect the real content type with Apache Tika (`tika-core` detector, magic bytes only).
 5. Images (PNG, JPEG, GIF first frame, WebP, under 50 megapixels): make 256 px and 1024 px WebP thumbnails (longest side) with libvips (`vipsthumbnail` in the worker image), record width and height. PDFs: render page 1 with PDFBox at 150 DPI, then thumbnail the same way.
-6. Upload thumbnails to `collab-thumbnails`, publish `AssetProcessed { scanStatus: CLEAN, thumbnailKeys, width, height, sha256, detectedContentType }`, and upsert the `FILE` search entry.
+6. Upload thumbnails to `collab-thumbnails`, publish `AssetProcessed { scanStatus: CLEAN, thumbnailKeys, width, height, sha256, detectedContentType }`, and upsert the `FILE` search entry (not for `USER` assets).
 
 Scan errors (ClamAV down, timeout) are retried by the error handler; after the retries the job publishes `scanStatus: FAILED` so the asset does not hang.
 

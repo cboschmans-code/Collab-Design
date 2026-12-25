@@ -21,7 +21,8 @@
         "name": "AssetOwnerType",
         "symbols": [
           "CHANNEL",
-          "DOCUMENT"
+          "DOCUMENT",
+          "USER"
         ]
       }
     },

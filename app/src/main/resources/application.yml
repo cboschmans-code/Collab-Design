@@ -45,6 +45,8 @@ spring:
         schema: modulith
       kafka:
         enable-json: false
+      externalization:
+        mode: outbox
       republish-outstanding-events-on-restart: false
       # After a crash, publications stay in one of these states. Then they count as failed,
       # and EventPublicationMaintenance resubmits them.
@@ -55,6 +57,19 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+
+# Stores events for Kafka with the change that caused them, then sends them in order per key.
+namastack:
+  outbox:
+    jdbc:
+      schema-name: modulith
+      schema-initialization:
+        enabled: false
+    retry:
+      # Never give up. After the default of 3 retries, an event would never be sent.
+      max-retries: 2147483647
+      exponential:
+        max-delay: 1m
 
 server:
   port: 8080
@@ -69,7 +84,8 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db,redis,kafka
+          # Not Redis or Kafka: chat keeps working in a reduced form without them.
+          include: readinessState,db
   endpoints:
     web:
       exposure:
