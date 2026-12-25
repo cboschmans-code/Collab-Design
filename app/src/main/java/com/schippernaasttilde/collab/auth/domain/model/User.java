@@ -2,6 +2,7 @@ package com.schippernaasttilde.collab.auth.domain.model;
 
 import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput;
+import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.UserDisabled;
 import io.vavr.collection.Seq;
 import io.vavr.control.Either;
@@ -23,6 +24,7 @@ public final class User {
       String idpIssuer,
       String idpSubject,
       String email,
+      boolean emailVerified,
       String displayName,
       UUID avatarAssetId,
       String timezone,
@@ -35,9 +37,10 @@ public final class User {
   @Identity private final UserId id;
   private final IdentityLink identity;
   private EmailAddress email;
-  private final DisplayName displayName;
-  private final UUID avatarAssetId;
-  private final String timezone;
+  private boolean emailVerified;
+  private DisplayName displayName;
+  private UUID avatarAssetId;
+  private Timezone timezone;
   private final UserStatus status;
   private Instant lastLoginAt;
   private final Instant createdAt;
@@ -48,9 +51,10 @@ public final class User {
     id = new UserId(state.id());
     identity = new IdentityLink(state.idpIssuer(), state.idpSubject());
     email = new EmailAddress(state.email());
+    emailVerified = state.emailVerified();
     displayName = new DisplayName(state.displayName());
     avatarAssetId = state.avatarAssetId();
-    timezone = state.timezone();
+    timezone = new Timezone(state.timezone());
     status = state.status();
     lastLoginAt = state.lastLoginAt();
     createdAt = state.createdAt();
@@ -60,7 +64,12 @@ public final class User {
 
   /** For a first sign-in. */
   public static Validation<Seq<InvalidInput>, User> validateThenCreate(
-      UserId id, IdentityLink identity, String email, String displayName, Instant now) {
+      UserId id,
+      IdentityLink identity,
+      String email,
+      boolean emailVerified,
+      String displayName,
+      Instant now) {
     return Validation.combine(
             EmailAddress.validateThenCreate(email, 0), DisplayName.validateThenCreate(displayName))
         .ap((validEmail, validName) ->
@@ -70,6 +79,7 @@ public final class User {
                     identity.issuer(),
                     identity.subject(),
                     validEmail.value(),
+                    emailVerified,
                     validName.value(),
                     null,
                     DEFAULT_TIMEZONE,
@@ -86,14 +96,37 @@ public final class User {
   }
 
   /** Every sign-in takes over the email address. The display name is the user's own. */
-  public Either<AuthError, Void> signIn(EmailAddress currentEmail, Instant now) {
+  public Either<AuthError, Void> signIn(
+      EmailAddress currentEmail, boolean currentEmailVerified, Instant now) {
     if (!isActive()) {
       return Either.left(new UserDisabled());
     }
     email = currentEmail;
+    emailVerified = currentEmailVerified;
     lastLoginAt = now;
     updatedAt = now;
     return Either.right(null);
+  }
+
+  /** What is null stays as it is. Reports every invalid field together. */
+  public Either<AuthError, Void> changeProfile(
+      String newDisplayName, UUID newAvatarAssetId, String newTimezone, Instant now) {
+    return Validation.combine(
+            newDisplayName == null
+                ? Validation.<InvalidInput, DisplayName>valid(displayName)
+                : DisplayName.validateThenCreate(newDisplayName),
+            newTimezone == null
+                ? Validation.<InvalidInput, Timezone>valid(timezone)
+                : Timezone.validateThenCreate(newTimezone))
+        .ap((validName, validTimezone) -> {
+          displayName = validName;
+          timezone = validTimezone;
+          avatarAssetId = newAvatarAssetId == null ? avatarAssetId : newAvatarAssetId;
+          updatedAt = now;
+          return (Void) null;
+        })
+        .toEither()
+        .mapLeft(errors -> new InvalidRequest(errors.toJavaList()));
   }
 
   public UserId id() {
@@ -102,6 +135,11 @@ public final class User {
 
   public EmailAddress email() {
     return email;
+  }
+
+  /** Only then do invitations for the address count. */
+  public boolean isEmailVerified() {
+    return emailVerified;
   }
 
   public boolean isActive() {
@@ -114,9 +152,10 @@ public final class User {
         identity.issuer(),
         identity.subject(),
         email.value(),
+        emailVerified,
         displayName.value(),
         avatarAssetId,
-        timezone,
+        timezone.value(),
         status,
         lastLoginAt,
         createdAt,

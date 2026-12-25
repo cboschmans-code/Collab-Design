@@ -33,6 +33,11 @@ class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
+  public Optional<User> findByEmail(EmailAddress email) {
+    return users.findByEmail(email.value()).map(mapper::toState).map(User::restore);
+  }
+
+  @Override
   public boolean isEmailInUse(EmailAddress email) {
     return users.existsByEmail(email.value());
   }

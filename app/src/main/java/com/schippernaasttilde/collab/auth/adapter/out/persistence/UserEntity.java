@@ -18,6 +18,7 @@ class UserEntity {
   public String idpIssuer;
   public String idpSubject;
   public String email;
+  public boolean emailVerified;
   public String displayName;
   public UUID avatarAssetId;
   public String timezone;

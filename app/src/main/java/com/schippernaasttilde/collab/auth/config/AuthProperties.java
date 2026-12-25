@@ -14,6 +14,7 @@ public record AuthProperties(
     Duration sessionTtl,
     String sessionEncryptionKey,
     Duration keycloakRefreshInterval,
+    Duration invitationTtl,
     Oidc oidc,
     SyncClient syncClient) {
 

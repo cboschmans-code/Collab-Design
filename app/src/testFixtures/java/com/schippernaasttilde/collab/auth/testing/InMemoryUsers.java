@@ -28,6 +28,14 @@ public class InMemoryUsers implements UserRepository {
   }
 
   @Override
+  public Optional<User> findByEmail(EmailAddress email) {
+    return users.values().stream()
+        .filter(it -> it.email().equals(email.value()))
+        .findFirst()
+        .map(User::restore);
+  }
+
+  @Override
   public boolean isEmailInUse(EmailAddress email) {
     return users.values().stream().anyMatch(it -> it.email().equals(email.value()));
   }

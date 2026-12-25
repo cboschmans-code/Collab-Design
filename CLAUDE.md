@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the first part of the Auth module works. The rest is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the Auth module works. The rest is a scaffold.
 
-- `auth` has sign-in, sessions, tokens and token validation. Still to build there: users and workspaces endpoints, members, invitations (also accepting them at first sign-in), legal hold, the audit log, the `WorkspaceDirectory` implementation and its events.
+- `auth` is built, except for the `AuditApi` that the Worker doc proposes for purge counts.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
 - `web/` has the routes with placeholder screens. It does not sign in.
-- Each OpenAPI spec has one endpoint, to prove code generation. Add the others as you build them.
+- The OpenAPI specs of the other modules have one endpoint each, to prove code generation. Add the others as you build them.
 - Libraries that only a later feature needs (S3, STOMP, PixiJS, ioredis, ...) are not installed yet.
 - There is no CI, because no Git host is chosen.
 
@@ -116,7 +116,8 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - The application layer may not use `@Profile`. Services that must not run in the worker have no `@Service` and are imported by the module's `config` class, as in `AuthConfiguration`.
 - REST controllers and anything else that must not run in the worker need `@Profile("app")`; consumers and jobs of the worker need `@Profile("worker")`.
 - Migrations run per module, each with its own history table: `db/migration/__root` first, then `db/migration/<module>`. Qualify every table with its schema.
-- Kafka values are Avro. An `@Externalized` event still needs a mapping to its Avro record before it can be published; none exists yet. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
+- Kafka values are Avro. Every `@Externalized` event implements `IntegrationEvent` and needs an `AvroMapping` bean, as in `AuthAvroMappings`. Without one it can never be sent, and it blocks later events with the same key. `TrustedAvroClasses` lets Avro load our event classes; test code that reads or writes them without Spring must call it. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
+- Permissions are checked in application services against the database, not with `@PreAuthorize` on the token's roles. Someone who is not a member gets a 404.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.
 - Readiness covers PostgreSQL only. Do not add Redis or Kafka: chat has to stay up without them. The alerts in `deploy/helm/collab-env/files/alerts.yaml` watch them instead.

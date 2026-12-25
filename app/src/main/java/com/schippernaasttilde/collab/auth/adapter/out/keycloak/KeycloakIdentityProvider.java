@@ -127,6 +127,7 @@ class KeycloakIdentityProvider implements IdentityProvider {
           new Identity(
               new IdentityLink(claims.getIssuer().getValue(), claims.getSubject().getValue()),
               claims.getStringClaim("email"),
+              Boolean.TRUE.equals(claims.getBooleanClaim("email_verified")),
               displayName(
                   claims.getStringClaim("name"), claims.getStringClaim("preferred_username")),
               claims.getStringClaim("sid"),

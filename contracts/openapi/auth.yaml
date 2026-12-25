@@ -3,8 +3,7 @@ info:
   title: Collab Auth API
   version: 1.0.0
   description: >-
-    Sign-in, sessions and tokens, plus the first workspace endpoint. Add the user and workspace
-    endpoints from the module doc as they are built.
+    Sign-in, sessions and tokens, users, workspaces, members and invitations.
 servers:
   - url: /
 security:
@@ -159,6 +158,55 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+  /api/v1/users/me:
+    get:
+      tags: [Users]
+      operationId: getMe
+      summary: The caller's profile and workspaces.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+    patch:
+      tags: [Users]
+      operationId: updateMe
+      summary: Changes the caller's profile. Fields that are left out stay as they are.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileChange" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/users:
+    get:
+      tags: [Users]
+      operationId: findUsers
+      summary: Looks up users who share a workspace with the caller. Others are left out.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          schema: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserList" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
   /api/v1/workspaces:
     get:
       tags: [Workspaces]
@@ -169,10 +217,254 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/WorkspaceList"
+              schema: { $ref: "#/components/schemas/WorkspaceList" }
         "401":
           $ref: "./common.yaml#/components/responses/Unauthorized"
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Creates a workspace that the caller owns.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewWorkspace" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workspace" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/workspaces/{id}:
+    patch:
+      tags: [Workspaces]
+      operationId: renameWorkspace
+      summary: Renames it. For owners and admins.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceChange" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+    delete:
+      tags: [Workspaces]
+      operationId: deleteWorkspace
+      summary: Deletes it; purged after 30 days. For owners.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/workspaces/{id}/legal-hold:
+    put:
+      tags: [Workspaces]
+      operationId: setLegalHold
+      summary: Sets or lifts the legal hold. For owners.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegalHold" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/workspaces/{id}/audit:
+    get:
+      tags: [Workspaces]
+      operationId: listAuditEntries
+      summary: The audit log, newest first. For owners and admins.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEntryList" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/workspaces/{id}/members:
+    get:
+      tags: [Members]
+      operationId: listMembers
+      summary: Members by name.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: query
+          in: query
+          description: Start of the name or email address.
+          schema: { type: string, maxLength: 100 }
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberList" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/workspaces/{id}/members/{userId}:
+    patch:
+      tags: [Members]
+      operationId: changeMemberRole
+      summary: Changes a role. For owners and admins; only owners grant or remove OWNER.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoleChange" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+    delete:
+      tags: [Members]
+      operationId: removeMember
+      summary: Removes a member. For owners and admins, and for the member.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/workspaces/{id}/invitations:
+    get:
+      tags: [Invitations]
+      operationId: listInvitations
+      summary: Pending invitations. For owners and admins.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationList" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    post:
+      tags: [Invitations]
+      operationId: inviteMembers
+      summary: Adds existing users and invites the others. For owners and admins.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewInvitations" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationResult" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/workspaces/{id}/invitations/{invitationId}:
+    delete:
+      tags: [Invitations]
+      operationId: revokeInvitation
+      summary: Revokes a pending invitation. For owners and admins.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
 components:
   securitySchemes:
     bearer:
@@ -195,6 +487,11 @@ components:
       in: header
       description: Must be `collab`, as a check against cross-site requests. Anything else is a 403.
       schema: { type: string }
+    WorkspaceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
   schemas:
     AccessToken:
       type: object
@@ -258,15 +555,141 @@ components:
           nullable: true
     Workspace:
       type: object
-      required: [id, name, slug, role]
+      required: [id, name, slug, role, legalHold]
       properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        slug:
-          type: string
-        role:
-          type: string
-          enum: [OWNER, ADMIN, MEMBER, GUEST]
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+        legalHold: { type: boolean }
+    WorkspaceRole:
+      type: string
+      enum: [OWNER, ADMIN, MEMBER, GUEST]
+    NewWorkspace:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, description: 1 to 80 characters. }
+        slug: { type: string, description: "3 to 40 characters: a-z, 0-9 and hyphens. Cannot change." }
+    WorkspaceChange:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    LegalHold:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        reason: { type: string, description: "Required to set it, 1 to 500 characters." }
+    Me:
+      type: object
+      required: [user, workspaces]
+      properties:
+        user: { $ref: "#/components/schemas/SignedInUser" }
+        workspaces:
+          type: array
+          items: { $ref: "#/components/schemas/Workspace" }
+    ProfileChange:
+      type: object
+      properties:
+        displayName: { type: string, description: 1 to 80 characters. }
+        avatarAssetId: { type: string, format: uuid }
+        timezone: { type: string, example: Europe/Brussels }
+    User:
+      type: object
+      required: [id, displayName, email, timezone, active]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string }
+        avatarAssetId: { type: string, format: uuid, nullable: true }
+        timezone: { type: string }
+        active: { type: boolean }
+    UserList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/User" }
+        nextCursor: { type: string, nullable: true }
+    Member:
+      type: object
+      required: [user, role, joinedAt]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+        joinedAt: { type: string, format: date-time }
+    MemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Member" }
+        nextCursor: { type: string, nullable: true }
+    RoleChange:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+    NewInvitations:
+      type: object
+      required: [emails, role]
+      properties:
+        emails:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+    Invitation:
+      type: object
+      required: [id, email, role, invitedBy, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+        invitedBy: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+    InvitationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Invitation" }
+        nextCursor: { type: string, nullable: true }
+    InvitationResult:
+      type: object
+      required: [added, invited]
+      properties:
+        added:
+          description: Addresses of users who are members now, or already were.
+          type: array
+          items: { type: string }
+        invited:
+          description: Addresses with a pending invitation.
+          type: array
+          items: { type: string }
+    AuditEntry:
+      type: object
+      required: [id, action, details, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, example: ROLE_CHANGED }
+        actorId: { type: string, format: uuid, nullable: true }
+        targetId: { type: string, format: uuid, nullable: true }
+        details:
+          type: object
+          additionalProperties: { type: string }
+        createdAt: { type: string, format: date-time }
+    AuditEntryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEntry" }
+        nextCursor: { type: string, nullable: true }

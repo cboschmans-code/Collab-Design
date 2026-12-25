@@ -8,5 +8,7 @@ interface JpaUsers extends JpaRepository<UserEntity, UUID> {
 
   Optional<UserEntity> findByIdpIssuerAndIdpSubject(String issuer, String subject);
 
+  Optional<UserEntity> findByEmail(String email);
+
   boolean existsByEmail(String email);
 }

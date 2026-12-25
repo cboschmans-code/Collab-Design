@@ -16,17 +16,20 @@ import java.time.Clock;
 import java.util.List;
 
 /**
- * Creates or updates the user who signs in. Apart from {@link SignInService}, so that no database
- * transaction is open while Keycloak is called.
+ * Creates or updates the user who signs in, and accepts their invitations. Apart from {@link
+ * SignInService}, so that no database transaction is open while Keycloak is called.
  */
 public class UserProvisioning {
 
   private final UserRepository users;
+  private final InvitationService invitations;
   private final IdGenerator ids;
   private final Clock clock;
 
-  public UserProvisioning(UserRepository users, IdGenerator ids, Clock clock) {
+  public UserProvisioning(
+      UserRepository users, InvitationService invitations, IdGenerator ids, Clock clock) {
     this.users = users;
+    this.invitations = invitations;
     this.ids = ids;
     this.clock = clock;
   }
@@ -44,6 +47,7 @@ public class UserProvisioning {
             new UserId(ids.next()),
             identity.link(),
             identity.email(),
+            identity.emailVerified(),
             shorten(identity.displayName()),
             clock.instant())
         .toEither()
@@ -58,11 +62,13 @@ public class UserProvisioning {
         .flatMap(email ->
             !email.equals(user.email()) && users.isEmailInUse(email)
                 ? emailInUse()
-                : user.signIn(email, clock.instant()).flatMap(done -> save(user)));
+                : user.signIn(email, identity.emailVerified(), clock.instant())
+                    .flatMap(done -> save(user)));
   }
 
   private Either<AuthError, UserId> save(User user) {
     users.save(user);
+    invitations.acceptPendingFor(user);
     return Either.right(user.id());
   }
 

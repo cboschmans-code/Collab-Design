@@ -1,7 +1,10 @@
 package com.schippernaasttilde.collab.shared.web;
 
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
+import jakarta.validation.ConstraintViolationException;
+import java.sql.SQLException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
@@ -18,6 +21,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 class ProblemHandler extends ResponseEntityExceptionHandler {
 
+  /** PostgreSQL's code for a duplicate key. */
+  private static final String UNIQUE_VIOLATION = "23505";
+
   /** PostgreSQL, Redis or another service does not answer. */
   @ExceptionHandler({
     DependencyUnavailable.class,
@@ -29,9 +35,27 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
     return Problems.of(HttpStatus.SERVICE_UNAVAILABLE, "UNAVAILABLE");
   }
 
+  /** Someone else changed the same thing at the same moment. */
   @ExceptionHandler
   ProblemDetail conflict(OptimisticLockingFailureException e) {
     return Problems.of(HttpStatus.CONFLICT, "CONFLICT");
+  }
+
+  /** Someone else created the same thing at the same moment. Any other violation is our bug. */
+  @ExceptionHandler
+  ProblemDetail conflict(DataIntegrityViolationException e) {
+    if (e.getMostSpecificCause() instanceof SQLException cause
+        && UNIQUE_VIOLATION.equals(cause.getSQLState())) {
+      return Problems.of(HttpStatus.CONFLICT, "CONFLICT");
+    }
+    logger.error("Broke a database constraint", e);
+    return Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR");
+  }
+
+  /** A parameter outside the limits in the OpenAPI spec. */
+  @ExceptionHandler
+  ProblemDetail invalid(ConstraintViolationException e) {
+    return Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
   }
 
   @Override

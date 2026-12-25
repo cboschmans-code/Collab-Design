@@ -12,6 +12,7 @@ collab:
     session-ttl: ${SESSION_TTL:P30D}
     session-encryption-key: ${SESSION_ENCRYPTION_KEY}
     keycloak-refresh-interval: ${KEYCLOAK_REFRESH_INTERVAL:PT15M}
+    invitation-ttl: ${INVITATION_TTL:P30D}
     oidc:
       issuer: ${OIDC_ISSUER}
       client-id: ${OIDC_CLIENT_ID}

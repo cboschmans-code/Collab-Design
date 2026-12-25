@@ -14,6 +14,8 @@ public interface UserRepository {
 
   Optional<User> findByIdentity(IdentityLink identity);
 
+  Optional<User> findByEmail(EmailAddress email);
+
   boolean isEmailInUse(EmailAddress email);
 
   void save(User user);

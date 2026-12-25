@@ -56,10 +56,10 @@ public record UserSummary(UUID id, String displayName, String email,
 
 // Application events, published in the same transaction as the change.
 // All are @Externalized to collab.workspaces.v1 keyed by workspaceId.
-public record MemberAdded(UUID workspaceId, UUID userId, WorkspaceRole role, UUID actorId) {}
-public record MemberRemoved(UUID workspaceId, UUID userId, UUID actorId) {}
-public record RoleChanged(UUID workspaceId, UUID userId, WorkspaceRole role, UUID actorId) {}
-public record WorkspaceDeleted(UUID workspaceId, UUID actorId) {}
+public record MemberAdded(UUID eventId, Instant occurredAt, UUID workspaceId, UUID userId, WorkspaceRole role, UUID actorId) {}
+public record MemberRemoved(UUID eventId, Instant occurredAt, UUID workspaceId, UUID userId, UUID actorId) {}
+public record RoleChanged(UUID eventId, Instant occurredAt, UUID workspaceId, UUID userId, WorkspaceRole role, UUID actorId) {}
+public record WorkspaceDeleted(UUID eventId, Instant occurredAt, UUID workspaceId, UUID actorId) {}
 ```
 
 The current user comes from `shared.security.CurrentUser`, built from the validated JWT; modules never call Auth to find out who is calling.
@@ -70,19 +70,19 @@ The current user comes from `shared.security.CurrentUser`, built from the valida
 
 | Aggregate | Identity | Holds | Invariants |
 | --- | --- | --- | --- |
-| `User` | `UserId` | Identity link (`issuer`, `subject`), `EmailAddress`, `DisplayName`, avatar asset id, time zone, status | Identity link never changes; email unique (checked by repository); a disabled user cannot sign in |
+| `User` | `UserId` | Identity link (`issuer`, `subject`), `EmailAddress` and whether Keycloak verified it, `DisplayName`, avatar asset id, time zone, status | Identity link never changes; email unique (checked by repository); a disabled user cannot sign in |
 | `Workspace` | `WorkspaceId` | Name, `WorkspaceSlug`, legal hold (reason, set by, set at), deleted flag | Slug unique and immutable; cannot be deleted under legal hold; a deleted workspace accepts no changes |
-| `Membership` | (`WorkspaceId`, `UserId`) | `WorkspaceRole`, invited by, joined at | Role changes only through `changeRole(newRole, actorRole)`; only an owner grants or removes `OWNER` |
+| `Membership` | (`WorkspaceId`, `UserId`) | `WorkspaceRole`, invited by, joined at | Role changes only through `changeRole`; only an owner grants or removes `OWNER` (`RolePolicy`) |
 | `Invitation` | `InvitationId` | Workspace, email, role, expiry, accepted or revoked | Can be accepted once, only before expiry, only by a user with the same email |
 | `Session` | `SessionId` | User, Keycloak `sid`, encrypted Keycloak refresh token, the current refresh token (hash, and encrypted for the grace window), hashes retired within the grace window, timestamps | A retired token presented after the grace window revokes the session; TTL slides on refresh |
 
 `Membership` is its own aggregate rather than a list inside `Workspace`, so a workspace with thousands of members is never loaded whole, and two admins editing different members do not conflict.
 
-Value objects: `EmailAddress`, `DisplayName`, `WorkspaceSlug`, `WorkspaceName`, `WorkspaceRole`, `RefreshTokenHash`, `IdentityLink`, `ReturnToPath` (same-origin relative paths only).
+Value objects: `EmailAddress`, `DisplayName`, `WorkspaceSlug`, `WorkspaceName`, `Timezone`, `Role` (the domain’s own copy of the API’s `WorkspaceRole`), `RefreshTokenHash`, `IdentityLink`, `ReturnToPath` (same-origin relative paths only).
 
 `User`, `Workspace`, `Membership`, `Invitation` and the value objects are created through `validateThenCreate`. Methods that an invariant can refuse, such as `changeRole`, return `Either<AuthError, Void>`.
 
-Domain events: `MemberJoined`, `MemberLeft`, `MemberRoleChanged`, `WorkspaceDeletedEvent`, `LegalHoldChanged`, `SessionRevoked`.
+Domain events are one sealed type, `WorkspaceEvent`: `Created`, `Renamed`, `Deleted`, `LegalHoldChanged`, `MemberJoined`, `MemberLeft`, `MemberRoleChanged`, `InvitationSent`, `InvitationRevoked`, `InvitationAccepted`. `WorkspaceEventRecorder` turns each into an audit entry and, where other modules need it, an integration event, so a change cannot miss its audit entry.
 
 ### Errors
 
@@ -94,6 +94,8 @@ public sealed interface AuthError {
         record InvalidWorkspaceName() implements InvalidInput {}
         record InvalidSlug() implements InvalidInput {}
         record InvalidDisplayName() implements InvalidInput {}
+        record InvalidTimezone() implements InvalidInput {}
+        record InvalidLegalHoldReason() implements InvalidInput {}
         record InvalidEmail(int index) implements InvalidInput {}   // position in the request
         record InvalidReturnTo() implements InvalidInput {}
     }
@@ -140,7 +142,7 @@ public sealed interface AuthError {
 Results follow the shared contracts: commands return `Either<AuthError, Void>`, and use cases that return data return `Either<AuthError, T>`. `QueryWorkspaceDirectory` returns plain values, because its module API does.
 
 - `invite` validates every email before it writes, so one response lists all invalid ones.
-- `acceptPendingFor` skips expired and revoked invitations instead of returning `Left`, so sign-in never fails on an old invitation.
+- `acceptPendingFor` runs at every sign-in, because an email address can change later. It skips expired and revoked invitations instead of returning `Left`, so sign-in never fails on an old invitation.
 - `refresh` deletes the session and returns `Left(SessionRevoked)` when a retired token is reused. That deletion must survive the `Left`. It does, because sessions live in Redis, outside the database transaction. Keep Redis transaction support off for `SessionRepository`.
 
 ### Outbound ports and adapters
@@ -155,7 +157,6 @@ Results follow the shared contracts: commands return `Either<AuthError, Void>`, 
 | `LoginStateStore` | Secondary port | `adapter.out.redis` |
 | `TokenSigner` | Secondary port: sign access and service tokens, expose JWK set | `adapter.out.jwt` (Nimbus JOSE, ES256) |
 | `SecretCipher` | Secondary port | `adapter.out.crypto` (AES-GCM) |
-| `AccessChangeNotifier` | Secondary port | `adapter.out.redis` (publishes `auth:access-changed`) |
 | `IntegrationEventPublisher` | Secondary port | `adapter.out.events` (Spring `ApplicationEventPublisher`) |
 | `Clock`, `IdGenerator` | Shared kernel | `shared` |
 
@@ -196,7 +197,7 @@ Full request and response schemas live in `contracts/openapi/auth.yaml`. All end
 | `PATCH /api/v1/workspaces/{id}` | Owner, admin | Rename. |
 | `DELETE /api/v1/workspaces/{id}` | Owner | Soft-deletes; purged after 30 days. Refused with 409 `LEGAL_HOLD` under legal hold. |
 | `GET /api/v1/workspaces/{id}/members?query=&cursor=` | Member | Members with role; `query` matches name or email prefix. |
-| `POST /api/v1/workspaces/{id}/invitations` | Owner, admin | Body `{ emails[], role }`. Existing users are added at once; others get a pending invitation, accepted on first sign-in with a matching email. No email is sent in v1. |
+| `POST /api/v1/workspaces/{id}/invitations` | Owner, admin | Body `{ emails[], role }`. At most 100. Users with that verified email are added at once; others get a pending invitation, accepted when they sign in with a matching verified email. Inviting someone again renews the invitation. Returns who was added and who was invited. No email is sent in v1. |
 | `GET /api/v1/workspaces/{id}/invitations` | Owner, admin | Pending invitations. |
 | `DELETE /api/v1/workspaces/{id}/invitations/{invitationId}` | Owner, admin | Revokes. |
 | `PATCH /api/v1/workspaces/{id}/members/{userId}` | Owner, admin | Change role. Only an owner can grant or remove `OWNER`; the last owner cannot be demoted. |
@@ -214,6 +215,7 @@ create table users (
   idp_issuer      text not null,
   idp_subject     text not null,
   email           citext not null unique,
+  email_verified  boolean not null default false,
   display_name    text not null,
   avatar_asset_id uuid,
   timezone        text not null default 'Europe/Brussels',
@@ -290,7 +292,7 @@ Signing keys come from the `JWT_SIGNING_KEYS` Secret (a JWK set in which one key
 | `RoleChanged` | Role changed | In process; Kafka; Redis `auth:access-changed` |
 | `WorkspaceDeleted` | Workspace soft-deleted | In process; Kafka |
 
-The Redis publish runs in an `@TransactionalEventListener(phase = AFTER_COMMIT)` so it never fires for a rolled-back change. Auth consumes no events.
+The Redis publish runs in an `@TransactionalEventListener(phase = AFTER_COMMIT)` in `adapter.out.redis`, so it never fires for a rolled-back change. When Redis is down, Modulith’s registry keeps the event and it is sent later. Auth consumes no events.
 
 ## Security
 
@@ -299,7 +301,8 @@ The Redis publish runs in an `@TransactionalEventListener(phase = AFTER_COMMIT)`
 - ID tokens are validated for issuer, audience, signature, expiry and `nonce`. A user whose Keycloak account is disabled cannot refresh (see the refresh flow).
 - The refresh cookie is `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. `POST /refresh` and `POST /logout` also require the header `X-Requested-With: collab` as a CSRF check.
 - The login cookie ties a sign-in to the browser that started it: `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`, 10 minutes, a random value whose hash is stored with the login state. Without it, someone could sign another person in to their own account by sending them a callback link. Several tabs share one cookie.
-- Permission checks on workspace endpoints use `@PreAuthorize` with a `WorkspaceAccess` bean reading roles from the token, then re-checked against the database for writes (the token may be up to 10 minutes stale).
+- Permission checks on workspace endpoints are made by the application services, against the database. The token may be up to 10 minutes old: with a check on the token, someone who just created a workspace could not use it yet.
+- An invitation only counts for an email address that Keycloak has verified (`email_verified`). Otherwise anyone who can change their own address in Keycloak could take over an invitation. For users from a company directory, turn on **Trust Email** in Keycloak, or their invitations stay pending.
 - The canvas sync client secret is stored only as an Argon2 hash in configuration.
 
 ## Key flows
@@ -310,7 +313,7 @@ The Redis publish runs in an `@TransactionalEventListener(phase = AFTER_COMMIT)`
 2. Auth generates `state`, `nonce` and a PKCE verifier, stores them in `auth:login:{state}`, and redirects to Keycloak’s authorize endpoint.
 3. The user signs in at Keycloak, which redirects to `/api/v1/auth/callback`.
 4. Auth loads and deletes `auth:login:{state}` (missing, or started in another browser = 400 `LOGIN_EXPIRED`), exchanges the code, and validates the ID token.
-5. Auth upserts the user by `(idp_issuer, idp_subject)`; on first sign-in it also accepts pending invitations for that email in one transaction, publishing `MemberAdded` for each.
+5. Auth upserts the user by `(idp_issuer, idp_subject)` and accepts pending invitations for that verified email in one transaction, publishing `MemberAdded` for each.
 6. Auth creates the session in Redis, sets the refresh cookie and redirects to `returnTo`.
 7. The web app calls `POST /api/v1/auth/refresh` to get its first access token.
 
@@ -374,7 +377,7 @@ Keycloak and Redis outages and optimistic lock conflicts stay exceptions.
 | Keycloak unreachable at sign-in | Callback returns a 503 page with a retry link. |
 | Keycloak unreachable at refresh | Skip the Keycloak refresh, issue app tokens anyway, retry Keycloak on the next refresh. Sessions keep working for up to 1 hour after their last successful Keycloak check; after that, refresh returns 503 and keeps the session. |
 | Redis unreachable | Refresh and sign-in return 503. Existing access tokens keep working until they expire. |
-| Concurrent role edits | Optimistic locking on `workspaces.version`; the loser gets 409 `CONFLICT`. |
+| Concurrent role changes and removals | Optimistic locking on `workspaces.version`, which each of them raises; the loser gets 409 `CONFLICT`. This also keeps two owners from demoting each other at the same moment. |
 | Last owner removal or demotion | 409 `LAST_OWNER`. |
 | Delete under legal hold | 409 `LEGAL_HOLD`. |
 

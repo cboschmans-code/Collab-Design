@@ -9,7 +9,15 @@ import java.util.List;
 public sealed interface AuthError {
 
   sealed interface InvalidInput extends AuthError {
+    record InvalidWorkspaceName() implements InvalidInput {}
+
+    record InvalidSlug() implements InvalidInput {}
+
     record InvalidDisplayName() implements InvalidInput {}
+
+    record InvalidTimezone() implements InvalidInput {}
+
+    record InvalidLegalHoldReason() implements InvalidInput {}
 
     /** The index is the position in the request. */
     record InvalidEmail(int index) implements InvalidInput {}
@@ -38,6 +46,19 @@ public sealed interface AuthError {
     record EmailInUse() implements SignInError {}
   }
 
-  /** Also when it exists but the caller may not see it. */
-  record NotFound() implements AuthError {}
+  sealed interface WorkspaceError extends AuthError {
+    /**
+     * A workspace, member, invitation or session. Also when it exists but the caller may not see
+     * it.
+     */
+    record NotFound() implements WorkspaceError {}
+
+    record NotPermitted() implements WorkspaceError {}
+
+    record SlugTaken() implements WorkspaceError {}
+
+    record LastOwner() implements WorkspaceError {}
+
+    record LegalHold() implements WorkspaceError {}
+  }
 }

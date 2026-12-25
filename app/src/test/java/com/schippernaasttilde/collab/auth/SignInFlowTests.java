@@ -147,6 +147,42 @@ class SignInFlowTests {
   }
 
   @Test
+  void acceptsInvitationsForAVerifiedAddressAtSignIn() throws Exception {
+    var workspace = workspace("invited", false);
+    var expired = workspace("expired", false);
+    var deleted = workspace("deleted", true);
+    invite(workspace, "grace@example.com", 1);
+    invite(expired, "grace@example.com", -1);
+    invite(deleted, "grace@example.com", 1);
+
+    signIn("grace", "/");
+    signIn("grace", "/");
+
+    assertThat(workspacesOf("grace@example.com")).containsExactly(workspace);
+    assertThat(
+            jdbc.sql("select action from auth.audit_log where workspace_id = ? order by action")
+                .param(workspace)
+                .query(String.class)
+                .list())
+        .containsExactly("INVITATION_ACCEPTED", "MEMBER_ADDED");
+  }
+
+  @Test
+  void leavesInvitationsForAnUnverifiedAddress() throws Exception {
+    var workspace = workspace("unverified", false);
+    invite(workspace, "mallory@example.com", 1);
+
+    signIn("mallory", "/");
+    assertThat(workspacesOf("mallory@example.com")).isEmpty();
+
+    var account = realm().users().search("mallory").getFirst();
+    account.setEmailVerified(true);
+    realm().users().get(account.getId()).update(account);
+    signIn("mallory", "/");
+    assertThat(workspacesOf("mallory@example.com")).containsExactly(workspace);
+  }
+
+  @Test
   void keepsOneUserAcrossSignIns() throws Exception {
     signIn("grace", "/");
     jdbc.sql("update auth.users set display_name = 'Amazing Grace' where email like 'grace@%'")
@@ -370,6 +406,33 @@ class SignInFlowTests {
           .filter(field -> field.toString().startsWith("retired:"))
           .forEach(field -> redisTemplate.opsForHash().delete(key, field));
     }
+  }
+
+  private void invite(UUID workspace, String email, int daysLeft) {
+    jdbc.sql(
+            """
+            insert into auth.invitations
+              (id, workspace_id, email, role, invited_by, expires_at, updated_at)
+            values (:id, :workspace, :email, 'MEMBER', :id, now() + make_interval(days => :days), now())
+            """)
+        .param("id", UUID.randomUUID())
+        .param("workspace", workspace)
+        .param("email", email)
+        .param("days", daysLeft)
+        .update();
+  }
+
+  private List<UUID> workspacesOf(String email) {
+    return jdbc.sql(
+            """
+            select workspace_id
+            from auth.workspace_members m
+            join auth.users u on u.id = m.user_id
+            where u.email = cast(? as citext)
+            """)
+        .param(email)
+        .query(UUID.class)
+        .list();
   }
 
   private UUID workspace(String slug, boolean deleted) {

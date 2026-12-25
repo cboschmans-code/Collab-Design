@@ -1,12 +1,28 @@
 package com.schippernaasttilde.collab.auth.application.port.out;
 
+import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
+import com.schippernaasttilde.collab.auth.application.view.MemberView;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
+/** Deleted workspaces have no members here. */
 public interface MemberQueries {
 
-  /** By workspace id, without deleted workspaces. */
   Map<UUID, WorkspaceRole> rolesOf(UserId userId);
+
+  Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
+
+  List<UUID> memberIds(UUID workspaceId);
+
+  /** See ManageMembers. */
+  List<MemberView> members(UUID workspaceId, String query, UUID after, int limit);
+
+  List<UserSummary> users(Collection<UUID> ids);
+
+  List<UserSummary> usersSharingAWorkspace(UUID callerId, Collection<UUID> ids);
 }

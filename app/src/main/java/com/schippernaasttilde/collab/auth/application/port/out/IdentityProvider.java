@@ -28,5 +28,10 @@ public interface IdentityProvider {
   URI endSessionUrl();
 
   record Identity(
-      IdentityLink link, String email, String displayName, String session, String refreshToken) {}
+      IdentityLink link,
+      String email,
+      boolean emailVerified,
+      String displayName,
+      String session,
+      String refreshToken) {}
 }

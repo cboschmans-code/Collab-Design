@@ -7,9 +7,9 @@ import com.schippernaasttilde.collab.auth.application.port.in.ManageSession.Refr
 import com.schippernaasttilde.collab.auth.application.port.out.SecretCipher;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
 import com.schippernaasttilde.collab.auth.application.service.SessionService;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.NotFound;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionInvalid;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionRevoked;
+import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
 import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
 import com.schippernaasttilde.collab.auth.domain.model.Session;
@@ -20,6 +20,7 @@ import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.auth.testing.FakeIdentityProvider;
 import com.schippernaasttilde.collab.auth.testing.InMemorySessions;
 import com.schippernaasttilde.collab.auth.testing.InMemoryUsers;
+import com.schippernaasttilde.collab.auth.testing.NoMembers;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import java.time.Clock;
 import java.time.Duration;
@@ -51,7 +52,7 @@ class SessionServiceTests {
         new SessionService(
             sessions,
             users,
-            userId -> Map.of(),
+            new NoMembers(),
             keycloak,
             new FakeSigner(),
             cipher,
@@ -59,7 +60,7 @@ class SessionServiceTests {
             clock);
     users.save(
         User.validateThenCreate(
-                ada, new IdentityLink("idp", "ada"), "ada@example.com", "Ada Lovelace", now)
+                ada, new IdentityLink("idp", "ada"), "ada@example.com", true, "Ada Lovelace", now)
             .get());
     sessions.save(
         Session.start(

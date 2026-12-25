@@ -1,0 +1,20 @@
+package com.schippernaasttilde.collab.auth.application.port.in;
+
+import com.schippernaasttilde.collab.auth.UserSummary;
+import com.schippernaasttilde.collab.auth.WorkspaceRole;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** What the module API offers to other modules, in both roles. */
+public interface QueryWorkspaceDirectory {
+
+  Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
+
+  boolean isUnderLegalHold(UUID workspaceId);
+
+  List<UserSummary> users(Collection<UUID> userIds);
+
+  List<UUID> memberIds(UUID workspaceId);
+}

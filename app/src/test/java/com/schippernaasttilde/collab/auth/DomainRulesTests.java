@@ -52,6 +52,7 @@ class DomainRulesTests {
             new UserId(UUID.randomUUID()),
             new IdentityLink("idp", "x"),
             "nope",
+            true,
             " ",
             Instant.EPOCH);
 

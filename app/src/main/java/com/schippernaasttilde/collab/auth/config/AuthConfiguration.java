@@ -1,9 +1,16 @@
 package com.schippernaasttilde.collab.auth.config;
 
+import com.schippernaasttilde.collab.auth.application.service.InvitationPolicy;
+import com.schippernaasttilde.collab.auth.application.service.InvitationService;
+import com.schippernaasttilde.collab.auth.application.service.MembershipService;
 import com.schippernaasttilde.collab.auth.application.service.ServiceTokenService;
 import com.schippernaasttilde.collab.auth.application.service.SessionService;
 import com.schippernaasttilde.collab.auth.application.service.SignInService;
+import com.schippernaasttilde.collab.auth.application.service.UserProfileService;
 import com.schippernaasttilde.collab.auth.application.service.UserProvisioning;
+import com.schippernaasttilde.collab.auth.application.service.WorkspaceAccess;
+import com.schippernaasttilde.collab.auth.application.service.WorkspaceEventRecorder;
+import com.schippernaasttilde.collab.auth.application.service.WorkspaceService;
 import com.schippernaasttilde.collab.auth.domain.model.SessionPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -17,14 +24,20 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Sign-in only exists in the app role. The application layer may not use {@code @Profile}, so its
- * services are imported here instead of being found by component scanning.
+ * Everything but the module API only exists in the app role. The application layer may not use
+ * {@code @Profile}, so its services are imported here instead of being found by component scanning.
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("app")
 @EnableConfigurationProperties(AuthProperties.class)
 @Import({
   UserProvisioning.class,
+  InvitationService.class,
+  MembershipService.class,
+  UserProfileService.class,
+  WorkspaceAccess.class,
+  WorkspaceEventRecorder.class,
+  WorkspaceService.class,
   SignInService.class,
   SessionService.class,
   ServiceTokenService.class
@@ -34,6 +47,11 @@ class AuthConfiguration {
   @Bean
   SessionPolicy sessionPolicy(AuthProperties properties) {
     return new SessionPolicy(properties.sessionTtl(), properties.keycloakRefreshInterval());
+  }
+
+  @Bean
+  InvitationPolicy invitationPolicy(AuthProperties properties) {
+    return new InvitationPolicy(properties.invitationTtl());
   }
 
   /** The endpoints that check something else than an access token. */
