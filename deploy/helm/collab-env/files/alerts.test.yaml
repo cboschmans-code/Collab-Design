@@ -1,0 +1,58 @@
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: everything up
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x30" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x30" }
+      - { series: 'collab_outbox_oldest_unsent_seconds{instance="a"}', values: "5x30" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS) or vector(0)', eval_time: 30m, exp_samples: [{ labels: "{}", value: 0 }] }
+
+  - name: both down, and a growing outbox is not reported on top of Kafka
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "0x30" }
+      - { series: 'collab_dependency_up{dependency="redis",instance="b"}', values: "0x30" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "0x30" }
+      - { series: 'collab_outbox_oldest_unsent_seconds{instance="a"}', values: "0+60x30" }
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 3m
+        exp_samples: [{ labels: '{alertname="CollabRedisDown"}', value: 1 }]
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 30m
+        exp_samples:
+          - { labels: '{alertname="CollabRedisDown"}', value: 1 }
+          - { labels: '{alertname="CollabKafkaDown"}', value: 1 }
+
+  - name: one instance cut off from Redis, outbox stuck while Kafka is up
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "0x30" }
+      - { series: 'collab_dependency_up{dependency="redis",instance="b"}', values: "1x30" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x30" }
+      - { series: 'collab_outbox_oldest_unsent_seconds{instance="a"}', values: "700x30" }
+    promql_expr_test:
+      - expr: 'count by (alertname, dependency) (ALERTS{alertstate="firing"})'
+        eval_time: 30m
+        exp_samples:
+          - labels: '{alertname="CollabDependencyPartlyUnreachable",dependency="redis"}'
+            value: 1
+          - { labels: '{alertname="CollabOutboxStuck"}', value: 1 }
+
+  - name: no metrics at all
+    interval: 1m
+    promql_expr_test:
+      - expr: 'count by (alertname, dependency) (ALERTS{alertstate="firing"})'
+        eval_time: 15m
+        exp_samples:
+          - labels: '{alertname="CollabDependencyMetricsMissing",dependency="redis"}'
+            value: 1
+          - labels: '{alertname="CollabDependencyMetricsMissing",dependency="kafka"}'
+            value: 1

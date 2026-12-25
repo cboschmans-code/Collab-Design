@@ -5,6 +5,13 @@ ingress:
   annotations: {}
   tlsSecretName: ""
 
+# Redis and Kafka alerts (files/alerts.yaml) as a PrometheusRule. Off by default because it needs
+# the Prometheus Operator, and the monitoring backend is not chosen yet.
+alerts:
+  enabled: false
+  # Labels that your Prometheus selects rules by, for example { release: prometheus }.
+  labels: {}
+
 collab-app:
   existingSecret: collab-app
   env:
@@ -13,3 +20,6 @@ collab-app:
     REDIS_MASTER: collab
     KAFKA_BOOTSTRAP: collab-kafka-bootstrap:9092
     SCHEMA_REGISTRY_URL: http://apicurio:8080/apis/ccompat/v7
+    # The alerts need these metrics.
+    COLLAB_OTLP_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

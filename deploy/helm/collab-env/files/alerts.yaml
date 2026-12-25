@@ -1,0 +1,65 @@
+# Alerts for Redis and Kafka, as a plain Prometheus rule file. The chart wraps it in a
+# PrometheusRule when alerts.enabled is true. Test: promtool test rules alerts.test.yaml
+#
+# The app pushes its metrics once a minute, so no alert can fire faster than about that.
+groups:
+  - name: collab-dependencies
+    rules:
+      - alert: CollabRedisDown
+        expr: max(collab_dependency_up{dependency="redis"}) == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: No instance reaches Redis
+          description: >-
+            Messages are still saved, but live delivery, presence and typing have stopped. Sign-in and
+            token refresh fail, so users are signed out as their 10-minute tokens expire. Canvas edits
+            are refused. Check the Redis primary and Sentinel.
+
+      - alert: CollabKafkaDown
+        expr: max(collab_dependency_up{dependency="kafka"}) == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: No instance reaches Kafka
+          description: >-
+            Chat and canvas keep working. Search indexing, notifications, virus scans and exports have
+            stopped, so new uploads fail after 15 minutes. Events wait in the outbox and are sent when
+            Kafka returns. Check the Kafka brokers.
+
+      - alert: CollabDependencyPartlyUnreachable
+        expr: |
+          min by (dependency) (collab_dependency_up) == 0
+          and max by (dependency) (collab_dependency_up) == 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Some instances do not reach {{ $labels.dependency }}"
+          description: >-
+            Others do, so the service itself is up. Check the network and DNS of the pods whose
+            collab_dependency_up is 0.
+
+      - alert: CollabOutboxStuck
+        expr: |
+          max(collab_outbox_oldest_unsent_seconds) > 600
+          and max(collab_dependency_up{dependency="kafka"}) == 1
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: Events are not leaving the outbox although Kafka is reachable
+          description: >-
+            The oldest unsent event is {{ $value | humanizeDuration }} old. An event that cannot be sent
+            blocks every later event with the same key. Look at failure_reason of the oldest rows in
+            modulith.outbox_record that are not COMPLETED, and check the schema registry.
+
+      - alert: CollabDependencyMetricsMissing
+        expr: |
+          absent(collab_dependency_up{dependency="redis"})
+          or absent(collab_dependency_up{dependency="kafka"})
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "No instance reports on {{ $labels.dependency }}"
+          description: >-
+            The other alerts cannot fire. Check that the app runs, that COLLAB_OTLP_ENABLED is true and
+            that the OpenTelemetry Collector passes metrics on.

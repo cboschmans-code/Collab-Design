@@ -30,6 +30,11 @@ spec:
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
           env:
             - { name: COLLAB_ROLE, value: {{ $role }} }
+            - { name: OTEL_SERVICE_NAME, value: {{ $name }} }
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            # Keeps the metrics of different pods apart.
+            - { name: OTEL_RESOURCE_ATTRIBUTES, value: "service.instance.id=$(POD_NAME)" }
           envFrom:
             - configMapRef: { name: collab-app }
             {{- with $.Values.existingSecret }}

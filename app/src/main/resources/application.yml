@@ -17,6 +17,9 @@ spring:
     enabled: false
   data:
     redis:
+      # Fail fast: the default command timeout is a minute, and chat has to work without Redis.
+      timeout: 2s
+      connect-timeout: 2s
       password: ${REDIS_PASSWORD:}
       sentinel:
         nodes: ${REDIS_SENTINELS}

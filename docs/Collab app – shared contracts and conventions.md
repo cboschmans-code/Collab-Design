@@ -385,6 +385,7 @@ Object storage (S3 API) uses four buckets, all private, accessed through presign
 - **Logs:** JSON to stdout, one line per event, with `traceId`, `spanId`, `userId`, `workspaceId`, `module`. Never log message text, canvas content, tokens or file names.
 - **Health:** `/actuator/health/liveness` and `/actuator/health/readiness` on the management port. For the app image, readiness includes PostgreSQL only: without Redis or Kafka chat keeps working in a reduced form (see the Messaging doc), and taking every instance out of service would turn that into a full outage. Alert on Redis and Kafka instead. Canvas sync has its own readiness rules.
 - **Ports:** 8080 for traffic, 8081 for management (not exposed by the ingress).
+- **Dependency metrics:** every app instance reports `collab.dependency.up{dependency}` (1 or 0, for `redis` and `kafka`), `collab.outbox.unsent.records` and `collab.outbox.oldest.unsent` (seconds). The alerts on them are in `deploy/helm/collab-env/files/alerts.yaml`.
 - **Required metrics:** HTTP latency by route, open WebSocket connections, STOMP messages in and out, outbox backlog (unsent outbox records), Kafka consumer lag per group, DLT message count.
 
 ## Configuration

@@ -51,6 +51,8 @@ services:
     environment:
       <<: *app-env
       COLLAB_ROLE: app
+      OTEL_SERVICE_NAME: collab-app
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=app
     depends_on:
       postgres: { condition: service_healthy }
       redis-sentinel: { condition: service_healthy }
@@ -62,6 +64,8 @@ services:
     environment:
       <<: *app-env
       COLLAB_ROLE: worker
+      OTEL_SERVICE_NAME: collab-worker
+      OTEL_RESOURCE_ATTRIBUTES: service.instance.id=worker
     # The app role runs the migrations.
     depends_on:
       app: { condition: service_healthy }
@@ -204,6 +208,8 @@ services:
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.167.0
     command: --config=/etc/otel.yaml
+    # The metrics as Prometheus sees them.
+    ports: ["127.0.0.1:9464:9464"]
     volumes: ["./deploy/local/otel-collector.yaml:/etc/otel.yaml:ro"]
 
 volumes:

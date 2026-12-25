@@ -69,6 +69,7 @@ docker compose down                               # add -v to delete the data
 helm lint deploy/helm/<chart>
 helm dependency build deploy/helm/collab-env      # after changing one of the charts it includes
 helm template deploy/helm/collab-env --set ingress.host=<host>
+promtool test rules deploy/helm/collab-env/files/alerts.test.yaml   # after changing an alert
 ```
 
 JVM versions are in `gradle/libs.versions.toml`, Node versions in the catalog in `pnpm-workspace.yaml`. TypeScript stays on 5.9 until typescript-eslint and openapi-typescript support 7.
@@ -114,7 +115,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Kafka values are Avro. An `@Externalized` event still needs a mapping to its Avro record before it can be published; none exists yet. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.
-- Readiness covers PostgreSQL only. Do not add Redis or Kafka: chat has to stay up without them.
+- Readiness covers PostgreSQL only. Do not add Redis or Kafka: chat has to stay up without them. The alerts in `deploy/helm/collab-env/files/alerts.yaml` watch them instead.
 - In `web/`, a feature may import another feature only through its `index.ts` (ESLint).
 
 ### Errors and transactions
