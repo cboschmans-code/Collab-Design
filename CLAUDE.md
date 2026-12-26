@@ -12,7 +12,6 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
 - `worker` is built.
 - `canvas-render/` is built, except telemetry.
-- The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except OpenTelemetry. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - There is no CI, because no Git host is chosen.
@@ -123,6 +122,8 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - In-memory fakes of ports go in `app/src/testFixtures`. `SignInFlowTests` shows how to test against a real Keycloak and Redis.
 - The application layer may not use `@Profile`. Services that must not run in the worker have no `@Service` and are imported by the module's `config` class, as in `AuthConfiguration`.
 - REST controllers and anything else that must not run in the worker need `@Profile("app")`; consumers and jobs of the worker need `@Profile("worker")`.
+- `RequestLimit` limits all REST calls of a user together, and `RateLimits` single actions. `PostgresTest` switches the general limit off by setting it high; a test that needs it uses `@DynamicPropertySource`, as in `RequestLimitTests`.
+- In `web/`, `authorizedFetch` waits and tries again after a 429. If people run into the general limit, first look for a flood of requests in our own client.
 - Migrations run per module, each with its own history table: `db/migration/__root` first, then `db/migration/<module>`. Qualify every table with its schema.
 - Kafka values are Avro. Every `@Externalized` event implements `IntegrationEvent` and needs an `AvroMapping` bean, as in `AuthAvroMappings`. Without one it can never be sent, and it blocks later events with the same key. `TrustedAvroClasses` lets Avro load our event classes; test code that reads or writes them without Spring must call it. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
 - Permissions are checked in application services against the database, not with `@PreAuthorize` on the token's roles. Someone who is not a member gets a 404.

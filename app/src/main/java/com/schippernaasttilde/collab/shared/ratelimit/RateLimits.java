@@ -13,6 +13,7 @@ import io.lettuce.core.codec.RedisCodec;
 import io.lettuce.core.codec.StringCodec;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -34,7 +35,17 @@ public class RateLimits implements DisposableBean {
   private static final Logger LOG = LoggerFactory.getLogger(RateLimits.class);
   private static final Duration TIMEOUT = Duration.ofSeconds(1);
 
+  /** How long nothing is limited after Redis failed, so that not every request waits for it. */
+  private static final Duration PAUSE = Duration.ofSeconds(5);
+
   private final LettuceConnectionFactory redis;
+
+  /**
+   * From when Redis may be asked again, in {@link System#nanoTime}; null when it works. Then one
+   * request tries, and the others go on unlimited meanwhile. The first request ever does so too.
+   */
+  private final AtomicReference<Long> pausedUntil = new AtomicReference<>(System.nanoTime());
+
   private StatefulRedisConnection<String, byte[]> connection;
   private ProxyManager<String> buckets;
 
@@ -44,18 +55,32 @@ public class RateLimits implements DisposableBean {
 
   /** Answers 429 when the user did this more than {@code limit} times in the period. */
   public void check(String name, UUID userId, int limit, Duration period) {
+    check(name, userId, limit, limit, period);
+  }
+
+  /**
+   * Answers 429 when the user keeps doing this more than {@code limit} times in the period.
+   *
+   * @param burst how often it may happen at once, after a quiet time
+   */
+  public void check(String name, UUID userId, int limit, int burst, Duration period) {
+    if (!mayAskRedis()) {
+      return;
+    }
     ConsumptionProbe probe;
     try {
       var configuration =
           BucketConfiguration.builder()
-              .addLimit(it -> it.capacity(limit).refillGreedy(limit, period))
+              .addLimit(it -> it.capacity(burst).refillGreedy(limit, period))
               .build();
       probe =
           buckets()
               .getProxy("collab:ratelimit:" + name + ":" + userId, () -> configuration)
               .tryConsumeAndReturnRemaining(1);
+      pausedUntil.set(null);
     } catch (RuntimeException e) {
-      LOG.warn("Not limiting {}: {}", name, e.toString());
+      pausedUntil.set(System.nanoTime() + PAUSE.toNanos());
+      LOG.warn("Limiting nothing for {}: {}", PAUSE, e.toString());
       return;
     }
     if (!probe.isConsumed()) {
@@ -68,6 +93,13 @@ public class RateLimits implements DisposableBean {
       exception.getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
       throw exception;
     }
+  }
+
+  private boolean mayAskRedis() {
+    var until = pausedUntil.get();
+    return until == null
+        || System.nanoTime() - until >= 0
+            && pausedUntil.compareAndSet(until, System.nanoTime() + PAUSE.toNanos());
   }
 
   /** Connects on first use, because the app has to start without Redis. */

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { authorizedFetch } from "@/shared/api";
 import { AuthSession, loginUrl, SignedOutError } from "@/shared/auth";
 
@@ -114,6 +114,42 @@ test("a refused request goes out once more, with its body and a new token", asyn
   const response = await send(new Request("http://x/", { method: "POST", body: "hello" }));
   expect(response.status).toBe(401);
   expect(seen).toEqual(["Bearer old hello", "Bearer new hello"]);
+});
+
+describe("when the user does too much at once", () => {
+  const send = authorizedFetch({
+    token: () => Promise.resolve("token"),
+    refresh: () => Promise.reject(new Error("not needed")),
+  });
+  const refused = (seconds: string) =>
+    new Response(null, { status: 429, headers: { "Retry-After": seconds } });
+  const post = () => send(new Request("http://x/", { method: "POST", body: "hello" }));
+  const bodies = () =>
+    Promise.all(fetched.mock.calls.map(([request]) => (request as Request).text()));
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  test("waits as long as the server says, and sends the same again", async () => {
+    fetched.mockResolvedValueOnce(refused("2")).mockResolvedValueOnce(new Response("done"));
+    const response = post();
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(await (await response).text()).toBe("done");
+    expect(await bodies()).toEqual(["hello", "hello"]);
+  });
+
+  test("gives up after three times, or when it would take long", async () => {
+    fetched.mockImplementation(() => Promise.resolve(refused("1")));
+    const response = post();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await response).status).toBe(429);
+    expect(fetched).toHaveBeenCalledTimes(3);
+
+    fetched.mockReset().mockResolvedValueOnce(refused("30"));
+    expect((await post()).status).toBe(429);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
 });
 
 test("comes back to the same place after signing in", () => {

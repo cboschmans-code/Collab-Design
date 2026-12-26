@@ -29,6 +29,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "S3_REGION=us-east-1",
       "S3_ACCESS_KEY=test",
       "S3_SECRET_KEY=test-secret",
+      // Tests are faster than people.
+      "API_REQUEST_RATE=10000",
+      "API_REQUEST_BURST=10000",
       "WORKER_TMP_DIR=build/tmp/worker",
       "COLLAB_PUBLIC_URL=http://localhost:8000",
       "JWT_SIGNING_KEYS=src/test/resources/jwt-signing-keys.json",

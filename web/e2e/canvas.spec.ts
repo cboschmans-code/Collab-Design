@@ -11,11 +11,18 @@ async function call<T>(page: Page, method: string, path: string, body?: object):
       const headers = { "X-Requested-With": "collab" };
       const signedIn = await fetch("/api/v1/auth/refresh", { method: "POST", headers });
       const { accessToken } = (await signedIn.json()) as { accessToken: string };
-      const response = await fetch(url, {
-        method: verb,
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        ...(data && { body: data }),
-      });
+      const send = () =>
+        fetch(url, {
+          method: verb,
+          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          ...(data && { body: data }),
+        });
+      let response = await send();
+      // Tests that run at the same time share the rate limit.
+      while (response.status === 429) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        response = await send();
+      }
       if (!response.ok) throw new Error(`${verb} ${url}: HTTP ${response.status}`);
       return (response.status === 204 ? null : await response.json()) as never;
     },

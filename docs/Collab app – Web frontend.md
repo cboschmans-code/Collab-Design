@@ -76,7 +76,7 @@ Notification `link` values from the Worker use these paths.
 
 ### API client
 
-- One `openapi-fetch` client per spec from `packages/api-client`, sharing middleware that adds the bearer token, `traceparent` and `X-Request-Id`, and on 401 refreshes once and retries.
+- One `openapi-fetch` client per spec from `packages/api-client`, sharing middleware that adds the bearer token, `traceparent` and `X-Request-Id`, and on 401 refreshes once and retries. After a 429 it waits as long as `Retry-After` says and sends the request again, at most twice, and only if that is 5 s or less.
 - Errors are RFC 9457 problem details; `shared/api/errors.ts` maps `code` values to user messages.
 - Query keys are built by factories per feature (`chatKeys.messages(channelId)`), never as inline arrays.
 - Mutations that the user sees immediately (send message, react, rename) are optimistic with rollback on error.

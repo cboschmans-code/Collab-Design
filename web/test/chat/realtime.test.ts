@@ -130,9 +130,16 @@ describe("unread", () => {
     expect(membership()).toMatchObject({ unreadCount: 0, mentionCount: 0 });
   });
 
-  test("in a channel we do not know yet: asks for the list", () => {
+  test("in a channel we do not know yet: asks for the list, once", () => {
+    const asked = vi.spyOn(client, "invalidateQueries");
     activity({ channelId: id(77) });
     expect(client.getQueryState(chatKeys.channels(id(1)))?.isInvalidated).toBe(true);
+    // It can be in another workspace, and then it stays unknown.
+    activity({ channelId: id(77) });
+    activity({ channelId: id(77) });
+    expect(asked).toHaveBeenCalledTimes(1);
+    activity({ channelId: id(78) });
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 });
 

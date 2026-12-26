@@ -14,6 +14,9 @@ spring:
 
 # See "Configuration" in the module docs.
 collab:
+  api:
+    requests-per-second: ${API_REQUEST_RATE:20}
+    request-burst: ${API_REQUEST_BURST:40}
   assets:
     bucket-uploads: ${ASSETS_BUCKET_UPLOADS:collab-uploads}
     bucket-thumbnails: ${ASSETS_BUCKET_THUMBNAILS:collab-thumbnails}

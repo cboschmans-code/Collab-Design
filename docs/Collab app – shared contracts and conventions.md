@@ -204,7 +204,7 @@ All synchronous APIs are REST/JSON over HTTPS, specified OpenAPI-first in `contr
 - **Pagination:** cursor-based. Requests take `limit` (default 50, max 200) and `cursor`; responses return `{ "items": [...], "nextCursor": "..." | null }`. Cursors are opaque base64url strings.
 - **Errors:** RFC 9457 problem details (`application/problem+json`) with `type`, `title`, `status`, `detail`, `instance` and a `code` extension such as `CHANNEL_NOT_FOUND`. Spring’s `ProblemDetail` produces this. Each expected error maps to one `code`; a failed `Validation` lists every error in one 400 response.
 - **Status codes:** 400 validation, 401 missing or invalid token, 403 permission denied, 404 not found or not visible to the caller, 409 conflict or duplicate `clientId`, 413 payload too large, 429 rate limited, 5xx server errors.
-- **Rate limits:** per user, enforced in the app with Bucket4j backed by Redis. Default 20 requests/s with a burst of 40; message sends 5/s per user. Over the limit: 429 `RATE_LIMITED` with `Retry-After`. Without Redis nothing is limited.
+- **Rate limits:** per user, enforced in the app with Bucket4j backed by Redis. Default 20 requests/s with a burst of 40, for all calls under `/api` of a signed-in user together, over all tabs and instances (`API_REQUEST_RATE`, `API_REQUEST_BURST`). Message sends 5/s per user, also over the WebSocket, whose other frames do not count. Any call can answer 429 `RATE_LIMITED` with `Retry-After`, so the OpenAPI specs only mention it for actions with a limit of their own. Signing in and `/internal` are not limited here. Without Redis nothing is limited: after a failure the app leaves it alone for 5 s, so that requests do not wait for it.
 - **Headers:** `Authorization: Bearer <access token>` on every call; `traceparent` propagated (W3C Trace Context); `X-Request-Id` echoed back.
 - **CORS:** only the web app origin, configured per environment.
 
@@ -416,6 +416,7 @@ Configuration comes from environment variables, set by Helm values, ConfigMaps a
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Keycloak realm URL | app (Auth) |
 | `JWT_SIGNING_KEYS` | mounted JWK set (Secret) | app (Auth) |
 | `AUTH_JWKS_URL`, `AUTH_TOKEN_URL`, `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | `http://collab-app:8080/api/v1/auth/.well-known/jwks.json` | sync |
+| `API_REQUEST_RATE`, `API_REQUEST_BURST` | `20`, `40` | app |
 | `COLLAB_OTLP_ENABLED` | `true`; nothing is exported by default | app, sync |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4318` (OTLP over HTTP) | app, sync |
 

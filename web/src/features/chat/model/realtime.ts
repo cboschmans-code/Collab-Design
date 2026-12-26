@@ -21,6 +21,8 @@ export interface LiveContext {
 /** Turns each live event into a change of what is on the screen. The only place that does. */
 export function liveUpdates(context: LiveContext): (event: LiveEvent) => void {
   const seen = new Set<string>();
+  // Also every channel of a workspace that is not open: asking at each message there is a flood.
+  const askedFor = new Set<string>();
   return (event) => {
     if (seen.has(event.id)) return;
     seen.add(event.id);
@@ -30,11 +32,15 @@ export function liveUpdates(context: LiveContext): (event: LiveEvent) => void {
         break;
       }
     }
-    apply(event, context);
+    apply(event, context, askedFor);
   };
 }
 
-function apply(event: LiveEvent, { queryClient, me, isViewing, onOwnMessage }: LiveContext) {
+function apply(
+  event: LiveEvent,
+  { queryClient, me, isViewing, onOwnMessage }: LiveContext,
+  askedFor: Set<string>,
+) {
   switch (event.type) {
     case "message.created": {
       const message = event.data;
@@ -114,7 +120,10 @@ function apply(event: LiveEvent, { queryClient, me, isViewing, onOwnMessage }: L
             },
           }),
       }));
-      if (!known) void queryClient.invalidateQueries({ queryKey: chatKeys.channelLists });
+      if (!known && !askedFor.has(channelId)) {
+        askedFor.add(channelId);
+        void queryClient.invalidateQueries({ queryKey: chatKeys.channelLists });
+      }
       break;
     }
     case "presence.changed":
