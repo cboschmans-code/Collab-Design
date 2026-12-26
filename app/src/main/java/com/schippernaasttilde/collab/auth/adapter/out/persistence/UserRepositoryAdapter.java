@@ -25,7 +25,7 @@ class UserRepositoryAdapter implements UserRepository {
   }
 
   @Override
-  public Optional<User> findByIdentity(IdentityLink identity) {
+  public Optional<User> findByIdentityForUpdate(IdentityLink identity) {
     return users
         .findByIdpIssuerAndIdpSubject(identity.issuer(), identity.subject())
         .map(mapper::toState)

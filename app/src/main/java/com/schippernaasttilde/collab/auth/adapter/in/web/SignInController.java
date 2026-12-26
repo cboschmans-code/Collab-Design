@@ -8,6 +8,8 @@ import com.schippernaasttilde.contracts.auth.api.SignInApi;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("app")
 class SignInController implements SignInApi {
+
+  private static final Logger LOG = LoggerFactory.getLogger(SignInController.class);
 
   private static final String PAGE =
       """
@@ -96,7 +100,8 @@ class SignInController implements SignInApi {
   }
 
   @ExceptionHandler({DependencyUnavailable.class, DataAccessException.class})
-  ResponseEntity<String> unavailable() {
+  ResponseEntity<String> unavailable(RuntimeException e) {
+    LOG.warn("Could not sign someone in", e);
     count("UNAVAILABLE");
     return page(
         HttpStatus.SERVICE_UNAVAILABLE,

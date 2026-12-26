@@ -37,7 +37,7 @@ public class UserProvisioning {
   @UseCaseTransaction
   public Either<AuthError, UserId> signIn(Identity identity) {
     return users
-        .findByIdentity(identity.link())
+        .findByIdentityForUpdate(identity.link())
         .map(user -> update(user, identity))
         .orElseGet(() -> create(identity));
   }

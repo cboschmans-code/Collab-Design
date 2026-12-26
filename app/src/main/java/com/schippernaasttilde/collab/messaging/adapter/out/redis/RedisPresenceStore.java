@@ -52,20 +52,26 @@ class RedisPresenceStore implements PresenceStore {
   }
 
   @Override
-  public boolean seen(
+  public Collection<UUID> seen(
       UUID userId, Collection<UUID> workspaceIds, PresenceView.Status status, Instant now) {
     try {
       var before =
           redis.opsForValue().getAndSet(USER + userId, status.name().toLowerCase(Locale.ROOT));
       redis.expire(USER + userId, TTL);
+      var changed = !status.name().equalsIgnoreCase(before);
+      var news = new ArrayList<UUID>();
       for (var workspace : workspaceIds) {
-        redis.opsForZSet().add(WORKSPACE + workspace, userId.toString(), now.toEpochMilli());
+        var added =
+            redis.opsForZSet().add(WORKSPACE + workspace, userId.toString(), now.toEpochMilli());
+        if (changed || Boolean.TRUE.equals(added)) {
+          news.add(workspace);
+        }
         redis.opsForSet().add(WORKSPACES, workspace.toString());
       }
-      return !status.name().equalsIgnoreCase(before);
+      return news;
     } catch (DataAccessException e) {
       LOG.warn("Presence is paused: {}", e.toString());
-      return false;
+      return List.of();
     }
   }
 

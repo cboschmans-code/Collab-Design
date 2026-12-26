@@ -12,7 +12,11 @@ public interface UserRepository {
 
   Optional<User> findById(UserId id);
 
-  Optional<User> findByIdentity(IdentityLink identity);
+  /**
+   * Keeps others from changing this user until the transaction ends: someone can sign in from
+   * several tabs at once.
+   */
+  Optional<User> findByIdentityForUpdate(IdentityLink identity);
 
   Optional<User> findByEmail(EmailAddress email);
 

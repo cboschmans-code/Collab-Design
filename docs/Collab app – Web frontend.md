@@ -72,7 +72,7 @@ Notification `link` values from the Worker use these paths.
 3. 401 → `window.location = /api/v1/auth/login?returnTo=<current path>`. 200 → keep the access token in memory (Zustand store, never `localStorage`) and the user in the Query cache.
 4. Schedule a refresh 60 s before `expiresAt`. Refresh is single-flight: concurrent callers await the same promise. Tabs coordinate through a `BroadcastChannel("collab-auth")`: the tab that refreshes posts the new token so other tabs skip theirs (avoids refresh-token reuse races).
 5. On every new token, push it to the open realtime connections: SEND /app/auth { token } on the chat socket, and token sync on each canvas provider. Neither needs a reconnect.
-6. Sign-out: `POST /api/v1/auth/logout`, clear caches and stores, unsubscribe push for this browser, then navigate to the returned Keycloak `endSessionUrl`.
+6. Sign-out: `POST /api/v1/auth/logout`, clear caches and stores, unsubscribe push for this browser, then navigate to the returned Keycloak `endSessionUrl`. Other tabs show “You are signed out” with a button to sign in: going to the login by themselves could sign them in again while Keycloak still has its session.
 
 ### API client
 
@@ -112,13 +112,13 @@ Socket events update the Query cache with `setQueryData`; a single `chat/realtim
 2. Render with `@tanstack/react-virtual` in reverse (newest at the bottom); keep the scroll anchored when older pages load at the top or new messages arrive while the user is scrolled up (show a “New messages” pill instead of jumping).
 3. Group consecutive messages by author within 5 minutes; show day separators in the user’s time zone.
 4. Mark read: when the newest message is visible and the window is focused, call `PUT /channels/{id}/read` (debounced 2 s).
-5. On `reconnected`: fetch `?after=<newest id in cache>` and merge.
+5. On `reconnected`: fetch the loaded pages again, because edits, deletes and reactions may have been missed too. The server does not say when a subscription starts, so one second after subscribing or reconnecting also fetch `?after=<newest id in cache>` and merge. The presence list is fetched again at that moment too.
 6. On route leave: unsubscribe from the topic (unread badges keep working through `/user/queue/events`).
 
 ### Composer and sending
 
 - Textarea with Markdown shortcuts, `@` mention autocomplete (channel members first, then workspace), emoji picker, file attach (button, paste, drag and drop). `Enter` sends, `Shift+Enter` adds a line.
-- Mentions are inserted as `<@userId>` in the text sent; the composer shows them as chips.
+- Mentions are inserted as `<@userId>` in the text sent; the composer shows them as `@Name`.
 - Send: generate `clientId` (UUIDv7), add to `outbox` and to the message list as pending, `SEND /app/channels/{id}/messages`. On ack, replace the pending item with the real message (match on `clientId`). On ack error or 10 s without an ack, mark as failed with Retry and Delete; retries reuse the same `clientId`, so the server never stores a duplicate.
 - The outbox survives reloads (IndexedDB) and is flushed after reconnect.
 - Edit (own messages, within 24 h), delete, react, reply in thread, copy link: from the message hover menu and keyboard shortcuts.

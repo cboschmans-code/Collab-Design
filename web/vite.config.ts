@@ -37,5 +37,9 @@ export default defineConfig({
       "/ws": { target: gateway, ws: true, headers: { origin: gateway } },
     },
   },
-  test: { environment: "jsdom", include: ["test/**/*.test.{ts,tsx}"] },
+  test: {
+    environment: "jsdom",
+    include: ["test/**/*.test.{ts,tsx}"],
+    setupFiles: "test/setup.ts",
+  },
 });

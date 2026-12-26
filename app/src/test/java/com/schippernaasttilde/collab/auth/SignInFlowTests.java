@@ -20,8 +20,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -194,6 +197,19 @@ class SignInFlowTests {
                 .query(String.class)
                 .list())
         .containsExactly("Amazing Grace");
+  }
+
+  /** A browser that restores its tabs signs in from all of them at once. */
+  @Test
+  void signsInFromSeveralTabsAtOnce() throws Exception {
+    signIn("ada", "/");
+    try (var tabs = Executors.newFixedThreadPool(6)) {
+      var signIns =
+          IntStream.range(0, 18).mapToObj(it -> tabs.submit(() -> signIn("ada", "/"))).toList();
+      for (var it : signIns) {
+        assertThat(it.get(30, TimeUnit.SECONDS)).isNotNull();
+      }
+    }
   }
 
   @Test

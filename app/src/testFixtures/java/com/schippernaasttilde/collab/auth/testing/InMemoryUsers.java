@@ -19,7 +19,7 @@ public class InMemoryUsers implements UserRepository {
   }
 
   @Override
-  public Optional<User> findByIdentity(IdentityLink identity) {
+  public Optional<User> findByIdentityForUpdate(IdentityLink identity) {
     return users.values().stream()
         .filter(it -> it.idpIssuer().equals(identity.issuer()))
         .filter(it -> it.idpSubject().equals(identity.subject()))

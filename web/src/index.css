@@ -1,1 +1,81 @@
 @import "tailwindcss";
+
+/* Neutral until there is a brand guide: change the look here, not in the components. */
+@theme {
+  --color-accent: var(--color-indigo-600);
+  --color-accent-strong: var(--color-indigo-700);
+  --color-accent-soft: var(--color-indigo-50);
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="menuitem"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+/* Message text, from Markdown. */
+.message-text {
+  overflow-wrap: anywhere;
+  p {
+    white-space: pre-wrap;
+  }
+  > * + * {
+    margin-top: 0.375rem;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+  }
+  ul,
+  ol {
+    padding-left: 1.5rem;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  a {
+    color: var(--color-accent);
+    text-decoration: underline;
+  }
+  code {
+    border-radius: 0.25rem;
+    background: var(--color-slate-100);
+    padding: 0.0625rem 0.25rem;
+    font-size: 0.875em;
+  }
+  pre {
+    overflow-x: auto;
+    border-radius: 0.375rem;
+    background: var(--color-slate-100);
+    padding: 0.5rem 0.75rem;
+  }
+  pre code {
+    padding: 0;
+  }
+  blockquote {
+    border-left: 3px solid var(--color-slate-300);
+    padding-left: 0.75rem;
+    color: var(--color-slate-600);
+  }
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+  th,
+  td {
+    border: 1px solid var(--color-slate-300);
+    padding: 0.125rem 0.5rem;
+  }
+}

@@ -5,6 +5,7 @@ import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.port.in.QueryWorkspaceDirectory;
 import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
 import com.schippernaasttilde.collab.auth.application.port.out.WorkspaceQueries;
+import com.schippernaasttilde.collab.auth.application.view.WorkspaceView;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -51,5 +52,10 @@ class WorkspaceDirectoryService implements QueryWorkspaceDirectory {
   @Override
   public List<UUID> memberIds(UUID workspaceId) {
     return members.memberIds(workspaceId);
+  }
+
+  @Override
+  public List<UUID> workspaceIds(UUID userId) {
+    return workspaces.workspacesOf(userId).stream().map(WorkspaceView::id).toList();
   }
 }

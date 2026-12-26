@@ -1,12 +1,13 @@
 import type { RouteObject } from "react-router";
 import { AdminScreen } from "@/features/admin";
-import { ChannelScreen } from "@/features/chat";
+import { ChannelHome, ChannelScreen } from "@/features/chat";
 import { SearchScreen } from "@/features/search";
 import { SettingsScreen } from "@/features/settings";
 import { WorkspacePicker } from "@/features/workspaces";
-import { Placeholder } from "@/shared/ui";
+import { Notice } from "@/shared/ui";
 import { ErrorScreen } from "./ErrorScreen";
 import { Layout } from "./Layout";
+import { WorkspaceLayout } from "./WorkspaceLayout";
 
 // Notification links from the worker use these paths.
 export const routes: RouteObject[] = [
@@ -18,8 +19,9 @@ export const routes: RouteObject[] = [
       { path: "/", element: <WorkspacePicker /> },
       {
         path: "/w/:slug",
+        element: <WorkspaceLayout />,
         children: [
-          { index: true, element: <ChannelScreen /> },
+          { index: true, element: <ChannelHome /> },
           { path: "c/:channelId", element: <ChannelScreen /> },
           {
             // Loaded on demand: PixiJS and Yjs stay out of the first bundle.
@@ -35,7 +37,7 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: "/settings/*", element: <SettingsScreen /> },
-      { path: "*", element: <Placeholder title="Page not found" /> },
+      { path: "*", element: <Notice title="Page not found" /> },
     ],
   },
 ];

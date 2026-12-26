@@ -255,6 +255,24 @@ class LiveChatTests {
     }
   }
 
+  /** Someone with several tabs or devices, on the same instance. */
+  @Test
+  void bringsPersonalEventsToEveryConnection() throws Exception {
+    try (var one = connect(otherPort, grace);
+        var two = connect(otherPort, grace);
+        var three = connect(otherPort, grace)) {
+      var texts = new java.util.ArrayList<String>();
+      for (int i = 0; i < 8; i++) {
+        texts.add(send(ada, "text " + i, null).toString());
+      }
+      for (var tab : List.of(one, two, three)) {
+        assertThat(tab.events("channel.activity", 8))
+            .extracting(it -> it.<String>read("$.data.messageId"))
+            .containsExactlyElementsOf(texts);
+      }
+    }
+  }
+
   @Test
   void acksWhatItRefuses() throws Exception {
     try (var client = connect(port, ada)) {
@@ -388,6 +406,37 @@ class LiveChatTests {
       send(open, ada, "bye", null);
       Thread.sleep(500);
       assertThat(client.events("message.created")).hasSize(heard);
+    }
+  }
+
+  /** Their token does not list the workspace yet, and their status stays the same. */
+  @Test
+  void showsWhoJoinedAWorkspaceWhileOnline() throws Exception {
+    try (var watcher = connect(otherPort, grace);
+        var client = connect(port, ada)) {
+      watcher.subscribe("/topic/workspaces/" + workspace + "/presence");
+      waitUntilHandled(watcher, 1);
+      client.send("/app/presence", "{\"status\": \"online\"}");
+      watcher.event("presence.changed");
+
+      var other = UUID.randomUUID();
+      jdbc.sql(
+              """
+              insert into auth.workspaces (id, name, slug, created_by, updated_at)
+              values (:id, 'Later', :slug, :id, now())
+              """)
+          .param("id", other)
+          .param("slug", "w-" + other)
+          .update();
+      join(other, grace);
+      watcher.subscribe("/topic/workspaces/" + other + "/presence");
+      waitUntilHandled(watcher, 2);
+      join(other, ada);
+      client.send("/app/presence", "{\"status\": \"online\"}");
+      assertThat(watcher.events("presence.changed", 2).getLast().<String>read("$.data.userId"))
+          .isEqualTo(ada.toString());
+      var list = rest("GET", grace, "/workspaces/" + other + "/presence", null);
+      assertThat((List<String>) JsonPath.read(list, "$.items[*].status")).containsExactly("online");
     }
   }
 
@@ -579,10 +628,21 @@ class LiveChatTests {
         .param("id", id)
         .param("name", id.toString())
         .update();
+    join(workspace, id);
+    return id;
+  }
+
+  private void join(UUID workspaceId, UUID user) {
     jdbc.sql(
             "insert into auth.workspace_members (workspace_id, user_id, role) values (?, ?, 'MEMBER')")
-        .params(workspace, id)
+        .params(workspaceId, user)
         .update();
-    return id;
+  }
+
+  /** The frames of a client are handled in order, so a refusal means the earlier ones are done. */
+  private void waitUntilHandled(StompClient client, int refusals) throws Exception {
+    client.send(
+        "/app/channels/" + UUID.randomUUID() + "/messages", message(UUID.randomUUID(), "?"));
+    client.acks(refusals);
   }
 }

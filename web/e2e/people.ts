@@ -1,0 +1,61 @@
+import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
+
+/** Users of the dev realm. Their password is their name. */
+export type Person = "ada" | "grace";
+
+/** Signs in through Keycloak, in a browser of their own. */
+export async function signIn(browser: Browser, person: Person, path = "/?choose"): Promise<Page> {
+  const context = await browser.newContext({ permissions: ["clipboard-write", "clipboard-read"] });
+  const page = await context.newPage();
+  await page.goto(path);
+  await page.getByLabel(/username/i).fill(person);
+  await page.getByLabel("Password", { exact: true }).fill(person);
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await page.waitForURL((url) => url.port !== "8180" && !url.pathname.startsWith("/api"));
+  return page;
+}
+
+let count = 0;
+export const unique = (name: string) =>
+  `${name}-${Date.now().toString(36)}${process.pid}${++count}`;
+
+export async function createWorkspace(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "Create a workspace" }).click();
+  await page.getByLabel("Name").fill(name);
+  await expect(page.getByLabel("Address")).toHaveValue(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.waitForURL(`**/w/${name}`);
+}
+
+export async function invite(page: Page, workspace: string, email: string, guest = false) {
+  await page.getByRole("button", { name: workspace }).click();
+  await page.getByRole("menuitem", { name: "Invite people" }).click();
+  await page.getByLabel("Email addresses").fill(email);
+  if (guest) await page.getByLabel("As").selectOption("GUEST");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: /added/ })).toBeVisible();
+}
+
+export async function createChannel(page: Page, name: string, people: string[] = [], priv = false) {
+  await page.getByRole("button", { name: "Add a channel" }).click();
+  await page.getByRole("menuitem", { name: "Create a channel" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  if (priv) await page.getByRole("checkbox", { name: /Private/ }).check();
+  for (const it of people) {
+    await page.getByLabel("Find people").fill(it);
+    await page.getByRole("button", { name: new RegExp(it, "i") }).click();
+  }
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+}
+
+export async function say(page: Page, text: string, label = /^Message /) {
+  await page.getByRole("textbox", { name: label }).fill(text);
+  await page.keyboard.press("Enter");
+}
+
+export const messageOf = (page: Page, text: string) =>
+  page.getByRole("article").filter({ hasText: text });
+
+export const closeAll = (...contexts: BrowserContext[]) =>
+  Promise.all(contexts.map((it) => it.close()));

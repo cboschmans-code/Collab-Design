@@ -23,6 +23,8 @@ export default tseslint.config(
       ],
     },
     rules: {
+      // `const { [key]: _, ...others } = map` is how to leave something out of a copy.
+      "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
       "boundaries/dependencies": [
         "error",
         {

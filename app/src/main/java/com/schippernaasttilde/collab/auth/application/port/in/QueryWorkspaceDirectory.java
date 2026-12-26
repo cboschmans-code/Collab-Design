@@ -21,4 +21,6 @@ public interface QueryWorkspaceDirectory {
   List<UserSummary> users(Collection<UUID> userIds);
 
   List<UUID> memberIds(UUID workspaceId);
+
+  List<UUID> workspaceIds(UUID userId);
 }

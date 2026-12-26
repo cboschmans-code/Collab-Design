@@ -23,4 +23,7 @@ public interface WorkspaceDirectory {
   List<UserSummary> users(Collection<UUID> userIds);
 
   List<UUID> memberIds(UUID workspaceId);
+
+  /** The workspaces someone is a member of now, which their token may not list yet. */
+  List<UUID> workspaceIds(UUID userId);
 }

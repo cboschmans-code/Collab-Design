@@ -4,16 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets, Messaging and Worker modules work. Canvas, `sync/` and `web/` are a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets, Messaging and Worker modules work, and so do sign-in and chat in `web/`. Canvas and `sync/` are a scaffold.
 
 - `auth` is built.
 - `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
-- `worker` is built, except canvas thumbnails and exports, which wait for `canvas` and the decision on `canvas-render`. Search finds documents once `canvas` supplies `DocumentAccess` and publishes its events. `web/` does not show search, notifications or pushes yet.
+- `worker` is built, except canvas thumbnails and exports, which wait for `canvas` and the decision on `canvas-render`. Search finds documents once `canvas` supplies `DocumentAccess` and publishes its events.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
-- `web/` has the routes with placeholder screens. It does not sign in.
+- `web/` has sign-in, workspaces, invitations, channels, DMs, messages, threads, reactions, mentions, presence and typing. Attachments, search, the bell and pushes, settings, admin, the canvas and OpenTelemetry are not built; their routes show placeholders. Texts are inline English until the languages at launch are decided.
 - The OpenAPI specs of the other modules have one endpoint each, to prove code generation. Add the others as you build them.
 - Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
 - There is no CI, because no Git host is chosen.
@@ -63,6 +63,7 @@ pnpm build                                        # all packages, in dependency 
 pnpm test && pnpm lint                            # pnpm format fixes formatting
 pnpm --filter @collab/sync exec vitest run <file> -t '<test name>'
 pnpm --filter @collab/web dev                     # http://localhost:5173, sends /api and /ws to the local stack
+pnpm --filter @collab/web e2e                     # Playwright, against the running local stack; first: pnpm --filter @collab/web exec playwright install chromium
 
 # Local stack: http://localhost:8000
 docker build -t collab-app-base:local deploy/images/app-base   # once, and when the base changes
@@ -141,7 +142,12 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.
 - Readiness covers PostgreSQL only. Do not add Redis or Kafka: chat has to stay up without them. The alerts in `deploy/helm/collab-env/files/alerts.yaml` watch them instead.
+- Send to a user's `/queue/events` only through `LiveFanOut`: it sends one message per connection. Given one message for all of them, Spring reaches only the first, because we keep the frames of a client in order.
+- Sign-in locks the user's row (`findByIdentityForUpdate`): several tabs may sign in at the same moment.
 - In `web/`, a feature may import another feature only through its `index.ts` (ESLint).
+- `web/src/features/chat/model/realtime.ts` is the only place that turns live events into cache changes. Messages are sent through `Outbox`, never directly on the socket, so that a retry keeps its `clientId`.
+- The server does not say when a subscription starts. Whoever listens to a topic in `web/` uses `useTopic` with `useCatchUp`, which fetches again a second later; otherwise an event is sometimes lost.
+- The Playwright tests all sign in as `ada` and `grace`, who share the rate limits: a test that sends much must pace itself.
 
 ### Errors and transactions
 

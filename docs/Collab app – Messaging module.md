@@ -359,7 +359,7 @@ Messaging listens to:
 Each app instance keeps an in-memory map of its connected users and the channels they belong to.
 
 1. When a user connects, the instance loads their channel ids and subscribes to `chat:channel:{id}` for each channel not already subscribed, plus `chat:user:{userId}`. It unsubscribes when the last local user of a channel disconnects. Membership changes update the map.
-2. On a Redis message for a channel, the instance forwards it to local subscribers of `/topic/channels/{id}` (full event) and sends a `channel.activity` to each local member’s `/user/queue/events` (for unread badges), skipping the author.
+2. On a Redis message for a channel, the instance forwards it to local subscribers of `/topic/channels/{id}` (full event) and sends a `channel.activity` to each local member’s `/user/queue/events` (for unread badges), skipping the author. Messages for a user are sent once per connection, so that every tab and device gets them.
 3. The sending instance does not deliver locally first; every delivery goes through Redis, so all instances follow one path. Events are sent to Redis after the commit, in order, by one background thread per instance, so that a slow Redis does not slow down sending. What waited more than 10 s is dropped: clients have fetched it by then.
 
 Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `GET /channels/{id}/messages?after=<last id seen>` after any WebSocket or Redis reconnect, and sort and de-duplicate by message id.
@@ -373,9 +373,10 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 ### Presence
 
 1. The client sends `/app/presence` every 25 s and on focus or blur (`online` / `away`).
-2. Messaging sets `presence:user:{userId}` (TTL 60 s) and updates `presence:ws:{wsId}` and `presence:workspaces` for each of the user’s workspaces. If the status changed, it publishes `presence.changed` on `presence:events:{wsId}`.
+2. Messaging sets `presence:user:{userId}` (TTL 60 s) and updates `presence:ws:{wsId}` and `presence:workspaces` for each of the user’s workspaces (from the database, not the token, which may not list a new one yet). It publishes `presence.changed` on `presence:events:{wsId}` where that is news: everywhere when the status changed, otherwise only in workspaces where the user was not online yet.
 3. A scheduled job every 30 s (one instance at a time, ShedLock) removes users not seen for 60 s from `presence:ws:*` and publishes `offline` for them.
-4. `GET /api/v1/workspaces/{wsId}/presence` returns the current online list for the initial load.
+4. Clients also send it when they open another workspace.
+5. `GET /api/v1/workspaces/{wsId}/presence` returns the current online list for the initial load.
 
 ## Configuration
 

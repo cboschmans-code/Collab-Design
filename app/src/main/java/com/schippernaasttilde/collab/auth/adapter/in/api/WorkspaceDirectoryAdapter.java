@@ -58,4 +58,9 @@ class WorkspaceDirectoryAdapter implements WorkspaceDirectory {
   public List<UUID> memberIds(UUID workspaceId) {
     return directory.memberIds(workspaceId);
   }
+
+  @Override
+  public List<UUID> workspaceIds(UUID userId) {
+    return directory.workspaceIds(userId);
+  }
 }

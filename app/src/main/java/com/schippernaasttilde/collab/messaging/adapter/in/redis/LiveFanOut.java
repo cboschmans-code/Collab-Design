@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,10 +23,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
-import org.springframework.messaging.MessageHeaders;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
+import org.springframework.util.MimeTypeUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -57,6 +61,7 @@ public class LiveFanOut implements RedisSubscription.Listener {
   private final RedisSubscription subscription;
   private final CheckChannelAccess access;
   private final ObjectProvider<SimpMessagingTemplate> clients;
+  private final ObjectProvider<SimpUserRegistry> registry;
   private final ApplicationEventPublisher events;
   private final JsonMapper json;
   private final IdGenerator ids;
@@ -72,6 +77,7 @@ public class LiveFanOut implements RedisSubscription.Listener {
       RedisSubscription subscription,
       CheckChannelAccess access,
       ObjectProvider<SimpMessagingTemplate> clients,
+      ObjectProvider<SimpUserRegistry> registry,
       ApplicationEventPublisher events,
       JsonMapper json,
       IdGenerator ids,
@@ -80,6 +86,7 @@ public class LiveFanOut implements RedisSubscription.Listener {
     this.subscription = subscription;
     this.access = access;
     this.clients = clients;
+    this.registry = registry;
     this.events = events;
     this.json = json;
     this.ids = ids;
@@ -304,20 +311,34 @@ public class LiveFanOut implements RedisSubscription.Listener {
     return json.writeValueAsString(new Envelope(type, ids.next(), clock.instant(), data));
   }
 
+  /**
+   * One message for each connection. Given one for all of them, Spring sends it to the first and
+   * fails on the others, because we have it keep the messages of a client in order.
+   */
   private void sendToUser(UUID userId, String message) {
-    send("/user/" + userId + "/queue/events", message);
+    var user = registry.getObject().getUser(userId.toString());
+    if (user != null) {
+      for (var session : user.getSessions()) {
+        send("/user/" + userId + "/queue/events", message, session.getId());
+      }
+    }
   }
 
   private void send(String destination, String message) {
+    send(destination, message, null);
+  }
+
+  private void send(String destination, String message, String sessionId) {
+    var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+    headers.setContentType(MimeTypeUtils.APPLICATION_JSON);
+    headers.setSessionId(sessionId);
+    headers.setLeaveMutable(true);
     clients
         .getObject()
         .send(
             destination,
-            MessageBuilder.withPayload(message.getBytes(java.nio.charset.StandardCharsets.UTF_8))
-                .setHeader(
-                    MessageHeaders.CONTENT_TYPE,
-                    org.springframework.util.MimeTypeUtils.APPLICATION_JSON)
-                .build());
+            MessageBuilder.createMessage(
+                message.getBytes(StandardCharsets.UTF_8), headers.getMessageHeaders()));
   }
 
   private void measure(JsonNode envelope) {

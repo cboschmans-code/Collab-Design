@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -125,20 +124,18 @@ class ChatSocketController {
   }
 
   @MessageMapping("/presence")
-  void presence(
-      @Payload NewStatus status, @Header("simpSessionId") String sessionId, Principal user) {
-    var workspaces = sessions.caller(sessionId).map(AccessTokens.Caller::workspaces);
-    if (workspaces.isPresent() && status.status() != null) {
+  void presence(@Payload NewStatus status, Principal user) {
+    if (status.status() != null) {
       switch (status.status()) {
-        case "online" -> heartbeat(user, workspaces.get(), PresenceView.Status.ONLINE);
-        case "away" -> heartbeat(user, workspaces.get(), PresenceView.Status.AWAY);
+        case "online" -> heartbeat(user, PresenceView.Status.ONLINE);
+        case "away" -> heartbeat(user, PresenceView.Status.AWAY);
         default -> LOG.debug("Unknown presence status");
       }
     }
   }
 
-  private void heartbeat(Principal user, Set<UUID> workspaces, PresenceView.Status status) {
-    presence.heartbeat(UUID.fromString(user.getName()), workspaces, status);
+  private void heartbeat(Principal user, PresenceView.Status status) {
+    presence.heartbeat(UUID.fromString(user.getName()), status);
   }
 
   /** A bad token changes nothing: the connection then ends with its old one. */

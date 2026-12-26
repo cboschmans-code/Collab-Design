@@ -10,8 +10,12 @@ import java.util.UUID;
 /** Does nothing, and knows nobody, while Redis is down. */
 public interface PresenceStore {
 
-  /** Whether the status is another one than before. */
-  boolean seen(UUID userId, Collection<UUID> workspaceIds, PresenceView.Status status, Instant now);
+  /**
+   * Returns the workspaces where this is news: all when the status changed, or those they are new
+   * in.
+   */
+  Collection<UUID> seen(
+      UUID userId, Collection<UUID> workspaceIds, PresenceView.Status status, Instant now);
 
   List<PresenceView> online(UUID workspaceId, Instant seenAfter);
 

@@ -49,6 +49,7 @@ public interface WorkspaceDirectory {
     Optional<String> slugOf(UUID workspaceId);                  // empty for a deleted workspace
     List<UserSummary> users(Collection<UUID> userIds);          // max 500 ids
     List<UUID> memberIds(UUID workspaceId);
+    List<UUID> workspaceIds(UUID userId);                       // from the database: a token may not list new ones yet
 }
 
 // WorkspaceRetention and AuditApi, for the Worker, are in the Worker doc under Retention.
