@@ -5,6 +5,9 @@ import java.time.Instant;
 import java.util.UUID;
 import org.springframework.modulith.events.Externalized;
 
+/**
+ * @param pageId null for the first one
+ */
 @Externalized("collab.canvas.v1::#{#this.documentId()}")
 public record ExportRequested(
     UUID eventId,
@@ -13,6 +16,14 @@ public record ExportRequested(
     UUID exportId,
     UUID documentId,
     long snapshotVersion,
-    String format,
+    Format format,
+    String pageId,
+    double scale,
     UUID requestedBy)
-    implements IntegrationEvent {}
+    implements IntegrationEvent {
+
+  public enum Format {
+    PNG,
+    PDF
+  }
+}

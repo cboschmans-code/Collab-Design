@@ -37,6 +37,19 @@
       }
     },
     {
+      "name": "pageId",
+      "type": [
+        "null",
+        "string"
+      ],
+      "default": null
+    },
+    {
+      "name": "scale",
+      "type": "double",
+      "default": 1.0
+    },
+    {
       "name": "requestedBy",
       "type": {
         "type": "string",

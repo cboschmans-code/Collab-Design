@@ -3,7 +3,7 @@ info:
   title: Collab Canvas API
   version: 1.0.0
   description: >-
-    Canvas documents, sharing, stored states and versions. Comments and exports follow. Live editing goes through canvas sync, see the module docs.
+    Canvas documents, sharing, stored states and versions. Comments, thumbnails and exports. Live editing goes through canvas sync, see the module docs.
 servers:
   - url: /
 security:
@@ -426,6 +426,240 @@ paths:
           $ref: "./common.yaml#/components/responses/Forbidden"
         "404":
           $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}/thumbnail:
+    get:
+      tags: [Thumbnails]
+      operationId: getDocumentThumbnail
+      summary: Redirects to a WebP thumbnail, valid for 1 hour.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: redirect
+          in: query
+          description: False returns the URL as JSON, for callers that cannot follow the redirect.
+          schema: { type: boolean, default: true }
+      responses:
+        "200":
+          description: "The URL, with redirect=false."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignedUrl" }
+        "302":
+          description: To object storage.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}/comments:
+    get:
+      tags: [Comments]
+      operationId: listComments
+      summary: Comment threads with their comments, oldest first.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: resolved
+          in: query
+          description: Only resolved threads, or only open ones. Without it, all.
+          schema: { type: boolean }
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommentThreadPage" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    post:
+      tags: [Comments]
+      operationId: createComment
+      summary: Starts a thread. Everyone who can open the document may comment.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewCommentThread" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommentThread" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/comments/{threadId}:
+    patch:
+      tags: [Comments]
+      operationId: resolveComments
+      summary: Resolves or reopens a thread. For who started it, and editors.
+      parameters:
+        - name: threadId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentThreadChange" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/comments/{threadId}/replies:
+    post:
+      tags: [Comments]
+      operationId: replyToComment
+      summary: Adds a comment to an open thread.
+      parameters:
+        - name: threadId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentText" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/comments/{threadId}/replies/{commentId}:
+    patch:
+      tags: [Comments]
+      operationId: editComment
+      summary: Changes a comment, also the first one of a thread. For its author.
+      parameters:
+        - name: threadId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommentText" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    delete:
+      tags: [Comments]
+      operationId: deleteComment
+      summary: Deletes a comment, also the first one of a thread. For its author. A thread without comments is gone.
+      parameters:
+        - name: threadId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}/exports:
+    post:
+      tags: [Exports]
+      operationId: requestExport
+      summary: Asks for a file of the latest stored version. Ask for its status until it is done.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewExport" }
+      responses:
+        "202":
+          description: Requested.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportRequest" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/exports/{exportId}:
+    get:
+      tags: [Exports]
+      operationId: getExport
+      summary: "The status, and a link when it is done. For who asked for it, during 7 days."
+      parameters:
+        - name: exportId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Export" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
 components:
   securitySchemes:
     bearer:
@@ -564,3 +798,90 @@ components:
       required: [collaborationEnabled]
       properties:
         collaborationEnabled: { type: boolean }
+    SignedUrl:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: { type: string }
+        expiresAt: { type: string, format: date-time }
+    CommentAnchor:
+      description: A point on the page, or a point relative to a node, which the comment then follows.
+      type: object
+      required: [x, y]
+      properties:
+        nodeId: { type: string, maxLength: 64, nullable: true }
+        x: { type: number, format: double }
+        y: { type: number, format: double }
+    NewCommentThread:
+      type: object
+      required: [pageId, anchor, body]
+      properties:
+        pageId: { type: string, minLength: 1, maxLength: 64 }
+        anchor: { $ref: "#/components/schemas/CommentAnchor" }
+        body: { type: string, description: 1 to 5000 characters. }
+    CommentText:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, description: 1 to 5000 characters. }
+    CommentThreadChange:
+      type: object
+      required: [resolved]
+      properties:
+        resolved: { type: boolean }
+    Comment:
+      type: object
+      required: [id, authorId, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorId: { type: string, format: uuid }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        editedAt: { type: string, format: date-time, nullable: true }
+    CommentThread:
+      type: object
+      required: [id, pageId, anchor, startedBy, comments, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        pageId: { type: string }
+        anchor: { $ref: "#/components/schemas/CommentAnchor" }
+        startedBy: { type: string, format: uuid }
+        resolvedAt: { type: string, format: date-time, nullable: true, description: Null for an open thread. }
+        resolvedBy: { type: string, format: uuid, nullable: true }
+        comments: { type: array, items: { $ref: "#/components/schemas/Comment" } }
+        createdAt: { type: string, format: date-time }
+    CommentThreadPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/CommentThread" } }
+        nextCursor: { type: string, nullable: true }
+    ExportFormat:
+      type: string
+      enum: [png, pdf]
+    ExportStatus:
+      type: string
+      enum: [REQUESTED, COMPLETED, FAILED]
+    NewExport:
+      type: object
+      required: [format]
+      properties:
+        format: { $ref: "#/components/schemas/ExportFormat" }
+        pageId: { type: string, minLength: 1, maxLength: 64, nullable: true, description: The first page without it. }
+        scale: { type: number, format: double, minimum: 0.5, maximum: 4, default: 1 }
+    ExportRequest:
+      type: object
+      required: [exportId]
+      properties:
+        exportId: { type: string, format: uuid }
+    Export:
+      type: object
+      required: [id, documentId, snapshotVersion, format, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        documentId: { type: string, format: uuid }
+        snapshotVersion: { type: integer, format: int64 }
+        format: { $ref: "#/components/schemas/ExportFormat" }
+        status: { $ref: "#/components/schemas/ExportStatus" }
+        download: { $ref: "#/components/schemas/SignedUrl" }
+        createdAt: { type: string, format: date-time }

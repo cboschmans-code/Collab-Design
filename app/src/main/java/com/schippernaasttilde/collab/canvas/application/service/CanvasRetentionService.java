@@ -49,6 +49,10 @@ class CanvasRetentionService implements RetainCanvas {
       batch = purge.deletedBefore(cutoff, skipWorkspaces, BATCH, deleteObjects);
       batch.forEach(it -> purged.merge(it.workspaceId(), 1, Integer::sum));
     } while (batch.size() == BATCH);
+    int comments;
+    do {
+      comments = purge.comments(cutoff, skipWorkspaces, BATCH);
+    } while (comments == BATCH);
     return purged;
   }
 

@@ -50,6 +50,18 @@ collab:
     max-grants: ${CANVAS_MAX_GRANTS:200}
     supported-schema-versions: ${CANVAS_SUPPORTED_SCHEMA_VERSIONS:1}
     collaboration-by-default: ${CANVAS_COLLAB_DEFAULT:false}
+    export-timeout: ${CANVAS_EXPORT_TIMEOUT:PT15M}
+    export-keep-for: ${CANVAS_EXPORT_KEEP_FOR:P7D}
+    storage:
+      endpoint: ${S3_ENDPOINT}
+      public-endpoint: ${S3_PUBLIC_ENDPOINT:${S3_ENDPOINT}}
+      region: ${S3_REGION}
+      access-key: ${S3_ACCESS_KEY}
+      secret-key: ${S3_SECRET_KEY}
+      bucket-thumbnails: ${ASSETS_BUCKET_THUMBNAILS:collab-thumbnails}
+      bucket-exports: ${CANVAS_BUCKET_EXPORTS:collab-exports}
+      thumbnail-url-ttl: ${CANVAS_THUMBNAIL_URL_TTL:PT1H}
+      export-url-ttl: ${CANVAS_EXPORT_URL_TTL:PT5M}
   auth:
     public-url: ${COLLAB_PUBLIC_URL}
     signing-keys: ${JWT_SIGNING_KEYS}

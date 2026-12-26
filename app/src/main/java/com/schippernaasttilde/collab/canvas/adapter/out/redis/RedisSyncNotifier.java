@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.redis;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
+import com.schippernaasttilde.collab.canvas.domain.model.CommentId;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
@@ -67,6 +68,22 @@ class RedisSyncNotifier implements SyncNotifier {
   @Override
   public void deleted(DocumentId documentId) {
     send(DOCUMENT_EVENTS, new DocumentEvent("document.deleted", documentId.value(), Map.of()));
+  }
+
+  @Override
+  public void commentChanged(DocumentId documentId, CommentId threadId) {
+    send(
+        DOCUMENT_EVENTS,
+        new DocumentEvent(
+            "comment.changed", documentId.value(), Map.of("threadId", threadId.value())));
+  }
+
+  @Override
+  public void thumbnailUpdated(DocumentId documentId, long snapshotVersion) {
+    send(
+        DOCUMENT_EVENTS,
+        new DocumentEvent(
+            "thumbnail.updated", documentId.value(), Map.of("snapshotVersion", snapshotVersion)));
   }
 
   @Override

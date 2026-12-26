@@ -1,0 +1,54 @@
+package com.schippernaasttilde.collab.canvas.application.service;
+
+import com.schippernaasttilde.collab.canvas.application.port.in.ManageThumbnails;
+import com.schippernaasttilde.collab.canvas.application.port.out.ObjectStore;
+import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
+import com.schippernaasttilde.collab.canvas.application.view.SignedLink;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.ThumbnailNotFound;
+import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
+import com.schippernaasttilde.collab.canvas.domain.repository.DocumentRepository;
+import io.vavr.control.Either;
+import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
+
+public class ThumbnailService implements ManageThumbnails {
+
+  private final DocumentRepository documents;
+  private final DocumentGate gate;
+  private final ObjectStore store;
+  private final SyncNotifier sync;
+
+  public ThumbnailService(
+      DocumentRepository documents, DocumentGate gate, ObjectStore store, SyncNotifier sync) {
+    this.documents = documents;
+    this.gate = gate;
+    this.store = store;
+    this.sync = sync;
+  }
+
+  @Override
+  public Either<CanvasError, SignedLink> link(UUID userId, UUID documentId) {
+    return gate.viewable(userId, documentId)
+        .flatMap(it ->
+            it.document()
+                .thumbnailKey()
+                .<Either<CanvasError, SignedLink>>map(key -> Either.right(store.thumbnail(key)))
+                .orElseGet(() -> Either.left(new ThumbnailNotFound(it.document().id()))));
+  }
+
+  /** Also of a deleted document: retention has to know the file to delete it. */
+  @Override
+  @Transactional
+  public void created(UUID documentId, long snapshotVersion, String objectKey) {
+    documents
+        .findAndLock(new DocumentId(documentId))
+        .ifPresent(it -> {
+          it.setThumbnail(objectKey);
+          documents.save(it);
+          if (!it.isDeleted()) {
+            sync.thumbnailUpdated(it.id(), snapshotVersion);
+          }
+        });
+  }
+}

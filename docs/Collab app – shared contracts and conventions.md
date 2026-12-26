@@ -317,7 +317,7 @@ The `traceparent` travels as a Kafka header, not in the record.
 | messages | `ChannelChanged` | `channelId`, `name`, `visibility`, `archived` |
 | canvas | `CanvasUpdated` | `documentId`, `title`, `snapshotVersion`, `plainText` (max 100 KB, for search), `editorIds[]` |
 | canvas | `DocumentDeleted` | `documentId` |
-| canvas | `ExportRequested` | `exportId`, `documentId`, `snapshotVersion`, `format` (`png, pdf`), `requestedBy` |
+| canvas | `ExportRequested` | `exportId`, `documentId`, `snapshotVersion`, `format` (`png, pdf`), `pageId?`, `scale`, `requestedBy` |
 | assets | `AssetUploaded` | `assetId`, `ownerType` (`CHANNEL`, `DOCUMENT`, `USER`), `ownerId`, `objectKey`, `fileName`, `contentType`, `sizeBytes` |
 | assets | `AssetDeleted` | `assetId`, `objectKey` |
 | workspaces | `MemberAdded`, `MemberRemoved`, `RoleChanged` | `userId`, `role?` |
@@ -381,7 +381,7 @@ Object storage (S3 API) uses four buckets, all private, accessed through presign
 | --- | --- | --- |
 | `collab-uploads` | `{workspaceId}/{assetId}/upload`, then `{workspaceId}/{assetId}/{random id}` | Uploaded files: where the browser writes, and the copy that is scanned and served |
 | `collab-thumbnails` | `{workspaceId}/{assetId or documentId}/{size}.webp` | Sizes `256`, `1024` |
-| `collab-exports` | `{workspaceId}/{exportId}.{png,svg,pdf}` | Canvas exports, expire after 7 days |
+| `collab-exports` | `{workspaceId}/{exportId}.{png,svg,pdf}` | Canvas exports. The app deletes them after 7 days |
 | `collab-snapshots` | `{workspaceId}/{documentId}/{snapshotVersion}.bin` | Not used: snapshots stay in PostgreSQL bytea (RFC-0001) |
 
 ## Observability

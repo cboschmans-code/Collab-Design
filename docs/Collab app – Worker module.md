@@ -296,13 +296,13 @@ A thumbnail that cannot be made, for example of a damaged image or a PDF with a 
 
 ## Canvas thumbnails and exports
 
-RFC-0001 leaves thumbnails and exports open: rendering from the JSON projection would mean re-implementing the PixiJS renderer on the server. **Proposed – confirm:** render with the real frontend code in a headless browser, the first alternative the RFC lists.
+RFC-0001 leaves thumbnails and exports open: rendering from the JSON projection would mean re-implementing the PixiJS renderer on the server. **Decided 26 Dec 2026:** render with the real frontend code in a headless browser, the first alternative the RFC lists.
 
 - `canvas-render` is a small internal Node service (in the `sync/` pnpm workspace, its own Deployment, not exposed by the ingress) running Playwright with Chromium.
 - It serves a render-only page built from `web/` (`/render.html`, the same PixiJS scene code, no editor UI). `POST /render` with `{ snapshot (base64 Yjs state), format: "png" | "pdf", pageId?, width?, scale?, assetUrls: { assetId: presignedUrl } }` loads the snapshot into the page, waits for the scene’s `rendered` signal, and returns a PNG (`canvas.toBlob`) or a PDF (`page.pdf` of the rendered image). SVG export is not offered in v1.
 - Chromium runs with `--use-gl=swiftshader` (software WebGL), a pool of 2 pages per pod, 30 s timeout per render.
 - `CanvasUpdated`: at most once per document per 60 s (Redis throttle key), the Worker fetches the snapshot through `CanvasSnapshots`, renders a 1024 px PNG, converts it to WebP, stores `collab-thumbnails/{workspaceId}/{documentId}/1024.webp`, and publishes `ThumbnailCreated`.
-- `ExportRequested`: fetch that `snapshotVersion`, render, store in `collab-exports`, publish `ExportCompleted` (with `objectKey` or `error`). Exports expire after 7 days (bucket lifecycle rule).
+- `ExportRequested`: fetch that `snapshotVersion`, render, store in `collab-exports`, publish `ExportCompleted` (with `objectKey` or `error`). Without `pageId`, render the first page. Canvas fails an export that takes longer than 15 minutes, so the retries must stay within that. It also deletes the files after 7 days.
 
 The other RFC-0001 alternative, clients uploading a thumbnail when they close a document, needs no extra service but leaves exports and documents edited in single-user mode without a server path; it stays the fallback if the headless browser proves too heavy.
 
@@ -378,11 +378,11 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 
 - Code: `app/src/main/java/com/<company>/collab/worker/` `in the hexagonal layout from the shared contracts doc, with one sub-package per capability (search, notify, push, assetprocessing, canvasrender, retention) under domain.model, application.port and application.service`.
 - Runs in the `worker` deployment of the `collab-app` image (which also contains `vips` and fonts for PDF rendering). Scale with KEDA on Kafka consumer lag: 1–6 pods, target lag 100 per partition.
-- Additional deployments: `clamav` (the `collab-clamav` chart; 1 replica, 2 GB memory) and `canvas-render` (if confirmed).
+- Additional deployments: `clamav` (the `collab-clamav` chart; 1 replica, 2 GB memory) and `canvas-render`.
 
 ## Open questions
 
-- [ ] Approve `canvas-render` as a new Node service, or should thumbnails and exports be made in the browser and uploaded?
+- [x] Thumbnails and exports are made by `canvas-render`, a new Node service (decided 26 Dec 2026), not in the browsers of users.
 - [x] Should push notifications include message text, or only “New message in #channel”? Only the latter (2026-12-26).
 - [ ] A notification keeps the first 200 characters of a message, also after that message was edited or deleted. Should it follow the message?
 - [ ] Is 90 days of notification history right?

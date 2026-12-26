@@ -31,6 +31,11 @@ class DocumentPurge {
     return purge(documents.ofWorkspace(workspaceId, limit), deleteObjects);
   }
 
+  @Transactional
+  int comments(Instant cutoff, Set<UUID> skipWorkspaces, int limit) {
+    return documents.purgeComments(cutoff, skipWorkspaces, limit);
+  }
+
   private List<DocumentRetention.Expired> purge(
       List<DocumentRetention.Expired> batch, Consumer<List<String>> deleteObjects) {
     var keys = batch.stream().flatMap(it -> it.objectKeys().stream()).toList();

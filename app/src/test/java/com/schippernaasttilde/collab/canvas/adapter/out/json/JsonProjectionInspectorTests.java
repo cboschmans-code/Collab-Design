@@ -20,7 +20,8 @@ class JsonProjectionInspectorTests {
   private final JsonProjectionInspector inspector =
       new JsonProjectionInspector(
           JsonMapper.shared(),
-          new CanvasProperties("http://localhost", "", 1, 1, LIMIT, 1, Set.of(1), false));
+          new CanvasProperties(
+              "http://localhost", "", 1, 1, LIMIT, 1, Set.of(1), false, null, null, null));
 
   @Test
   void readsNamesAndTexts() {

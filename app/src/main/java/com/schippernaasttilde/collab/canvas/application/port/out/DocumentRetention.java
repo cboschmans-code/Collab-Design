@@ -18,8 +18,11 @@ public interface DocumentRetention {
 
   List<Expired> ofWorkspace(UUID workspaceId, int limit);
 
-  /** With everything that belongs to them. */
+  /** With everything that belongs to them, except exports: those expire by themselves. */
   void purge(List<UUID> documentIds);
+
+  /** Erases comments that were deleted before the cutoff. Returns how many. */
+  int purgeComments(Instant cutoff, Set<UUID> skipWorkspaces, int limit);
 
   void purgeSettings(UUID workspaceId);
 

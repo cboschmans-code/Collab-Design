@@ -1,14 +1,20 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.CommentNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.DocumentNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.GuestCannotOwn;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.OwnerAccessFixed;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.SubjectNotFound;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.ThumbnailNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.TooManyGrants;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.ExportNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.EmptyState;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidAnchor;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidComment;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidGrants;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidPage;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidTitle;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidVersionName;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidRequest;
@@ -17,6 +23,7 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotErr
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.StaleBaseVersion;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.StateTooLarge;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.VersionNotFound;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.ThreadResolved;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.WorkspaceNotFound;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import java.util.List;
@@ -44,6 +51,10 @@ public final class CanvasProblems {
       case WorkspaceNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "WORKSPACE_NOT_FOUND");
       case DocumentNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "DOCUMENT_NOT_FOUND");
       case SubjectNotFound it -> subjectNotFound(it);
+      case ThumbnailNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "THUMBNAIL_NOT_FOUND");
+      case CommentNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND");
+      case ThreadResolved it -> Problems.of(HttpStatus.CONFLICT, "THREAD_RESOLVED");
+      case ExportNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "EXPORT_NOT_FOUND");
       case OwnerAccessFixed it -> Problems.of(HttpStatus.CONFLICT, "OWNER_ACCESS_FIXED");
       case GuestCannotOwn it -> Problems.of(HttpStatus.CONFLICT, "GUEST_CANNOT_OWN");
       case TooManyGrants it -> Problems.of(HttpStatus.UNPROCESSABLE_CONTENT, "TOO_MANY_GRANTS");
@@ -78,6 +89,9 @@ public final class CanvasProblems {
       case InvalidVersionName it -> new InvalidField("name", "INVALID_VERSION_NAME");
       case InvalidGrants it -> new InvalidField("items", "INVALID_GRANTS");
       case EmptyState it -> new InvalidField("state", "EMPTY_STATE");
+      case InvalidComment it -> new InvalidField("body", "INVALID_COMMENT");
+      case InvalidPage it -> new InvalidField("pageId", "INVALID_PAGE");
+      case InvalidAnchor it -> new InvalidField("anchor", "INVALID_ANCHOR");
     };
   }
 }

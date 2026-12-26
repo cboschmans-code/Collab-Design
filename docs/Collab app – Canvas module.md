@@ -69,7 +69,8 @@ public record DocumentDeleted(UUID workspaceId, UUID documentId, UUID actorId) {
 public record DocumentShared(UUID workspaceId, UUID documentId, String title, UUID sharedBy,
                              List<UUID> newUserIds, Role role) {}   // EDITOR or VIEWER
 public record ExportRequested(UUID workspaceId, UUID exportId, UUID documentId,
-                              long snapshotVersion, String format, UUID requestedBy) {}
+                              long snapshotVersion, Format format, String pageId, double scale,
+                              UUID requestedBy) {}   // PNG or PDF; pageId null for the first page
 ```
 
 Canvas also provides the `DOCUMENT` `AssetAccessPolicy` bean: `canRead` = `VIEW` or better, `canUpload` = `EDIT`.
@@ -82,7 +83,7 @@ Canvas also provides the `DOCUMENT` `AssetAccessPolicy` bean: `canRead` = `VIEW`
 | --- | --- | --- | --- |
 | `CanvasDocument` | `DocumentId` | Workspace, `DocumentTitle`, owner, grants, current snapshot version, stored size, projection status, deleted | Exactly one owner; the owner’s access cannot be lowered except by `transferOwnership`; at most 200 grants; a deleted document accepts no changes; snapshot versions only increase |
 | `Snapshot` | (`DocumentId`, version) | Yjs state, projection, schema version, sizes, kind (`AUTO` / `NAMED`), name, created by, Yjs version | Immutable once stored; named snapshots need a name (1–80 chars) |
-| `CommentThread` | `CommentId` | Document, page id, anchor (node id or point), comments (entities), resolved | Only the author edits a comment; any editor or the thread author resolves; a resolved thread accepts no replies until reopened |
+| `CommentThread` | `CommentId` | Document, page id, anchor (a point, optionally relative to a node), who started it, comments, resolved | Only the author edits a comment; any editor or the thread author resolves; a resolved thread accepts no replies until reopened |
 | `CanvasExport` | `ExportId` | Document, snapshot version, format, status, object key, error | `REQUESTED` → `COMPLETED` or `FAILED`, once |
 | `WorkspaceCanvasSettings` | `WorkspaceId` | `collaborationEnabled` | – |
 
@@ -187,13 +188,13 @@ Schemas in `contracts/openapi/canvas.yaml`. “Viewer” and “editor” mean `
 | `POST /api/v1/documents/{id}/versions` | Editor | Body `{ name }`. Marks the latest stored snapshot as a named version. |
 | `GET /api/v1/documents/{id}/versions/{version}/state` | Viewer | That version’s Yjs state, for preview or restore (restore runs in the client, see the frontend doc). |
 | `GET /api/v1/documents/{id}/thumbnail?redirect=` | Viewer | Presigned URL of the latest thumbnail (or 404). |
-| `GET /api/v1/documents/{id}/comments?resolved=` | Viewer | Comment threads with replies. |
+| `GET /api/v1/documents/{id}/comments?resolved=&cursor=` | Viewer | Comment threads with replies, oldest first, a page at a time. Without `resolved`: all of them. Deleted comments, and threads with nothing else, are left out. |
 | `POST /api/v1/documents/{id}/comments` | Viewer | Body `{ pageId, anchor: { nodeId? , x, y }, body }`. |
 | `POST /api/v1/comments/{threadId}/replies` | Viewer | Body `{ body }`. |
 | `PATCH /api/v1/comments/{threadId}` | Thread author, editor | `{ resolved }`. |
-| `PATCH` / `DELETE /api/v1/comments/{threadId}/replies/{commentId}` | Comment author | Edit or delete a comment. |
-| `POST /api/v1/documents/{id}/exports` | Viewer | Body `{ format: "png" \| "pdf", pageId?, scale? }`. Exports the latest snapshot; returns 202 `{ exportId }`. |
-| `GET /api/v1/exports/{exportId}` | Requester | Status; when completed, a presigned download URL (5 min). |
+| `PATCH` / `DELETE /api/v1/comments/{threadId}/replies/{commentId}` | Comment author | Edit or delete a comment, also the first one of a thread. |
+| `POST /api/v1/documents/{id}/exports` | Viewer | Body `{ format: "png" \| "pdf", pageId?, scale? }`, with a scale of 0.5 to 4. Exports the latest snapshot; returns 202 `{ exportId }`. 404 `VERSION_NOT_FOUND` for a document without content. |
+| `GET /api/v1/exports/{exportId}` | Requester, while they can open the document | Status; when completed, a presigned download URL (5 min). Gone after 7 days. |
 | `GET` / `PUT /api/v1/workspaces/{wsId}/canvas-settings` | Member (get), owner or admin (put) | `{ collaborationEnabled }` – the `canvas-collaboration` flag from RFC-0001. |
 
 Comment events reach open clients through canvas sync’s stateless messages (see the sync doc), so comment threads update live without a second socket.
@@ -271,6 +272,7 @@ create table comment_threads (
   anchor        jsonb not null,                 -- { "nodeId": "..." } or { "x": 120, "y": 80 }
   resolved_at   timestamptz,
   resolved_by   uuid,
+  created_by    uuid not null,                 -- who started it
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null,
   version       bigint not null default 0
@@ -308,7 +310,7 @@ create table workspace_settings (
 );
 ```
 
-### Snapshot retention (Proposed – confirm; resolves the RFC-0001 “snapshot history” question)
+### Snapshot retention (decided 26 Dec 2026; resolves the RFC-0001 “snapshot history” question)
 
 Keeping only the latest snapshot rules out restore and RFC-0001’s own rollback mitigation, while keeping every snapshot (one per 30 s of editing) multiplies storage. The proposal thins them out over time:
 
@@ -319,7 +321,7 @@ Keeping only the latest snapshot rules out restore and RFC-0001’s own rollback
 | 7 to 90 days | The last one of each day |
 | Over 90 days | None (only the latest and named versions) |
 
-The latest snapshot and every named version are always kept. An hourly job in the worker role applies `SnapshotRetentionPolicy`, and skips workspaces under legal hold. The Worker’s daily retention run removes deleted documents through `CanvasRetention`.
+The latest snapshot and every named version are always kept. An hourly job in the worker role applies `SnapshotRetentionPolicy`, and skips workspaces under legal hold. The Worker’s daily retention run removes deleted documents through `CanvasRetention`, and erases comments that were deleted as long ago. An hourly job in the app role deletes exports of more than 7 days old with their files; a lifecycle rule on the bucket is only a safety net.
 
 ### Limits
 
@@ -337,7 +339,7 @@ The latest snapshot and every named version are always kept. An hourly job in th
 | `CanvasUpdated` | A snapshot is stored (sync or single-user save), or a document is created, renamed or duplicated | Carries `plainText` from the projection, so the search indexer needs no further call |
 | `DocumentDeleted` | Soft delete | Worker removes search entries and thumbnails |
 | `DocumentShared` | Grants add users (directly or via a channel) | Worker sends `DOC_SHARED` notifications. One event per role. Sharing with the whole workspace notifies nobody |
-| `ExportRequested` | Export requested | Worker renders |
+| `ExportRequested` | Export requested | Worker renders. Without an answer within 15 minutes the export fails, which is what happens to all of them until `canvas-render` exists |
 
 Canvas consumes `ThumbnailCreated` (sets `thumbnail_key`) and `ExportCompleted` (updates the export) from `collab.jobs-results.v1`.
 
@@ -382,7 +384,7 @@ Canvas sync also listens to `auth:access-changed` for workspace-level removals. 
 2. After commit, Canvas publishes `canvas:permissions-changed` with the affected users (or `null` when a channel or workspace grant changed).
 3. Each sync pod with the document open calls `access-batch` for its connected users and closes (`NONE`) or downgrades (`VIEW`) their connections.
 
-Target: a removed user loses access to an open session within 5 seconds (Proposed – confirm; resolves the RFC-0001 latency question). Audit: grant changes are written to the Auth audit log through `AuditApi`, so Kafka does not need to carry removals.
+Target: a removed user loses access to an open session within 5 seconds (decided 26 Dec 2026; resolves the RFC-0001 latency question). Audit: grant changes are written to the Auth audit log through `AuditApi`, so Kafka does not need to carry removals.
 
 ### Turning collaboration off and on
 
@@ -408,6 +410,10 @@ Target: a removed user loses access to an open session within 5 seconds (Propose
 | `CANVAS_MAX_GRANTS` | `200` | Per document |
 | `CANVAS_SUPPORTED_SCHEMA_VERSIONS` | `1` | Projection schema versions accepted (RFC-0001: current and previous) |
 | `CANVAS_COLLAB_DEFAULT` | `false` | Flag value for new workspaces during Alpha and Beta |
+| `CANVAS_BUCKET_EXPORTS` | `collab-exports` | Bucket for exports. The one for thumbnails is `ASSETS_BUCKET_THUMBNAILS` |
+| `CANVAS_THUMBNAIL_URL_TTL`, `CANVAS_EXPORT_URL_TTL` | `PT1H`, `PT5M` | How long links to files work |
+| `CANVAS_EXPORT_TIMEOUT` | `PT15M` | An export without an answer from the worker fails |
+| `CANVAS_EXPORT_KEEP_FOR` | `P7D` | Then an export is deleted with its file |
 
 ## Errors and resilience
 
@@ -455,9 +461,10 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 
 ## Open questions
 
-- [ ] Approve the snapshot retention tiers (resolves the RFC-0001 snapshot history question).
-- [ ] Approve 5 seconds as the permission revocation target (RFC-0001 open question).
+- [x] The snapshot retention tiers are approved (26 Dec 2026).
+- [x] 5 seconds is approved as the permission revocation target (26 Dec 2026).
 - [x] RFC-0001 asks whether sync should write PostgreSQL directly: no, it keeps the internal API. The [co-editing trial](<Collab app – co-editing trial.md>) measured 7 ms for the extra hop of an 8 MB snapshot, against 384 ms to make it.
 - [x] Editors can share too, not just owners (decided 26 Dec 2026). Guests who are editors cannot, because they would reach people and channels that they cannot see. Deleting a document stays with the owner and workspace admins.
 - [ ] Someone who leaves a channel keeps an open session on a document that was shared with it, until sync checks again when the token is refreshed (at most 10 minutes). Is that acceptable?
+- [x] Comments send notifications, for replies in a thread and mentions (decided 26 Dec 2026, not built yet).
 - [ ] Images in a duplicate still belong to the original document, so the owner of the copy loses them with their access to the original. Should duplicating copy the files too?

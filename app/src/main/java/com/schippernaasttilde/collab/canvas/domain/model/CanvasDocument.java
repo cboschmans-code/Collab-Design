@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -57,7 +58,7 @@ public final class CanvasDocument {
   private long stateBytes;
   private ProjectionStatus projectionStatus;
   private Instant lastEditedAt;
-  private final String thumbnailKey;
+  private String thumbnailKey;
   private Instant deletedAt;
   private final Instant createdAt;
   private Instant updatedAt;
@@ -204,6 +205,14 @@ public final class CanvasDocument {
   public void delete(Instant now) {
     deletedAt = now;
     updatedAt = now;
+  }
+
+  public void setThumbnail(String key) {
+    thumbnailKey = key;
+  }
+
+  public Optional<String> thumbnailKey() {
+    return Optional.ofNullable(thumbnailKey);
   }
 
   public DocumentId id() {

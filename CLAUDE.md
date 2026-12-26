@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets, Messaging and Worker modules work, and so do sign-in and chat in `web/`. The Canvas module is half built, and `sync/` is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules work, and so do sign-in and chat in `web/`. `sync/` is a scaffold.
 
 - `auth` is built.
 - `assets` is built.
-- `canvas` has its first half: documents, sharing, access, stored states, versions, settings and the internal API for `sync/`. Comments, exports and thumbnails are not built.
+- `canvas` is built. Thumbnails and exports wait for a renderer: without one, every export fails after 15 minutes.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
-- `worker` is built, except canvas thumbnails and exports, which wait for the second half of `canvas` and the decision on `canvas-render`.
+- `worker` is built, except canvas thumbnails and exports, which wait for `canvas-render`. It should answer with `ThumbnailCreated` and `ExportCompleted`, which `canvas` already handles.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - `sync/` refuses every connection until it can authenticate one. It stays on Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except the canvas and OpenTelemetry. Its admin screens have no canvas settings and cannot delete a workspace. Texts are inline English until the languages at launch are decided.
@@ -88,7 +88,7 @@ Three deployables from one monorepo (target layout is in the shared contracts do
 - **`sync/`**: Node service that relays Yjs updates. It holds no business rules: it asks the Canvas module for access over `/internal/*` and hands snapshots back to it.
 - **`web/`**: React single-page app. It shares the Yjs schema with `sync/` through `packages/canvas-model`.
 
-A fourth, `canvas-render` (Playwright, thumbnails and exports), is proposed but not approved.
+A fourth, `canvas-render` (Playwright, thumbnails and exports), is approved but not built. It needs the canvas drawing code of `web/` first.
 
 ### How data moves
 
@@ -156,6 +156,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Every change to a document goes through `DocumentGate.lockFor...` or `findAndLock`. Read the clock after that, because the lock can take a while.
 - Canvas sync hears of changes only through `SyncNotifier`, after the commit. Its messages may get lost.
 - The projection of a canvas comes from a browser. Only what `ProjectionInspector` returns may be stored or indexed. It uses the schema in `contracts/canvas-projection`, which `packages/canvas-model` tests against too.
+- Deleted comments keep their text until retention erases it, because of legal holds. Every query on `canvas.comments` must leave them out.
 - `CanvasUpdated` is also sent for a rename, so consumers order by `occurredAt`, not by `snapshotVersion`.
 - Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 

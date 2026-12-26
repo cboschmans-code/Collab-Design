@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.canvas.application.port.out;
 
+import com.schippernaasttilde.collab.canvas.domain.model.CommentId;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
@@ -15,6 +16,11 @@ public interface SyncNotifier {
   void renamed(DocumentId documentId, String title);
 
   void deleted(DocumentId documentId);
+
+  /** Something in this thread, or the thread is new or gone. */
+  void commentChanged(DocumentId documentId, CommentId threadId);
+
+  void thumbnailUpdated(DocumentId documentId, long snapshotVersion);
 
   void collaborationChanged(WorkspaceId workspaceId, boolean enabled);
 }

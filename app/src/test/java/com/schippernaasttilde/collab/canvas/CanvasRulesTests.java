@@ -8,9 +8,15 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotErr
 import com.schippernaasttilde.collab.canvas.domain.model.AccessLevel;
 import com.schippernaasttilde.collab.canvas.domain.model.AutomaticSnapshot;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasDocument;
+import com.schippernaasttilde.collab.canvas.domain.model.CanvasExport;
 import com.schippernaasttilde.collab.canvas.domain.model.ChannelId;
+import com.schippernaasttilde.collab.canvas.domain.model.CommentAnchor;
+import com.schippernaasttilde.collab.canvas.domain.model.CommentBody;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentTitle;
+import com.schippernaasttilde.collab.canvas.domain.model.ExportFormat;
+import com.schippernaasttilde.collab.canvas.domain.model.ExportId;
+import com.schippernaasttilde.collab.canvas.domain.model.ExportStatus;
 import com.schippernaasttilde.collab.canvas.domain.model.Grant;
 import com.schippernaasttilde.collab.canvas.domain.model.GrantRole;
 import com.schippernaasttilde.collab.canvas.domain.model.GrantSubject;
@@ -214,6 +220,41 @@ class CanvasRulesTests {
     assertThat(SnapshotRetentionPolicy.expendable(snapshots, 1, NOW))
         .as("the latest always stays")
         .containsExactly(2L, 3L, 6L);
+  }
+
+  @Test
+  void onlyTheFirstOutcomeOfAnExportCounts() {
+    var export = export();
+    export.fail("too slow");
+    export.complete("late.png");
+    assertThat(export.status()).isEqualTo(ExportStatus.FAILED);
+    assertThat(export.objectKey()).as("so that it gets deleted").isEqualTo("late.png");
+
+    var other = export();
+    other.complete("a.png");
+    other.complete("b.png");
+    other.fail("no");
+    assertThat(other.status()).isEqualTo(ExportStatus.COMPLETED);
+    assertThat(other.objectKey()).isEqualTo("a.png");
+  }
+
+  private CanvasExport export() {
+    return CanvasExport.request(
+        new ExportId(UUID.randomUUID()), document(), ExportFormat.PNG, null, ada, NOW);
+  }
+
+  @Test
+  void checksComments() {
+    assertThat(CommentBody.validateThenCreate(" hi ").get().value()).isEqualTo("hi");
+    assertThat(CommentBody.validateThenCreate("x".repeat(5000)).isValid()).isTrue();
+    for (var bad : List.of("", " ", "x".repeat(5001), "\u0000")) {
+      assertThat(CommentBody.validateThenCreate(bad).isInvalid()).isTrue();
+    }
+    assertThat(CommentAnchor.validateThenCreate(null, 1, -2).isValid()).isTrue();
+    assertThat(CommentAnchor.validateThenCreate("", 1, 1).isInvalid()).isTrue();
+    assertThat(CommentAnchor.validateThenCreate(null, Double.NaN, 1).isInvalid()).isTrue();
+    assertThat(CommentAnchor.validateThenCreate("n", 1, Double.POSITIVE_INFINITY).isInvalid())
+        .isTrue();
   }
 
   private static AutomaticSnapshot at(long version, String time) {

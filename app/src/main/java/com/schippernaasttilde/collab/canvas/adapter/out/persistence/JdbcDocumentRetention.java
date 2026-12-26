@@ -16,8 +16,7 @@ class JdbcDocumentRetention implements DocumentRetention {
 
   private static final String EXPIRED =
       """
-      select d.id, d.workspace_id, array_remove(array_prepend(d.thumbnail_key,
-        array(select object_key from canvas.exports where document_id = d.id)), null) as keys
+      select d.id, d.workspace_id, d.thumbnail_key
       from canvas.documents d
       """;
 
@@ -57,7 +56,9 @@ class JdbcDocumentRetention implements DocumentRetention {
     return new Expired(
         Rows.uuid(row, "id"),
         Rows.uuid(row, "workspace_id"),
-        List.of((String[]) row.getArray("keys").getArray()));
+        row.getString("thumbnail_key") == null
+            ? List.of()
+            : List.of(row.getString("thumbnail_key")));
   }
 
   @Override
@@ -69,12 +70,38 @@ class JdbcDocumentRetention implements DocumentRetention {
               (select id from canvas.comment_threads where document_id = any(:ids))
             """,
             "delete from canvas.comment_threads where document_id = any(:ids)",
-            "delete from canvas.exports where document_id = any(:ids)",
             "delete from canvas.snapshots where document_id = any(:ids)",
             "delete from canvas.document_grants where document_id = any(:ids)",
             "delete from canvas.documents where id = any(:ids)")) {
       jdbc.sql(sql).param("ids", documentIds.toArray(UUID[]::new)).update();
     }
+  }
+
+  @Override
+  public int purgeComments(Instant cutoff, Set<UUID> skipWorkspaces, int limit) {
+    var threads =
+        jdbc.sql(
+                """
+                delete from canvas.comments where id in (
+                  select c.id from canvas.comments c
+                  join canvas.comment_threads t on t.id = c.thread_id
+                  where c.deleted_at < :cutoff and t.workspace_id <> all(:skipped)
+                  order by c.id limit :limit)
+                returning thread_id
+                """)
+            .param("cutoff", Rows.utc(cutoff))
+            .param("skipped", skipWorkspaces.toArray(UUID[]::new))
+            .param("limit", limit)
+            .query(UUID.class)
+            .list();
+    jdbc.sql(
+            """
+            delete from canvas.comment_threads t where t.id = any(:ids)
+              and not exists (select 1 from canvas.comments c where c.thread_id = t.id)
+            """)
+        .param("ids", threads.toArray(UUID[]::new))
+        .update();
+    return threads.size();
   }
 
   @Override
