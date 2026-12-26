@@ -28,11 +28,15 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
 
 /** One problem code per error. The switches have no default, so a new error has to be added. */
-final class MessagingProblems {
+public final class MessagingProblems {
 
   record InvalidField(String field, String code) {}
 
   private MessagingProblems() {}
+
+  public static String code(MessagingError error) {
+    return String.valueOf(of(error).getProperties().get("code"));
+  }
 
   static ErrorResponseException exception(MessagingError error) {
     var problem = of(error);

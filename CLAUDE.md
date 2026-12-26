@@ -4,17 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the Auth and Assets modules and the REST half of Messaging work. The rest is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the Auth, Assets and Messaging modules work. The rest is a scaffold.
 
 - `auth` is built, except for the `AuditApi` that the Worker doc proposes for purge counts.
 - `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`. Nothing scans uploads until the worker does: they become `FAILED` after 15 minutes.
-- `messaging` works over REST: channels, DMs, members, messages, threads, reactions, read state, access checks and Kafka events. Still to build: STOMP (`/ws/chat`), Redis fan-out, presence, typing, `PermissionCache` (so `readableChannelIds` is not cached yet), domain events and the chat metrics.
-- The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends and reactions so far.
+- `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
+- The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
 - `web/` has the routes with placeholder screens. It does not sign in.
 - The OpenAPI specs of the other modules have one endpoint each, to prove code generation. Add the others as you build them.
-- Libraries that only a later feature needs (STOMP, PixiJS, ioredis, ...) are not installed yet.
+- Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
 - There is no CI, because no Git host is chosen.
 
 Update this file as parts are built.
@@ -123,6 +123,9 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Permissions are checked in application services against the database, not with `@PreAuthorize` on the token's roles. Someone who is not a member gets a 404.
 - Every `@KafkaListener` gets the shared retries and dead-letter topic from `KafkaListenerConfiguration`. Give each module its own consumer group per topic, and ignore record types it does not know.
 - `last_message_at` of a channel and the reply counts of a message are not in their JPA entities. They change with one SQL `update`, because optimistic locking would refuse people who post at the same moment. Repositories in `messaging` flush on save, because rows written over JDBC refer to the new one.
+- Tell connected clients something with `LiveEventBroadcaster`, never with `SimpMessagingTemplate`: every live event goes through Redis, also to clients of the same instance. A new event type is a record in `LiveEvent`, and belongs in the table in the Messaging doc.
+- `StompGate` lists the destinations clients may use; add new ones there. It must end a connection itself: what a `ChannelInterceptor` throws is only logged, because we have Spring handle the frames of a client in order.
+- `LiveChatTests` runs two instances of the app against one Redis. `StompClient` in the tests shows the frames and close codes a browser would get.
 - In SQL for `JdbcClient`, write array slices as `[1\\:20]`: Spring reads `:20` as a parameter.
 - Never scan or serve the object key that a browser can write to: its upload URL still works afterwards. `UploadService` copies the file to a new key first.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.

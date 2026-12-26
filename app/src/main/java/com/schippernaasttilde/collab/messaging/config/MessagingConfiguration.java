@@ -5,6 +5,7 @@ import com.schippernaasttilde.collab.messaging.application.service.ChannelServic
 import com.schippernaasttilde.collab.messaging.application.service.ChatPolicy;
 import com.schippernaasttilde.collab.messaging.application.service.ChatQueryService;
 import com.schippernaasttilde.collab.messaging.application.service.MessageService;
+import com.schippernaasttilde.collab.messaging.application.service.PresenceService;
 import com.schippernaasttilde.collab.messaging.application.service.ReactionService;
 import com.schippernaasttilde.collab.messaging.application.service.ReadStateService;
 import com.schippernaasttilde.collab.messaging.domain.service.BroadcastMentionPolicy;
@@ -27,6 +28,7 @@ import org.springframework.context.annotation.Profile;
   MessageService.class,
   ReactionService.class,
   ReadStateService.class,
+  PresenceService.class,
   ChatQueryService.class
 })
 class MessagingConfiguration {

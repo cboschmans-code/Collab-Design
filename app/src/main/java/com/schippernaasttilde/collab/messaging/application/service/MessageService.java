@@ -7,6 +7,8 @@ import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages;
 import com.schippernaasttilde.collab.messaging.application.port.out.AttachmentValidator;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.IntegrationEventPublisher;
+import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
+import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
@@ -46,6 +48,7 @@ public class MessageService implements PostMessages {
   private final AttachmentValidator attachments;
   private final ChatQueries queries;
   private final IntegrationEventPublisher publisher;
+  private final LiveEventBroadcaster live;
   private final BroadcastMentionPolicy broadcasts;
   private final ChatPolicy policy;
   private final IdGenerator ids;
@@ -59,6 +62,7 @@ public class MessageService implements PostMessages {
       AttachmentValidator attachments,
       ChatQueries queries,
       IntegrationEventPublisher publisher,
+      LiveEventBroadcaster live,
       BroadcastMentionPolicy broadcasts,
       ChatPolicy policy,
       IdGenerator ids,
@@ -70,6 +74,7 @@ public class MessageService implements PostMessages {
     this.attachments = attachments;
     this.queries = queries;
     this.publisher = publisher;
+    this.live = live;
     this.broadcasts = broadcasts;
     this.policy = policy;
     this.ids = ids;
@@ -136,7 +141,21 @@ public class MessageService implements PostMessages {
             state.mentions(),
             audience.stream().map(UserId::value).toList(),
             state.assetIds()));
+    tellClients(message, root);
     return message;
+  }
+
+  private void tellClients(Message message, Optional<Message> root) {
+    var channel = message.channelId().value();
+    var author = message.authorId().value();
+    live.toChannel(
+        channel, new LiveEvent.MessageCreated(queries.message(author, message.id().value())));
+    root.map(it -> queries.message(author, it.id().value()))
+        .ifPresent(it ->
+            live.toChannel(
+                channel,
+                new LiveEvent.ThreadUpdated(
+                    it.id(), it.replyCount(), it.lastReplyAt(), it.participantIds())));
   }
 
   /** Keeps only members of the channel, and @here and @channel only from who may use them. */
@@ -195,6 +214,11 @@ public class MessageService implements PostMessages {
                         if (changed) {
                           messages.save(message);
                           publishEdit(message.state());
+                          var state = message.state();
+                          live.toChannel(
+                              state.channelId(),
+                              new LiveEvent.MessageEdited(
+                                  messageId, state.channelId(), state.text(), state.editedAt()));
                         }
                         return null;
                       });
@@ -233,6 +257,9 @@ public class MessageService implements PostMessages {
                           state.id(),
                           state.channelId(),
                           userId));
+                  live.toChannel(
+                      state.channelId(),
+                      new LiveEvent.MessageDeleted(messageId, state.channelId()));
                   return null;
                 }));
   }

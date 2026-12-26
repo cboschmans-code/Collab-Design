@@ -28,6 +28,7 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   private final React reactions;
   private final QueryChat chat;
   private final RateLimits rateLimits;
+  private final SendMetrics metrics;
   private final int sendsPerSecond;
   private final int reactionsPerMinute;
 
@@ -36,12 +37,14 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
       React reactions,
       QueryChat chat,
       RateLimits rateLimits,
+      SendMetrics metrics,
       @Value("${collab.messaging.sends-per-second}") int sendsPerSecond,
       @Value("${collab.messaging.reactions-per-minute}") int reactionsPerMinute) {
     this.messages = messages;
     this.reactions = reactions;
     this.chat = chat;
     this.rateLimits = rateLimits;
+    this.metrics = metrics;
     this.sendsPerSecond = sendsPerSecond;
     this.reactionsPerMinute = reactionsPerMinute;
   }
@@ -91,16 +94,19 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
       UUID id, com.schippernaasttilde.contracts.messaging.model.NewMessage request) {
     var userId = CurrentUser.get().id();
     rateLimits.check("message-sends", userId, sendsPerSecond, Duration.ofSeconds(1));
+    var command =
+        new SendMessage(
+            userId,
+            id,
+            request.getClientId(),
+            request.getText(),
+            request.getThreadRootId(),
+            ApiModels.orEmpty(request.getAssetIds()));
     var sent =
-        messages
-            .send(
-                new SendMessage(
-                    userId,
-                    id,
-                    request.getClientId(),
-                    request.getText(),
-                    request.getThreadRootId(),
-                    ApiModels.orEmpty(request.getAssetIds())))
+        metrics
+            .measure(
+                () -> messages.send(command),
+                it -> it.isRight() ? null : MessagingProblems.code(it.getLeft()))
             .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiModels.message(sent));
   }

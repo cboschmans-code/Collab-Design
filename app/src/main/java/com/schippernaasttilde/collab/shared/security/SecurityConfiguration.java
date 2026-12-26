@@ -49,6 +49,9 @@ class SecurityConfiguration {
         .authorizeHttpRequests(it ->
             it.requestMatchers(EndpointRequest.toAnyEndpoint())
                 .permitAll()
+                // The token comes in the first STOMP frame, which the messaging module checks.
+                .requestMatchers("/ws/chat")
+                .permitAll()
                 .requestMatchers("/internal/**")
                 .hasRole(SERVICE)
                 .anyRequest()

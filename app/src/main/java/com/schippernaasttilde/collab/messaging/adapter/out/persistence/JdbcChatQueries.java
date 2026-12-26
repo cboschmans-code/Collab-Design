@@ -140,6 +140,15 @@ class JdbcChatQueries implements ChatQueries {
   }
 
   @Override
+  public Set<UUID> joinedChannelIds(UUID viewer) {
+    return new LinkedHashSet<>(
+        jdbc.sql("select channel_id from messaging.channel_members where user_id = :viewer")
+            .param("viewer", viewer)
+            .query(UUID.class)
+            .list());
+  }
+
+  @Override
   public boolean shareChannels(UUID viewer, UUID workspaceId, Set<UUID> others) {
     return jdbc.sql(
                 """

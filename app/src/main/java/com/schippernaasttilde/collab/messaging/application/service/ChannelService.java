@@ -5,8 +5,10 @@ import com.schippernaasttilde.collab.messaging.ChannelVisibility;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.IntegrationEventPublisher;
+import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
+import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.ChannelNotFound;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.MemberNotFound;
@@ -44,6 +46,7 @@ public class ChannelService implements ManageChannels {
   private final WorkspaceMembership workspaces;
   private final ChatQueries queries;
   private final IntegrationEventPublisher publisher;
+  private final LiveEventBroadcaster live;
   private final ChatPolicy policy;
   private final IdGenerator ids;
   private final Clock clock;
@@ -55,6 +58,7 @@ public class ChannelService implements ManageChannels {
       WorkspaceMembership workspaces,
       ChatQueries queries,
       IntegrationEventPublisher publisher,
+      LiveEventBroadcaster live,
       ChatPolicy policy,
       IdGenerator ids,
       Clock clock) {
@@ -64,6 +68,7 @@ public class ChannelService implements ManageChannels {
     this.workspaces = workspaces;
     this.queries = queries;
     this.publisher = publisher;
+    this.live = live;
     this.policy = policy;
     this.ids = ids;
     this.clock = clock;
@@ -98,7 +103,8 @@ public class ChannelService implements ManageChannels {
           }
           channels.save(channel);
           members.add(channel, List.of(creator), ChannelRole.OWNER, now);
-          members.add(channel, others, ChannelRole.MEMBER, now);
+          tellJoined(channel, members.add(channel, others, ChannelRole.MEMBER, now));
+          tellJoined(channel, List.of(creator));
           publishChange(channel, creator);
           return Either.right(queries.channel(command.userId(), channel.id().value()));
         });
@@ -132,7 +138,7 @@ public class ChannelService implements ManageChannels {
           }
           var dm = existing.orElseGet(() -> startDm(workspace, key, caller));
           // Also for an existing one: someone may have left the workspace and come back.
-          members.add(dm, everyone, ChannelRole.MEMBER, clock.instant());
+          tellJoined(dm, members.add(dm, everyone, ChannelRole.MEMBER, clock.instant()));
           return Either.right(queries.channel(userId, dm.id().value()));
         });
   }
@@ -176,9 +182,26 @@ public class ChannelService implements ManageChannels {
                     || !Objects.equals(before.archivedAt(), after.archivedAt())) {
                   publishChange(channel, new UserId(command.userId()));
                 }
+                if (!sameToReaders(before, after)) {
+                  live.toChannel(
+                      command.channelId(),
+                      new LiveEvent.ChannelUpdated(
+                          queries.channel(command.userId(), command.channelId())));
+                }
                 return null;
               });
         });
+  }
+
+  private static boolean sameToReaders(Channel.State before, Channel.State after) {
+    return Objects.equals(before.name(), after.name())
+        && Objects.equals(before.topic(), after.topic())
+        && Objects.equals(before.archivedAt(), after.archivedAt());
+  }
+
+  private void tellJoined(Channel channel, List<UserId> joined) {
+    var id = channel.id().value();
+    joined.forEach(it -> live.toUser(it.value(), new LiveEvent.MemberJoined(id, it.value())));
   }
 
   private Either<MessagingError, Channel> requireFreeName(Channel channel) {

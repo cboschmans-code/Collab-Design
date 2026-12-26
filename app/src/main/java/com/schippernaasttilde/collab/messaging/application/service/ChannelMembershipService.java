@@ -1,8 +1,11 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
+import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
+import com.schippernaasttilde.collab.messaging.application.port.out.PermissionCache;
 import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
+import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.Archived;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.ChannelNotFound;
@@ -32,16 +35,22 @@ public class ChannelMembershipService implements ManageChannelMembers {
   private final ChannelMemberRepository members;
   private final ChannelGate gate;
   private final WorkspaceMembership workspaces;
+  private final LiveEventBroadcaster live;
+  private final PermissionCache cache;
   private final Clock clock;
 
   public ChannelMembershipService(
       ChannelMemberRepository members,
       ChannelGate gate,
       WorkspaceMembership workspaces,
+      LiveEventBroadcaster live,
+      PermissionCache cache,
       Clock clock) {
     this.members = members;
     this.gate = gate;
     this.workspaces = workspaces;
+    this.live = live;
+    this.cache = cache;
     this.clock = clock;
   }
 
@@ -77,7 +86,12 @@ public class ChannelMembershipService implements ManageChannelMembers {
           if (!workspaces.areMembers(users, channel.workspaceId())) {
             return Either.left(new MemberNotFound());
           }
-          members.add(channel, users, ChannelRole.MEMBER, clock.instant());
+          for (var joined : members.add(channel, users, ChannelRole.MEMBER, clock.instant())) {
+            var event = new LiveEvent.MemberJoined(channelId, joined.value());
+            live.toChannel(channelId, event);
+            live.toUser(joined.value(), event);
+            cache.evict(joined.value(), channel.workspaceId().value());
+          }
           return Either.right(null);
         });
   }
@@ -111,6 +125,7 @@ public class ChannelMembershipService implements ManageChannelMembers {
                 .flatMap(member -> keepAnOwner(access, member))
                 .map(member -> {
                   members.remove(access.channel().id(), member.userId());
+                  tellLeft(access.channel(), member.userId());
                   return null;
                 }));
   }
@@ -119,8 +134,28 @@ public class ChannelMembershipService implements ManageChannelMembers {
   @UseCaseTransaction
   public Either<MessagingError, Void> removeFromWorkspace(
       UUID userId, UUID workspaceId, Instant leftAt) {
-    members.removeFromWorkspace(new UserId(userId), new WorkspaceId(workspaceId), leftAt);
+    members
+        .removeFromWorkspace(new UserId(userId), new WorkspaceId(workspaceId), leftAt)
+        .forEach(it -> live.toChannel(it.value(), new LiveEvent.MemberLeft(it.value(), userId)));
+    live.toUser(userId, new LiveEvent.AccessRevoked(null, workspaceId));
+    cache.evict(userId, workspaceId);
     return Either.right(null);
+  }
+
+  private void tellLeft(Channel channel, UserId user) {
+    var id = channel.id().value();
+    var event = new LiveEvent.MemberLeft(id, user.value());
+    live.toChannel(id, event);
+    live.toUser(user.value(), event);
+    cache.evict(user.value(), channel.workspaceId().value());
+    var canStillRead =
+        workspaces
+            .roleOf(user, channel.workspaceId())
+            .filter(role -> ChannelAccessPolicy.canRead(channel, role, null))
+            .isPresent();
+    if (!canStillRead) {
+      live.toUser(user.value(), new LiveEvent.AccessRevoked(id, null));
+    }
   }
 
   private static Either<MessagingError, Channel> manageable(

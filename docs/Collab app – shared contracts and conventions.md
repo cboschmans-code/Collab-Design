@@ -348,6 +348,7 @@ Deployment: one primary with two replicas behind Sentinel, AOF persistence on (s
 | `chat:user:{userId}` | pub/sub | – | Messaging | Events for one user: new DM, unread counts, membership changes, forced disconnect. |
 | `presence:user:{userId}` | string (`online` / `away`) | 60 s | Messaging | Refreshed by client heartbeat every 25 s. Missing key = offline. |
 | `presence:ws:{workspaceId}` | sorted set (userId → last seen ms) | none; pruned every minute | Messaging | Online list for a workspace. |
+| `presence:workspaces` | set of `workspaceId` | none | Messaging | Which `presence:ws:*` keys the pruning job has to look at. |
 | `presence:events:{workspaceId}` | pub/sub | – | Messaging | Presence changes, fanned out to clients. |
 | `auth:session:{sessionId}` | hash (`userId`, `createdAt`, `lastUsedAt`, `userAgent` and more, see the Auth doc) | 30 days, extended on refresh | Auth | Session record. |
 | `auth:login:{state}` | string (JSON) | 10 min | Auth | A sign-in that is under way at Keycloak. Read once. |
@@ -356,7 +357,7 @@ Deployment: one primary with two replicas behind Sentinel, AOF persistence on (s
 | `auth:active-sessions` | sorted set (`sessionId` → expiry in ms) | none; pruned every 5 min | Auth | Counts the active sessions. |
 | `auth:refresh:{sha256(token)}` | string → `sessionId` | 30 days | Auth | Refresh token lookup. Stays after rotation until its TTL ends, so that a reused token still leads to the session it has to revoke. |
 | `auth:access-changed` | pub/sub | – | Auth | `{userId, workspaceId}` when membership or role changes. |
-| `perm:{module}:{userId}:{resourceId}` | string (role) | 60 s | Messaging, Canvas | Cached permission check results. |
+| `perm:{module}:{userId}:{resourceId}` | string | 60 s | Messaging, Canvas | Cached permission check results. Messaging keeps the readable channel ids per workspace here, for search. |
 | `ratelimit:{bucket}:{userId}` | Bucket4j state | per bucket | app | Rate limiting. |
 | `canvas:*` | see the Canvas sync service doc | – | Canvas sync | Update streams, Hocuspocus fan-out channels and locks, editor counts, and the control channels canvas:permissions-changed, canvas:document-events and canvas:collab-flag-changed. Defined in the Canvas sync service and Canvas module docs. |
 

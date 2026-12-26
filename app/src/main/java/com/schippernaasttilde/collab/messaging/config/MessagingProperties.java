@@ -11,4 +11,11 @@ public record MessagingProperties(
     int maxDmMembers,
     int sendsPerSecond,
     int reactionsPerMinute,
-    int broadcastMentionMinMembers) {}
+    int broadcastMentionMinMembers,
+    WebSocket webSocket) {
+
+  /**
+   * @param allowedOrigin the web app; other sites cannot open a socket
+   */
+  public record WebSocket(String allowedOrigin, int heartbeatMs, int maxSessionsPerUser) {}
+}

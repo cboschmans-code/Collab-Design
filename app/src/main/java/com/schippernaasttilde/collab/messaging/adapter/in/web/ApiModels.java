@@ -3,6 +3,7 @@ package com.schippernaasttilde.collab.messaging.adapter.in.web;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelMemberView;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
+import com.schippernaasttilde.collab.messaging.application.view.PresenceView;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,6 +44,13 @@ final class ApiModels {
   private static com.schippernaasttilde.contracts.messaging.model.ChannelRole role(
       ChannelView.Role role) {
     return com.schippernaasttilde.contracts.messaging.model.ChannelRole.valueOf(role.name());
+  }
+
+  static com.schippernaasttilde.contracts.messaging.model.Presence presence(PresenceView it) {
+    return new com.schippernaasttilde.contracts.messaging.model.Presence(
+        it.userId(),
+        com.schippernaasttilde.contracts.messaging.model.Presence.StatusEnum.valueOf(
+            it.status().name()));
   }
 
   static com.schippernaasttilde.contracts.messaging.model.ChannelMember member(

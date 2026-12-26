@@ -7,7 +7,9 @@ import java.time.Instant;
 
 public interface ReactionRepository {
 
-  void add(MessageId messageId, UserId userId, Emoji emoji, Instant now);
+  /** Whether it was not there yet. */
+  boolean add(MessageId messageId, UserId userId, Emoji emoji, Instant now);
 
-  void remove(MessageId messageId, UserId userId, Emoji emoji);
+  /** Whether it was there. */
+  boolean remove(MessageId messageId, UserId userId, Emoji emoji);
 }

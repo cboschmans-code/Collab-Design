@@ -33,7 +33,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": gateway,
-      "/ws": { target: gateway, ws: true },
+      // The app only accepts sockets from its own origin.
+      "/ws": { target: gateway, ws: true, headers: { origin: gateway } },
     },
   },
   test: { environment: "jsdom", include: ["test/**/*.test.{ts,tsx}"] },

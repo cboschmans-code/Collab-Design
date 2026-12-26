@@ -75,7 +75,7 @@ Value objects: `ChannelName`, `ChannelTopic`, `MessageText`, `Mention`, `Emoji`,
 
 The aggregates and value objects are created through `validateThenCreate`. Methods that an invariant can refuse, such as `message.edit(...)`, return `Either<MessagingError, Void>`.
 
-Domain events: `ChannelCreated`, `ChannelUpdated`, `MemberJoinedChannel`, `MemberLeftChannel`, `MessagePosted`, `MessageEditedEvent`, `MessageRemoved`, `ReactionToggled`, `ReadMarkerMoved`.
+There are no separate domain events. The services publish integration events for Kafka, and a `LiveEvent` (one record per type in the event envelope) for connected clients.
 
 ### Errors
 
@@ -156,7 +156,7 @@ Results follow the shared contracts: commands return `Either<MessagingError, Voi
 
 - `adapter.in.web` – REST controllers.
 - `adapter.in.ws` – STOMP `@MessageMapping` handlers, the `ChannelInterceptor` that authenticates `CONNECT` and authorises `SUBSCRIBE` / `SEND` via `CheckChannelAccess`, and the session registry.
-- `adapter.in.redis` – the fan-out subscriber: subscribes to Redis channels for locally connected users and forwards to the local STOMP broker. It is infrastructure only and calls no use cases.
+- `adapter.in.redis` – the fan-out subscriber: subscribes to Redis channels for locally connected users and forwards to the local STOMP broker. It only calls `CheckChannelAccess`, for the channels of a user.
 - `adapter.in.events` – listeners for `auth.MemberRemoved` and `auth.WorkspaceDeleted`, calling `ManageChannelMembers`; listener for `auth:access-changed` (Redis) evicting `PermissionCache`.
 - `adapter.in.api` – `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy`.
 - `adapter.in.scheduling` – presence expiry (ShedLock).
@@ -209,7 +209,7 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | Destination | Receives |
 | --- | --- |
 | `/topic/channels/{id}` | Events for one channel. Subscribe allowed only if `canRead`; the web app subscribes to the open channel and its open thread. |
-| `/user/queue/events` | Everything for the caller across channels: unread changes, new DMs, membership changes, mentions. |
+| `/user/queue/events` | Everything for the caller across channels: `channel.activity`, unread changes, membership changes (also a new DM) and lost access. |
 | `/user/queue/acks` | `{ clientId, messageId, createdAt }` or `{ clientId, error }` for each send, where `error` is the same `code` as over REST. |
 | `/topic/workspaces/{wsId}/presence` | Presence changes for members of the workspace. |
 
@@ -227,8 +227,9 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | `channel.member-joined`, `channel.member-left` | `{ channelId, userId }` |
 | `unread.changed` | `{ channelId, unreadCount, mentionCount }` |
 | `presence.changed` | `{ userId, status }` |
+| `resync` | `{}` on /user/queue/events: the instance was cut off from Redis and may have missed events. Fetch again what is open, as after a reconnect |
 | `access.revoked` | `{ channelId? , workspaceId? }`; the client drops that channel or workspace |
-| channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou } on /user/queue/events, for channels the client is not viewing |
+| channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou } on /user/queue/events, for every new message in the caller’s channels by someone else. Clients ignore it for the channel they are viewing. It has its own `id` |
 
 Clients de-duplicate by `id` and handle unknown types by ignoring them.
 
@@ -328,8 +329,9 @@ Messaging listens to:
 
 ## Security
 
-- Every REST call and STOMP frame runs as the user from the JWT. A `ChannelInterceptor` checks `SUBSCRIBE` and `SEND` destinations against `ChannelAccess` before they reach handlers.
-- Unknown channel or no read access returns 404 (REST) or an `ERROR` frame with `NOT_FOUND` (STOMP), so private channel ids are not confirmed.
+- Every REST call and STOMP frame runs as the user from the JWT. A `ChannelInterceptor` checks `SUBSCRIBE` against `ChannelAccess`, and lets `SEND` through only to the destinations above: anything sent to `/topic` directly would reach other clients. Whether someone may post is checked by the use case and answered in the ack. An `ERROR` frame would end the connection for one message that is no longer allowed.
+- When someone loses access, every instance ends their subscriptions that are no longer allowed and sends `access.revoked`.
+- Unknown channel or no read access returns 404 (REST) or an `ERROR` frame with `NOT_FOUND` (STOMP `SUBSCRIBE`), so private channel ids are not confirmed.
 - Mentions are written in text as `<@userId>`. The server extracts them, keeps only ids of channel members, and stores them in `mentions`. Text is stored as sent; the client escapes it when rendering.
 - Rate limits: 5 message sends per second per user, 1 typing event per 3 s per channel, 30 reactions per minute.
 - Legal hold: deletes stay soft and are never purged while `WorkspaceDirectory.isUnderLegalHold` is true.
@@ -350,7 +352,7 @@ Each app instance keeps an in-memory map of its connected users and the channels
 
 1. When a user connects, the instance loads their channel ids and subscribes to `chat:channel:{id}` for each channel not already subscribed, plus `chat:user:{userId}`. It unsubscribes when the last local user of a channel disconnects. Membership changes update the map.
 2. On a Redis message for a channel, the instance forwards it to local subscribers of `/topic/channels/{id}` (full event) and sends a `channel.activity` to each local member’s `/user/queue/events` (for unread badges), skipping the author.
-3. The sending instance does not deliver locally first; every delivery goes through Redis, so all instances follow one path.
+3. The sending instance does not deliver locally first; every delivery goes through Redis, so all instances follow one path. Events are sent to Redis after the commit, in order, by one background thread per instance, so that a slow Redis does not slow down sending. What waited more than 10 s is dropped: clients have fetched it by then.
 
 Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `GET /channels/{id}/messages?after=<last id seen>` after any WebSocket or Redis reconnect, and sort and de-duplicate by message id.
 
@@ -363,7 +365,7 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 ### Presence
 
 1. The client sends `/app/presence` every 25 s and on focus or blur (`online` / `away`).
-2. Messaging sets `presence:user:{userId}` (TTL 60 s) and updates `presence:ws:{wsId}` for each of the user’s workspaces. If the status changed, it publishes `presence.changed` on `presence:events:{wsId}`.
+2. Messaging sets `presence:user:{userId}` (TTL 60 s) and updates `presence:ws:{wsId}` and `presence:workspaces` for each of the user’s workspaces. If the status changed, it publishes `presence.changed` on `presence:events:{wsId}`.
 3. A scheduled job every 30 s (one instance at a time, ShedLock) removes users not seen for 60 s from `presence:ws:*` and publishes `offline` for them.
 4. `GET /api/v1/workspaces/{wsId}/presence` returns the current online list for the initial load.
 
@@ -377,7 +379,7 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 | `CHAT_SEND_RATE` | `5` | Messages per second per user |
 | `CHAT_REACTION_RATE` | `30` | Reactions per minute per user |
 | `CHAT_WS_HEARTBEAT_MS` | `10000` | STOMP heartbeats |
-| `CHAT_WS_MAX_SESSIONS_PER_USER` | `10` | Oldest session is closed beyond this |
+| `CHAT_WS_MAX_SESSIONS_PER_USER` | `10` | Per instance. The oldest session is closed beyond this |
 | `CHAT_BROADCAST_MENTION_MIN_MEMBERS` | `20` | Channel size above which only owners and admins may use `@here` / `@channel` |
 
 ## Errors and resilience

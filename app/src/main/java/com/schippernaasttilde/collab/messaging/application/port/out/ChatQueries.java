@@ -20,6 +20,8 @@ public interface ChatQueries {
 
   Set<UUID> channelIds(UUID viewer, UUID workspaceId, boolean includePublic);
 
+  Set<UUID> joinedChannelIds(UUID viewer);
+
   /** Whether each of them is in some channel, not a DM, with {@code viewer}. */
   boolean shareChannels(UUID viewer, UUID workspaceId, Set<UUID> others);
 

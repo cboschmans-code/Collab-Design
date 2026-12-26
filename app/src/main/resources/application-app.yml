@@ -2,6 +2,10 @@
 spring:
   flyway:
     enabled: true
+  task:
+    execution:
+      # The WebSocket executors would otherwise take the place of the one for @Async listeners.
+      mode: force
 
 # See "Configuration" in the module docs.
 collab:
@@ -28,6 +32,10 @@ collab:
     sends-per-second: ${CHAT_SEND_RATE:5}
     reactions-per-minute: ${CHAT_REACTION_RATE:30}
     broadcast-mention-min-members: ${CHAT_BROADCAST_MENTION_MIN_MEMBERS:20}
+    web-socket:
+      allowed-origin: ${COLLAB_PUBLIC_URL}
+      heartbeat-ms: ${CHAT_WS_HEARTBEAT_MS:10000}
+      max-sessions-per-user: ${CHAT_WS_MAX_SESSIONS_PER_USER:10}
   auth:
     public-url: ${COLLAB_PUBLIC_URL}
     signing-keys: ${JWT_SIGNING_KEYS}

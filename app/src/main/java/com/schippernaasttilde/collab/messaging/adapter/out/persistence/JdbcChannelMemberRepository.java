@@ -81,11 +81,13 @@ class JdbcChannelMemberRepository implements ChannelMemberRepository {
   }
 
   @Override
-  public void add(Channel channel, Collection<UserId> users, ChannelRole role, Instant now) {
+  public List<UserId> add(
+      Channel channel, Collection<UserId> users, ChannelRole role, Instant now) {
     if (users.isEmpty()) {
-      return;
+      return List.of();
     }
-    jdbc.sql(
+    return jdbc
+        .sql(
             """
             insert into messaging.channel_members
               (channel_id, user_id, workspace_id, role, last_read_message_id, joined_at)
@@ -96,13 +98,18 @@ class JdbcChannelMemberRepository implements ChannelMemberRepository {
                    :now
             from unnest(:users) as joining (id)
             on conflict do nothing
+            returning user_id
             """)
         .param("channel", channel.id().value())
         .param("workspace", channel.workspaceId().value())
         .param("role", role.name())
         .param("now", Rows.utc(now))
         .param("users", users.stream().map(UserId::value).toArray(UUID[]::new))
-        .update();
+        .query(UUID.class)
+        .list()
+        .stream()
+        .map(UserId::new)
+        .toList();
   }
 
   @Override
@@ -130,16 +137,23 @@ class JdbcChannelMemberRepository implements ChannelMemberRepository {
   }
 
   @Override
-  public void removeFromWorkspace(UserId userId, WorkspaceId workspaceId, Instant before) {
-    jdbc.sql(
+  public List<ChannelId> removeFromWorkspace(
+      UserId userId, WorkspaceId workspaceId, Instant before) {
+    return jdbc
+        .sql(
             """
             delete from messaging.channel_members
             where user_id = :user and workspace_id = :workspace and joined_at <= :before
+            returning channel_id
             """)
         .param("user", userId.value())
         .param("workspace", workspaceId.value())
         .param("before", Rows.utc(before))
-        .update();
+        .query(UUID.class)
+        .list()
+        .stream()
+        .map(ChannelId::new)
+        .toList();
   }
 
   @Override

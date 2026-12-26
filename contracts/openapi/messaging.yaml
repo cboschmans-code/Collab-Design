@@ -91,6 +91,26 @@ paths:
           $ref: "./common.yaml#/components/responses/Forbidden"
         "404":
           $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/workspaces/{workspaceId}/presence:
+    get:
+      tags: [Channels]
+      operationId: listPresence
+      summary: Who is online or away. Who is not in the list is offline.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PresenceList" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
   /api/v1/channels/{id}:
     get:
       tags: [Channels]
@@ -490,6 +510,19 @@ components:
           type: array
           items: { type: string, format: uuid }
         membership: { $ref: "#/components/schemas/OwnMembership" }
+    PresenceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Presence" }
+    Presence:
+      type: object
+      required: [userId, status]
+      properties:
+        userId: { type: string, format: uuid }
+        status: { type: string, enum: [online, away] }
     OwnMembership:
       type: object
       description: The caller's place in the channel. Missing when they are not in it.

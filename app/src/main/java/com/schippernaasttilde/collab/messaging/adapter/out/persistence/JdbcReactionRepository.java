@@ -18,29 +18,31 @@ class JdbcReactionRepository implements ReactionRepository {
   }
 
   @Override
-  public void add(MessageId messageId, UserId userId, Emoji emoji, Instant now) {
-    jdbc.sql(
-            """
-            insert into messaging.reactions (message_id, user_id, emoji, created_at)
-            values (:message, :user, :emoji, :now) on conflict do nothing
-            """)
-        .param("message", messageId.value())
-        .param("user", userId.value())
-        .param("emoji", emoji.value())
-        .param("now", Rows.utc(now))
-        .update();
+  public boolean add(MessageId messageId, UserId userId, Emoji emoji, Instant now) {
+    return jdbc.sql(
+                """
+                insert into messaging.reactions (message_id, user_id, emoji, created_at)
+                values (:message, :user, :emoji, :now) on conflict do nothing
+                """)
+            .param("message", messageId.value())
+            .param("user", userId.value())
+            .param("emoji", emoji.value())
+            .param("now", Rows.utc(now))
+            .update()
+        > 0;
   }
 
   @Override
-  public void remove(MessageId messageId, UserId userId, Emoji emoji) {
-    jdbc.sql(
-            """
-            delete from messaging.reactions
-            where message_id = :message and user_id = :user and emoji = :emoji
-            """)
-        .param("message", messageId.value())
-        .param("user", userId.value())
-        .param("emoji", emoji.value())
-        .update();
+  public boolean remove(MessageId messageId, UserId userId, Emoji emoji) {
+    return jdbc.sql(
+                """
+                delete from messaging.reactions
+                where message_id = :message and user_id = :user and emoji = :emoji
+                """)
+            .param("message", messageId.value())
+            .param("user", userId.value())
+            .param("emoji", emoji.value())
+            .update()
+        > 0;
   }
 }

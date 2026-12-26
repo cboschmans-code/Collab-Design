@@ -5,6 +5,7 @@ import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannel
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.CreateChannel;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.UpdateChannel;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
+import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import java.util.UUID;
@@ -20,11 +21,14 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
   private final ManageChannels channels;
   private final QueryChat chat;
   private final TrackReading reading;
+  private final TrackPresence presence;
 
-  ChannelsController(ManageChannels channels, QueryChat chat, TrackReading reading) {
+  ChannelsController(
+      ManageChannels channels, QueryChat chat, TrackReading reading, TrackPresence presence) {
     this.channels = channels;
     this.chat = chat;
     this.reading = reading;
+    this.presence = presence;
   }
 
   @Override
@@ -99,5 +103,18 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
         .markRead(CurrentUser.get().id(), id, request.getLastReadMessageId())
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
+  }
+
+  @Override
+  public ResponseEntity<com.schippernaasttilde.contracts.messaging.model.PresenceList> listPresence(
+      UUID workspaceId) {
+    return ResponseEntity.ok(
+        new com.schippernaasttilde.contracts.messaging.model.PresenceList(
+            presence
+                .online(CurrentUser.get().id(), workspaceId)
+                .getOrElseThrow(MessagingProblems::exception)
+                .stream()
+                .map(ApiModels::presence)
+                .toList()));
   }
 }

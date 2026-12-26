@@ -22,15 +22,19 @@ public interface ChannelMemberRepository {
 
   boolean isOnlyOwner(ChannelId channelId, UserId userId);
 
-  /** Skips those who are in it already. The others start with everything read. */
-  void add(Channel channel, Collection<UserId> users, ChannelRole role, Instant now);
+  /** Skips those who are in it already, and returns the others. They start with everything read. */
+  List<UserId> add(Channel channel, Collection<UserId> users, ChannelRole role, Instant now);
 
   void changeRole(ChannelId channelId, UserId userId, ChannelRole role);
 
   void remove(ChannelId channelId, UserId userId);
 
-  /** Leaves what they joined after {@code before}: then they came back. */
-  void removeFromWorkspace(UserId userId, WorkspaceId workspaceId, Instant before);
+  /**
+   * Leaves what they joined after {@code before}: then they came back.
+   *
+   * @return the channels they are no longer in
+   */
+  List<ChannelId> removeFromWorkspace(UserId userId, WorkspaceId workspaceId, Instant before);
 
   /** Only ever moves forward. */
   void markRead(ChannelId channelId, UserId userId, MessageId lastRead);
