@@ -54,7 +54,12 @@ public class LiveFanOut implements RedisSubscription.Listener {
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   private record Activity(
-      UUID channelId, UUID messageId, UUID threadRootId, UUID authorId, boolean mentionsYou) {}
+      UUID channelId,
+      UUID messageId,
+      UUID threadRootId,
+      UUID authorId,
+      boolean mentionsYou,
+      boolean mentionsEveryone) {}
 
   private record PresenceChange(String userId, String status) {}
 
@@ -331,11 +336,14 @@ public class LiveFanOut implements RedisSubscription.Listener {
     var messageId = uuid(message, "id");
     var rootId = root.isString() ? UUID.fromString(root.asString()) : null;
     var forMentioned =
-        envelope("channel.activity", new Activity(channelId, messageId, rootId, author, true));
+        envelope(
+            "channel.activity", new Activity(channelId, messageId, rootId, author, true, everyone));
     var forOthers =
-        envelope("channel.activity", new Activity(channelId, messageId, rootId, author, false));
+        envelope(
+            "channel.activity",
+            new Activity(channelId, messageId, rootId, author, false, everyone));
     for (var user : members) {
-      sendToUser(user, everyone || mentioned.contains(user.toString()) ? forMentioned : forOthers);
+      sendToUser(user, mentioned.contains(user.toString()) ? forMentioned : forOthers);
     }
   }
 

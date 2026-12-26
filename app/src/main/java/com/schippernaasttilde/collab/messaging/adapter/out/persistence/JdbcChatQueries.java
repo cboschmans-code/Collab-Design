@@ -44,7 +44,7 @@ class JdbcChatQueries implements ChatQueries {
                where m.channel_id = c.id and m.thread_root_id is null
                  and (me.last_read_message_id is null or m.id > me.last_read_message_id)
                  and m.author_id <> :viewer and m.deleted_at is null
-                 and (m.mentions_everyone or :viewer = any(m.mentions))
+                 and (m.mentions_everyone and not me.muted or :viewer = any(m.mentions))
                  and me.user_id is not null limit 99) mentioned) as mentioned
       from messaging.channels c
       left join messaging.channel_members me on me.channel_id = c.id and me.user_id = :viewer

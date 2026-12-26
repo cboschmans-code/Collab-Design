@@ -117,6 +117,24 @@ public class ChannelMembershipService implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
+  public Either<MessagingError, Void> mute(UUID userId, UUID channelId, boolean muted) {
+    return gate.readable(userId, channelId)
+        .flatMap(access -> {
+          var channel = access.channel().id();
+          var member = access.member();
+          if (member == null) {
+            return Either.left(new ChannelNotFound(channel));
+          }
+          if (member.muted() != muted) {
+            members.mute(channel, member.userId(), muted);
+            live.toUser(userId, new LiveEvent.MuteChanged(channelId, muted));
+          }
+          return Either.right(null);
+        });
+  }
+
+  @Override
+  @UseCaseTransaction
   public Either<MessagingError, Void> remove(UUID userId, UUID channelId, UUID memberId) {
     return gate.lockForChange(userId, channelId)
         .flatMap(access ->

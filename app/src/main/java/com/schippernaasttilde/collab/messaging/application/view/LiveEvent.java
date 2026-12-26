@@ -39,6 +39,8 @@ public sealed interface LiveEvent {
 
   record UnreadChanged(UUID channelId, int unreadCount, int mentionCount) implements LiveEvent {}
 
+  record MuteChanged(UUID channelId, boolean muted) implements LiveEvent {}
+
   record PresenceChanged(UUID userId, PresenceView.Status status) implements LiveEvent {}
 
   /** One of the two is null. */

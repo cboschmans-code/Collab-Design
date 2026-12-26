@@ -13,6 +13,8 @@ public final class NotificationAudiencePolicy {
   private NotificationAudiencePolicy() {}
 
   /**
+   * Who muted the channel only hears of it when they are mentioned by name.
+   *
    * @param threadParticipants empty when the message is not a reply
    */
   public static List<UserId> audience(
@@ -24,9 +26,9 @@ public final class NotificationAudiencePolicy {
     return members.stream()
         .filter(it -> !it.userId().equals(message.authorId()))
         .filter(it ->
-            mentions.everyone()
-                || mentions.users().contains(it.userId())
-                || !it.muted() && (dm || threadParticipants.contains(it.userId())))
+            mentions.users().contains(it.userId())
+                || !it.muted()
+                    && (mentions.everyone() || dm || threadParticipants.contains(it.userId())))
         .map(ChannelMember::userId)
         .toList();
   }

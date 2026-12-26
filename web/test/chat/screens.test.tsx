@@ -125,6 +125,7 @@ test("lists channels and people with what is unread, and asks for names once", a
     channel({ id: id(20), name: "old", archived: true }),
     channel({ id: id(21), kind: "DM", name: null, dmUserIds: [ADA, GRACE], membership }),
     channel({ id: id(22), kind: "DM", name: null, dmUserIds: [ADA] }),
+    channel({ id: id(23), name: "noisy", membership: { ...membership, muted: true } }),
   ];
   show(
     <Sidebar
@@ -136,6 +137,10 @@ test("lists channels and people with what is unread, and asks for names once", a
   const general = screen.getByRole("link", { name: /general/ });
   expect(within(general).queryByText("3")).toBeNull();
   expect(within(general).getByText("3 unread")).toBeTruthy();
+  expect(general.className).toContain("font-semibold");
+  const noisy = screen.getByRole("link", { name: /noisy/ });
+  expect(within(noisy).getByLabelText("muted")).toBeTruthy();
+  expect(noisy.className).not.toContain("font-semibold");
   expect(screen.queryByText("old")).toBeNull();
   expect(screen.getByText("Ada Lovelace (you)")).toBeTruthy();
   expect(screen.queryByLabelText("Add a channel")).toBeNull(); // guests cannot

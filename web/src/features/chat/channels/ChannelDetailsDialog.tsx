@@ -8,7 +8,13 @@ import { errorText } from "@/shared/api";
 import { useMe } from "@/shared/auth";
 import { Button, Field, Modal, toast } from "@/shared/ui";
 import { UserAvatar, useUserNames } from "@/shared/users";
-import { useAddMembers, useChangeChannel, useChannelMembers, useRemoveMember } from "../queries";
+import {
+  useAddMembers,
+  useChangeChannel,
+  useChannelMembers,
+  useMute,
+  useRemoveMember,
+} from "../queries";
 import { useChannelName } from "./ChannelName";
 import { PresenceDot } from "./PresenceDot";
 
@@ -34,6 +40,8 @@ export function ChannelDetailsDialog({
   const names = useUserNames(ids);
   const remove = useRemoveMember(channel.id);
   const change = useChangeChannel(channel.id);
+  const mute = useMute(channel.id);
+  const muted = channel.membership?.muted ?? false;
   const failed = (error: unknown) => toast(errorText(error));
 
   return (
@@ -62,8 +70,21 @@ export function ChannelDetailsDialog({
           ))}
         </ul>
       </section>
-      {!isDm && (
+      {channel.membership && muted && (
+        <p className="text-sm text-slate-600">
+          You muted this. You only hear of messages that mention you by name.
+        </p>
+      )}
+      {(channel.membership || mayManage) && (
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+          {channel.membership && (
+            <Button
+              disabled={mute.isPending}
+              onClick={() => mute.mutate(!muted, { onError: failed })}
+            >
+              {muted ? "Unmute" : "Mute"}
+            </Button>
+          )}
           {mayManage && (
             <Button
               onClick={() => change.mutate({ archived: !channel.archived }, { onError: failed })}
@@ -71,7 +92,7 @@ export function ChannelDetailsDialog({
               {channel.archived ? "Unarchive" : "Archive"}
             </Button>
           )}
-          {channel.membership && (
+          {!isDm && channel.membership && (
             <Button onClick={() => remove.mutate(me.id, { onError: failed, onSuccess: onClose })}>
               Leave channel
             </Button>

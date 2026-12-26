@@ -59,6 +59,15 @@ class ChannelMembersController
   }
 
   @Override
+  public ResponseEntity<Void> muteChannel(
+      UUID id, com.schippernaasttilde.contracts.messaging.model.ChannelMute request) {
+    members
+        .mute(CurrentUser.get().id(), id, request.getMuted())
+        .getOrElseThrow(MessagingProblems::exception);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Override
   public ResponseEntity<Void> changeChannelRole(
       UUID id,
       UUID userId,

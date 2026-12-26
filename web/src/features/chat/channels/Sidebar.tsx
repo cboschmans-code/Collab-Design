@@ -1,5 +1,5 @@
 import type { Channel, Workspace } from "@collab/api-client";
-import { MessageSquarePlus, Plus, Shapes } from "lucide-react";
+import { BellOff, MessageSquarePlus, Plus, Shapes } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NavLink } from "react-router";
 import { useMe } from "@/shared/auth";
@@ -93,9 +93,9 @@ function Section({
 function ChannelLink({ channel, slug }: { channel: Channel; slug: string }) {
   const me = useMe();
   const name = useChannelName(channel);
-  const { unreadCount = 0, mentionCount = 0 } = channel.membership ?? {};
+  const { unreadCount = 0, mentionCount = 0, muted = false } = channel.membership ?? {};
   // In a DM, every message is meant for you.
-  const badge = channel.kind === "DM" ? unreadCount : mentionCount;
+  const badge = channel.kind === "DM" && !muted ? unreadCount : mentionCount;
   const others = (channel.dmUserIds ?? []).filter((it) => it !== me.id);
   return (
     <li>
@@ -104,7 +104,9 @@ function ChannelLink({ channel, slug }: { channel: Channel; slug: string }) {
         className={({ isActive }) =>
           `flex items-center gap-2 rounded px-2 py-1 text-sm ${
             isActive ? "bg-accent text-white" : "hover:bg-slate-200"
-          } ${unreadCount > 0 ? "font-semibold" : isActive ? "" : "text-slate-700"}`
+          } ${
+            isActive ? "" : muted ? "text-slate-500" : "text-slate-700"
+          } ${unreadCount > 0 && !muted ? "font-semibold" : ""}`
         }
       >
         <span className="flex w-4 justify-center">
@@ -117,6 +119,7 @@ function ChannelLink({ channel, slug }: { channel: Channel; slug: string }) {
           )}
         </span>
         <span className="truncate">{name}</span>
+        {muted && <BellOff size={14} role="img" aria-label="muted" className="shrink-0" />}
         {unreadCount > 0 && <span className="sr-only">{unreadCount} unread</span>}
         {badge > 0 && (
           <span

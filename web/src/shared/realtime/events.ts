@@ -26,6 +26,7 @@ export type LiveEvent = { id: string; ts: string } & (
       type: "unread.changed";
       data: { channelId: string; unreadCount: number; mentionCount: number };
     }
+  | { type: "channel.mute-changed"; data: { channelId: string; muted: boolean } }
   | {
       type: "presence.changed";
       data: { changes: { userId: string; status: PresenceStatus | "offline" }[] };
@@ -37,7 +38,9 @@ export type LiveEvent = { id: string; ts: string } & (
         messageId: string;
         threadRootId?: string | null;
         authorId: string;
+        /** By name. */
         mentionsYou: boolean;
+        mentionsEveryone: boolean;
       };
     }
   | { type: "access.revoked"; data: { channelId?: string | null; workspaceId?: string | null } }

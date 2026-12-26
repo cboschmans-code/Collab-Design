@@ -126,6 +126,19 @@ class JdbcChannelMemberRepository implements ChannelMemberRepository {
   }
 
   @Override
+  public void mute(ChannelId channelId, UserId userId, boolean muted) {
+    jdbc.sql(
+            """
+            update messaging.channel_members set muted = :muted
+            where channel_id = :channel and user_id = :user
+            """)
+        .param("muted", muted)
+        .param("channel", channelId.value())
+        .param("user", userId.value())
+        .update();
+  }
+
+  @Override
   public void remove(ChannelId channelId, UserId userId) {
     jdbc.sql(
             """

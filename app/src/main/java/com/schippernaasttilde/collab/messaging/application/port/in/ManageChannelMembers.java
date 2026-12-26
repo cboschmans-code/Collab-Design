@@ -15,6 +15,9 @@ public interface ManageChannelMembers {
   Either<MessagingError, Void> changeRole(
       UUID userId, UUID channelId, UUID memberId, ChannelView.Role role);
 
+  /** Only for the caller. Also in DMs and archived channels. */
+  Either<MessagingError, Void> mute(UUID userId, UUID channelId, boolean muted);
+
   /** With the caller's own id, they leave. */
   Either<MessagingError, Void> remove(UUID userId, UUID channelId, UUID memberId);
 

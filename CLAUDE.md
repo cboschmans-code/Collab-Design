@@ -9,7 +9,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `auth` is built.
 - `assets` is built.
 - `canvas` is built.
-- `messaging` is built, except muting a channel, for which the spec has no endpoint. Its load test (`load/`) ran on one computer; repeat it on the cluster before launch.
+- `messaging` is built. Its load test (`load/`) ran on one computer; repeat it on the cluster before launch.
 - `worker` is built.
 - `canvas-render/` is built.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.

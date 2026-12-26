@@ -113,7 +113,14 @@ describe("unread", () => {
   const activity = (more: Partial<EventOf<"channel.activity">> = {}, eventId?: string) =>
     live(
       "channel.activity",
-      { channelId: CHANNEL, messageId: id(9), authorId: GRACE, mentionsYou: true, ...more },
+      {
+        channelId: CHANNEL,
+        messageId: id(9),
+        authorId: GRACE,
+        mentionsYou: true,
+        mentionsEveryone: false,
+        ...more,
+      },
       eventId,
     );
 
@@ -128,6 +135,18 @@ describe("unread", () => {
     expect(membership()).toMatchObject({ unreadCount: 2, mentionCount: 1 });
     live("unread.changed", { channelId: CHANNEL, unreadCount: 0, mentionCount: 0 });
     expect(membership()).toMatchObject({ unreadCount: 0, mentionCount: 0 });
+  });
+
+  test("in a muted channel counts only mentions by name", () => {
+    activity({ mentionsYou: false, mentionsEveryone: true });
+    expect(membership()).toMatchObject({ muted: false, unreadCount: 1, mentionCount: 1 });
+    live("channel.mute-changed", { channelId: CHANNEL, muted: true });
+    expect(membership()).toMatchObject({ muted: true });
+    expect(client.getQueryState(chatKeys.channels(id(1)))?.isInvalidated).toBe(true);
+    activity({ mentionsYou: false, mentionsEveryone: true });
+    expect(membership()).toMatchObject({ unreadCount: 2, mentionCount: 1 });
+    activity({ mentionsYou: true, mentionsEveryone: true });
+    expect(membership()).toMatchObject({ unreadCount: 3, mentionCount: 2 });
   });
 
   test("in a channel we do not know yet: asks for the list, once", () => {

@@ -20,7 +20,7 @@ import {
   withReaction,
 } from "./model/cache";
 import { chatKeys } from "./model/keys";
-import { forgetChannel, setUnread } from "./model/realtime";
+import { forgetChannel, setMuted, setUnread } from "./model/realtime";
 import { useChatStore } from "./model/store";
 
 const PAGE = 50;
@@ -381,6 +381,21 @@ export function useAddMembers(channelId: string) {
 }
 
 /** Removes someone else, or leaves the channel. */
+export function useMute(channelId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (muted: boolean) =>
+      unwrap(
+        api.messaging.PUT("/api/v1/channels/{id}/mute", {
+          params: { path: { id: channelId } },
+          body: { muted },
+        }),
+      ),
+    onSuccess: (_, muted) => setMuted(queryClient, channelId, muted),
+  });
+}
+
 export function useRemoveMember(channelId: string) {
   const api = useApi();
   const queryClient = useQueryClient();

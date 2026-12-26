@@ -136,6 +136,30 @@ test("unread, direct messages, joining and private channels", async ({ browser }
     await expect(link).not.toContainText("unread");
   });
 
+  await test.step("a muted conversation is quiet, also in another tab", async () => {
+    await grace.getByRole("button", { name: /Details/ }).click();
+    await grace.getByRole("button", { name: "Mute" }).click();
+    await expect(grace.getByRole("button", { name: "Unmute" })).toBeVisible();
+    await grace.keyboard.press("Escape");
+    await grace.getByRole("link", { name: /design/ }).click();
+    const link = grace.getByRole("link", { name: /Ada Lovelace/ });
+    await expect(link.getByRole("img", { name: "muted" })).toBeVisible();
+    const tab = await grace.context().newPage();
+    await tab.goto(grace.url());
+    const there = tab.getByRole("link", { name: /Ada Lovelace/ });
+    await expect(there.getByRole("img", { name: "muted" })).toBeVisible();
+    await say(ada, "psst again");
+    await expect(link).toContainText("1 unread");
+    await expect(link).not.toHaveClass(/font-semibold/);
+
+    await link.click();
+    await grace.getByRole("button", { name: /Details/ }).click();
+    await grace.getByRole("button", { name: "Unmute" }).click();
+    await expect(there.getByRole("img", { name: "muted" })).toHaveCount(0);
+    await grace.keyboard.press("Escape");
+    await tab.close();
+  });
+
   await test.step("who is removed loses the channel at once", async () => {
     await createChannel(ada, "secret", ["Grace"], true);
     await grace.getByRole("link", { name: /secret/ }).click();

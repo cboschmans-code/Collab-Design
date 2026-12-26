@@ -27,6 +27,8 @@ public interface ChannelMemberRepository {
 
   void changeRole(ChannelId channelId, UserId userId, ChannelRole role);
 
+  void mute(ChannelId channelId, UserId userId, boolean muted);
+
   void remove(ChannelId channelId, UserId userId);
 
   /**

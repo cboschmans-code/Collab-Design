@@ -240,6 +240,8 @@ class LiveChatTests {
       var updated = client.event("channel.updated");
       assertThat(updated.<String>read("$.data.topic")).isEqualTo("new");
       assertThat(updated.<String>read("$.data.kind")).isEqualTo("CHANNEL");
+      rest("PUT", grace, topic + "/mute", "{\"muted\": true}");
+      assertThat(client.event("channel.mute-changed").<Boolean>read("$.data.muted")).isTrue();
       rest("PUT", grace, topic + "/read", "{\"lastReadMessageId\": \"" + root + "\"}");
       assertThat(client.event("unread.changed").<Integer>read("$.data.unreadCount")).isZero();
     }

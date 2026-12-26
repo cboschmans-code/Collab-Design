@@ -125,6 +125,8 @@ class MessagingRulesTests {
     assertThat(audience(new Mentions(Set.of(ada, linus), false), false, members, Set.of()))
         .containsExactly(linus);
     assertThat(audience(new Mentions(Set.of(), true), false, members, Set.of()))
+        .containsExactly(grace);
+    assertThat(audience(new Mentions(Set.of(linus), true), true, members, Set.of(linus)))
         .containsExactly(grace, linus);
     assertThat(audience(NOBODY, false, members, Set.of(user()))).as("has left").isEmpty();
   }

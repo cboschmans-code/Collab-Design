@@ -101,8 +101,13 @@ function apply(
       setUnread(queryClient, channelId, () => ({ unreadCount, mentionCount }));
       break;
     }
+    case "channel.mute-changed":
+      setMuted(queryClient, event.data.channelId, event.data.muted);
+      // Whether @here and @channel count as mentions depends on it.
+      void queryClient.invalidateQueries({ queryKey: chatKeys.channelLists });
+      break;
     case "channel.activity": {
-      const { channelId, threadRootId, mentionsYou } = event.data;
+      const { channelId, threadRootId, mentionsYou, mentionsEveryone } = event.data;
       if (threadRootId) break; // replies do not count as unread
       const viewing = isViewing(channelId);
       const known = changeChannel(queryClient, channelId, (it) => ({
@@ -114,7 +119,8 @@ function apply(
               ...it.membership,
               unreadCount: Math.min(it.membership.unreadCount + 1, MAX_UNREAD),
               mentionCount: Math.min(
-                it.membership.mentionCount + (mentionsYou ? 1 : 0),
+                it.membership.mentionCount +
+                  (mentionsYou || (mentionsEveryone && !it.membership.muted) ? 1 : 0),
                 MAX_UNREAD,
               ),
             },
@@ -156,6 +162,12 @@ export function setUnread(
 ) {
   changeChannel(queryClient, channelId, (it) =>
     it.membership ? { ...it, membership: { ...it.membership, ...counts() } } : it,
+  );
+}
+
+export function setMuted(queryClient: QueryClient, channelId: string, muted: boolean) {
+  changeChannel(queryClient, channelId, (it) =>
+    it.membership ? { ...it, membership: { ...it.membership, muted } } : it,
   );
 }
 

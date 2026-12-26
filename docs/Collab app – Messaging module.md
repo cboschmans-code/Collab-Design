@@ -131,7 +131,7 @@ public sealed interface MessagingError {
 | Port | Use cases | Service |
 | --- | --- | --- |
 | `ManageChannels` | `create`, `createOrGetDm`, `update` (name, topic, archived) | `ChannelService` |
-| `ManageChannelMembers` | `add` (also to join), `changeRole`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)` | `ChannelMembershipService` |
+| `ManageChannelMembers` | `add` (also to join), `changeRole`, `mute`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)` | `ChannelMembershipService` |
 | `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `MessageService` |
 | `React` | `addReaction`, `removeReaction` | `ReactionService` |
 | `TrackReading` | `markRead` | `ReadStateService` |
@@ -190,6 +190,7 @@ Schemas in `contracts/openapi/messaging.yaml`. Writes can go over REST or STOMP;
 | `DELETE /api/v1/messages/{id}` | Author, workspace admin | Soft delete; shown as “message deleted” in threads. |
 | `PUT /api/v1/messages/{id}/reactions/{emoji}` | Reader | Add own reaction; idempotent. `emoji` is a Unicode emoji or shortcode, max 64 chars. |
 | `DELETE /api/v1/messages/{id}/reactions/{emoji}` | Reader | Remove own reaction. |
+| `PUT /api/v1/channels/{id}/mute` | Member | Body `{ muted }`. Only for the caller, also in DMs and archived channels. 404 for who can read the channel but is not in it. See “Muting”. |
 | `PUT /api/v1/channels/{id}/read` | Reader | Body `{ lastReadMessageId }`. Only moves forward. |
 
 The workspace owner’s right to read every message is for compliance exports. It does not open private channels or DMs here.
@@ -233,11 +234,12 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | `channel.updated` | Channel DTO |
 | `channel.member-joined`, `channel.member-left` | `{ channelId, userId }` |
 | `unread.changed` | `{ channelId, unreadCount, mentionCount }` |
+| `channel.mute-changed` | `{ channelId, muted }` on /user/queue/events, for the other tabs and devices of who muted it |
 | `presence.changed` | `{ changes: [{ userId, status }] }`: everything that changed in the last second |
 | `notification.created` | Notification DTO of the Worker’s API, on `/user/queue/events`. Published by the Worker |
 | `resync` | `{}` on /user/queue/events: the instance was cut off from Redis and may have missed events. Fetch again what is open, as after a reconnect |
 | `access.revoked` | `{ channelId? , workspaceId? }`; the client drops that channel or workspace |
-| channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou } on /user/queue/events, for every new message in the caller’s channels by someone else. Clients ignore it for the channel they are viewing. It has its own `id` |
+| channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou, mentionsEveryone } on /user/queue/events, for every new message in the caller’s channels by someone else. Clients ignore it for the channel they are viewing. It has its own `id` |
 
 Clients de-duplicate by `id` and handle unknown types by ignoring them.
 
@@ -324,7 +326,7 @@ Edits keep no history in v1 (Proposed – confirm; legal hold may require histor
 
 | Event | Trigger | `notifyUserIds` |
 | --- | --- | --- |
-| `MessageCreated` | New message or reply | Mentioned members, all other DM members, thread participants (for replies), minus the author and muted members unless mentioned |
+| `MessageCreated` | New message or reply | Mentioned members, all other DM members, thread participants (for replies), minus the author. Who muted the channel only when mentioned by name |
 | `MessageEdited` | Text edited | – |
 | `MessageDeleted` | Message deleted | – |
 | `ChannelChanged` | Create, rename, visibility change, archive | – |
@@ -370,6 +372,12 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 1. When the user views a channel, the client calls `PUT /channels/{id}/read` with the newest visible message id (debounced to once per 2 s).
 2. Messaging moves `last_read_message_id` forward only, then publishes `unread.changed` on `chat:user:{userId}` so the user’s other devices clear the badge.
 3. On load, the client takes unread counts from `GET /workspaces/{wsId}/channels` and then keeps them up to date from `channel.activity` and `unread.changed`.
+
+### Muting
+
+Decided 26 Dec 2026. Someone who muted a channel or DM is only notified of messages that mention them by name, not of `@here`, `@channel`, messages in a DM or replies in their threads. `mentionCount` follows the same rule, and the sidebar shows the channel grey with an icon, never bold. `unreadCount` keeps counting, for the line above new messages.
+
+`channel.activity` says apart whether everyone was mentioned (`mentionsEveryone`), because the instance that delivers it does not know who muted the channel; the client does. After `channel.mute-changed` the client fetches the counts again. Leaving a channel ends its mute. There is no end time; one could be added to the body later.
 
 ### Presence
 

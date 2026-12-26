@@ -289,6 +289,30 @@ paths:
           $ref: "./common.yaml#/components/responses/NotFound"
         "409":
           $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/channels/{id}/mute:
+    put:
+      tags: [ChannelMembers]
+      operationId: muteChannel
+      summary: Mutes a channel or DM for the caller, or stops that. For members.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChannelMute" }
+      responses:
+        "204":
+          description: Done, also when nothing changed.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
   /api/v1/channels/{id}/messages:
     get:
       tags: [Messages]
@@ -551,7 +575,9 @@ components:
         muted: { type: boolean }
         lastReadMessageId: { type: string, format: uuid, nullable: true }
         unreadCount: { type: integer, description: At most 99. }
-        mentionCount: { type: integer, description: At most 99. }
+        mentionCount:
+          type: integer
+          description: At most 99. In a muted channel without @here and @channel.
     ChannelList:
       type: object
       required: [items]
@@ -586,6 +612,11 @@ components:
         name: { type: string }
         topic: { type: string, description: Empty removes it. }
         archived: { type: boolean }
+    ChannelMute:
+      type: object
+      required: [muted]
+      properties:
+        muted: { type: boolean }
     ReadMarker:
       type: object
       required: [lastReadMessageId]

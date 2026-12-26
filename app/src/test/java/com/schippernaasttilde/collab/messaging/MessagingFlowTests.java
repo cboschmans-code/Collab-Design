@@ -477,6 +477,52 @@ class MessagingFlowTests {
     assertProblem(read(grace, id, new UUID(-1, -1)), 404, "MESSAGE_NOT_FOUND");
   }
 
+  @Test
+  void mutesAChannelForOnePerson() throws Exception {
+    var id = channel(ada, "general", "PUBLIC", grace);
+    message(ada, id, "@here before");
+    assertUnread(grace, 1, 1);
+
+    assertThat(mute(grace, id, true)).hasStatus(204);
+    assertThat(mute(grace, id, true)).as("again").hasStatus(204);
+    assertMuted(grace, true);
+    assertMuted(ada, false);
+    assertUnread(grace, 1, 0);
+    message(ada, id, "<@" + grace + ">");
+    assertUnread(grace, 2, 1);
+
+    assertThat(mute(grace, id, false)).hasStatus(204);
+    assertMuted(grace, false);
+    assertUnread(grace, 2, 2);
+
+    assertThat(mute(grace, id, true)).hasStatus(204);
+    assertThat(remove(grace, id, grace)).hasStatus(204);
+    assertProblem(mute(grace, id, true), 404, "CHANNEL_NOT_FOUND"); // though they can read it
+    assertThat(add(grace, id, grace)).hasStatus(204);
+    assertMuted(grace, false);
+  }
+
+  @Test
+  void mutesDmsAndArchivedChannels() throws Exception {
+    var dm = id(json(dm(ada, grace), 200));
+    assertThat(mute(grace, dm, true)).hasStatus(204);
+    var closed = channel(ada, "secret", "PRIVATE", guest);
+    assertThat(patch(ada, "/channels/" + closed, "{\"archived\": true}")).hasStatus(204);
+    assertThat(mute(guest, closed, true)).hasStatus(204);
+    assertProblem(mute(grace, closed, true), 404, "CHANNEL_NOT_FOUND");
+    assertProblem(mute(outsider, closed, true), 404, "CHANNEL_NOT_FOUND");
+    assertThat(put(guest, "/channels/" + closed + "/mute", "{}")).hasStatus(400);
+  }
+
+  private MvcTestResult mute(UUID user, UUID channel, boolean muted) {
+    return put(user, "/channels/" + channel + "/mute", "{\"muted\": " + muted + "}");
+  }
+
+  private void assertMuted(UUID user, boolean muted) throws Exception {
+    var channels = json(get(user, "/workspaces/" + workspace + "/channels"), 200);
+    assertThat((Boolean) JsonPath.read(channels, "$.items[0].membership.muted")).isEqualTo(muted);
+  }
+
   private void assertUnread(UUID user, int unread, int mentions) throws Exception {
     var channels = json(get(user, "/workspaces/" + workspace + "/channels"), 200);
     assertThat((Integer) JsonPath.read(channels, "$.items[0].membership.unreadCount"))
