@@ -10,6 +10,7 @@ import {
   SignedOutError,
 } from "@/shared/auth";
 import { ChatSocket, SocketContext } from "@/shared/realtime";
+import { measure, startTelemetry } from "@/shared/telemetry";
 import { Button, Notice, Toaster } from "@/shared/ui";
 import type { RuntimeConfig } from "./config";
 import { routes } from "./routes";
@@ -31,11 +32,13 @@ export function App({ config }: { config: RuntimeConfig }) {
       }),
   );
 
-  const start = useCallback(() => {
+  const start = useCallback((isRetry = false) => {
     session.token().then(
       () => {
         loginSucceeded();
         setBoot("ready");
+        // Since the browser started to load the page.
+        if (!isRetry) measure({ name: "page load", ms: performance.now() });
       },
       (error: unknown) => {
         // Without a session, we are on our way to the sign-in page.
@@ -43,7 +46,13 @@ export function App({ config }: { config: RuntimeConfig }) {
       },
     );
   }, [session]);
-  useEffect(start, [start]);
+  useEffect(() => start(), [start]);
+  useEffect(() => {
+    void startTelemetry({
+      endpoint: config.otelEndpoint,
+      userId: () => session.store.getState().session?.user.id,
+    });
+  }, [config, session]);
 
   switch (boot) {
     case "starting":
@@ -52,7 +61,7 @@ export function App({ config }: { config: RuntimeConfig }) {
       return (
         <Notice title="Collab cannot be reached">
           <p className="text-slate-600">Check your connection and try again.</p>
-          <Button onClick={start}>Try again</Button>
+          <Button onClick={() => start(true)}>Try again</Button>
         </Notice>
       );
     case "sign-in-failed":

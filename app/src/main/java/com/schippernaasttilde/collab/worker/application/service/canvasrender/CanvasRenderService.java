@@ -126,6 +126,7 @@ public class CanvasRenderService implements RenderCanvas {
       var file = scratch.file("export." + it.format().extension());
       var drawing = new Drawing(content.state(), links);
       if (!renderer.drawPage(drawing, it.format(), it.pageId(), it.scale(), file)) {
+        LOG.warn("Canvas {} cannot be drawn", it.documentId());
         results.exportFailed(it, "It cannot be drawn");
         return;
       }

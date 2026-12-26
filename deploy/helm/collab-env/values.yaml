@@ -6,6 +6,10 @@ ingress:
   # stops at 1 MB without nginx.ingress.kubernetes.io/proxy-body-size.
   annotations: {}
   tlsSecretName: ""
+  # Lets browsers send telemetry to port 4319 of otel-collector, set up as in
+  # deploy/local/otel-collector.yaml. Also set collab-web.config.otelEndpoint to /otel then. Nobody has
+  # to sign in for it, so limit the requests per address with the annotations of your controller.
+  browserTelemetry: false
 
 # The alerts in files/alerts.yaml as a PrometheusRule. Off by default because it needs
 # the Prometheus Operator, and the monitoring backend is not chosen yet.
@@ -36,7 +40,10 @@ collab-app:
 
 canvas-render:
   # S3_ENDPOINT has to be the same as that of collab-app. It does not start without it.
-  env: {}
+  env:
+    # The alerts need these metrics.
+    COLLAB_OTLP_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
 
 collab-sync:
   # Holds SYNC_CLIENT_SECRET and REDIS_PASSWORD.

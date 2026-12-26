@@ -17,11 +17,10 @@
   },
   "dependencies": {
     "@collab/canvas-model": "workspace:*",
+    "@collab/node-telemetry": "workspace:*",
     "@hocuspocus/server": "catalog:",
     "@opentelemetry/api": "catalog:",
-    "@opentelemetry/exporter-prometheus": "catalog:",
     "@opentelemetry/instrumentation-undici": "catalog:",
-    "@opentelemetry/sdk-node": "catalog:",
     "ioredis": "catalog:",
     "jose": "catalog:",
     "opossum": "catalog:",

@@ -85,6 +85,8 @@ services:
     build: { context: ., dockerfile: canvas-render/Dockerfile }
     environment:
       S3_ENDPOINT: http://storage:8333
+      COLLAB_OTLP_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
 
   sync:
     image: collab-sync:local
@@ -109,6 +111,7 @@ services:
     build: { context: ., dockerfile: web/Dockerfile }
     environment:
       CSP_STORAGE_ORIGIN: http://localhost:8333
+    volumes: ["./deploy/local/web-config.json:/usr/share/nginx/html/config.json:ro"]
 
   postgres:
     image: postgres:17.12

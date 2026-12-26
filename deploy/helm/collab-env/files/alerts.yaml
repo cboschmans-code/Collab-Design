@@ -153,3 +153,34 @@ groups:
           description: >-
             The other alerts about canvases cannot fire. Check that canvas sync runs, and that
             COLLAB_OTLP_ENABLED is true for it.
+
+  - name: canvas-render
+    rules:
+      - alert: CollabCanvasUnreadable
+        expr: sum(increase(render_failures_total{code="UNREADABLE_SNAPSHOT"}[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A stored canvas cannot be read
+          description: >-
+            Its thumbnail or export was given up, and nobody tries again. The canvas may not open in the
+            editor either. The log of the worker has its id, at "cannot be drawn".
+
+      - alert: CollabRenderUnstable
+        expr: sum(increase(render_browser_ends_total[1h])) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: The browser that draws canvases keeps stopping
+          description: >-
+            It starts again by itself, but thumbnails and exports fail or take long. Check the memory of
+            canvas-render: large canvases need much. Otherwise its log says more, just before
+            "could not close a page" or "not rendered".
+
+      - alert: CollabRenderMetricsMissing
+        expr: absent(render_canvases)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: canvas-render does not report
+          description: >-
+            The other alerts about drawing cannot fire. Check that canvas-render runs, and that
+            COLLAB_OTLP_ENABLED is true for it.

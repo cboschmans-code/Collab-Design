@@ -4,6 +4,9 @@ import { z } from "zod";
 const number = (value: number) => z.coerce.number().int().positive().default(value);
 
 const schema = z.object({
+  /** Whether telemetry goes to the collector. Its address is in OTEL_EXPORTER_OTLP_ENDPOINT. */
+  COLLAB_OTLP_ENABLED: z.stringbool().default(false),
+  OTEL_SERVICE_NAME: z.string().min(1).default("canvas-render"),
   PORT: z.coerce.number().int().min(0).default(8080),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
   /** Pictures are only read from here. */

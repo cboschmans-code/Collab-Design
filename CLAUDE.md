@@ -11,9 +11,9 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `canvas` is built.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. Its load test (`load/`) ran on one computer; repeat it on the cluster before launch.
 - `worker` is built.
-- `canvas-render/` is built, except telemetry.
+- `canvas-render/` is built.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
-- `web/` is built, except OpenTelemetry. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
+- `web/` is built. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - There is no CI, because no Git host is chosen.
 
 Update this file as parts are built.
@@ -172,7 +172,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - After a change in `web/render` or the scene code, run `pnpm --filter @collab/web build` before the tests of `canvas-render`: they open the build. `KEEP=<file>.png` saves a sample picture to look at.
 - What the page in `web/render` asks for is answered by `canvas-render/src/site.ts`; it has no network. A new kind of file or request has to be added there.
 - `playwright-core` and `@playwright/test` stay on one version, and Chromium in the image follows from it.
-- `canvas-render` must answer 422 only for what can never be drawn: the worker does not try those again, and no alert tells.
+- `canvas-render` must answer 422 only for what can never be drawn: the worker does not try those again. Only an unreadable canvas raises an alert.
 - Only show files in a thumbnail that belong to the canvas itself. Editors can put the id of any file in a document.
 - `canvas` states are up to 20 MB, so they never go through JPA: `JdbcSnapshotRepository` writes them and `StoredState` reads them a piece at a time.
 - Every change to a document goes through `DocumentGate.lockFor...` or `findAndLock`. Read the clock after that, because the lock can take a while.
@@ -183,8 +183,10 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - In `sync/`, end a connection only with `end` in `rooms.ts`. It closes the socket first, or the client sees code 1000 instead of ours.
 - In `sync/`, load a document from the log first and the snapshot second. The other way round, an edit that is stored in between is in neither.
 - `sync/test/support/canvas.ts` stands in for the app. Change it together with `canvas-internal.yaml`; `contract.test.ts` checks it.
-- In `sync/`, `start.ts` and `main.ts` may import nothing that leads to `metrics.ts`, except types. Metrics that are made before the telemetry starts are silently lost.
-- Never use ids of users or documents as metric labels in `sync/`. A new metric belongs in `metrics.ts` and in the sync doc.
+- In `sync/` and `canvas-render/`, `start.ts` and `main.ts` may import nothing that leads to `metrics.ts`, except types. Metrics that are made before the telemetry starts are silently lost.
+- Never use ids of users or documents as metric labels. A new metric belongs in `metrics.ts` and in the doc of the service.
+- Telemetry of `web/` goes only through `shared/telemetry`. Do not add instrumentations of OpenTelemetry or messages of errors: they contain texts of users and signed addresses. The same goes for spans of downloads in `canvas-render`.
+- A new name or outcome in `measure()` becomes a series in Prometheus, so keep them few.
 - Errors thrown from a Hocuspocus hook should be a `Refusal`: Hocuspocus prints every error that has a message.
 - Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 

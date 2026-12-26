@@ -32,6 +32,7 @@ export default defineConfig({
       },
     }),
   ],
+  define: { __RELEASE__: JSON.stringify(process.env["RELEASE"] || "dev") },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     port: 5173,

@@ -91,6 +91,9 @@ class CanvasRenderFlowTests {
   /** What canvas-render was asked, as JSON. */
   private static final List<String> asked = new CopyOnWriteArrayList<>();
 
+  /** The traces that it should go on with. */
+  private static final List<String> traces = new CopyOnWriteArrayList<>();
+
   /** What it answers for a canvas with this state. 200 when there is nothing here. */
   private static final Map<String, Integer> answers = new ConcurrentHashMap<>();
 
@@ -174,6 +177,7 @@ class CanvasRenderFlowTests {
         exchange -> {
           var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
           asked.add(body);
+          traces.add(String.valueOf(exchange.getRequestHeaders().getFirst("traceparent")));
           // The real one takes no fields that are null either.
           var status = body.contains("null") ? 400 : answers.getOrDefault(state(body), 200);
           var answer = (status == 200 ? "a picture" : "{\"code\": \"X\"}").getBytes();
@@ -230,6 +234,9 @@ class CanvasRenderFlowTests {
     assertThat(urls).containsOnlyKeys(own.toString());
     assertThat(read(urls.get(own.toString()))).as("the small one").isEqualTo("thumbnail");
     assertThat(scratch).as("temporary files are gone").isEmptyDirectory();
+    assertThat(traces)
+        .isNotEmpty()
+        .allMatch(it -> it.matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[0-3]"));
   }
 
   /** At most once a minute, and never without the last change. */

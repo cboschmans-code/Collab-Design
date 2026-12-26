@@ -4,6 +4,7 @@ import {
   type BrowserContextOptions,
   expect,
   type Page,
+  type WebSocketRoute,
 } from "@playwright/test";
 
 /** Users of the dev realm. Their password is their name. */
@@ -83,4 +84,34 @@ export async function together(ada: Page, grace: Page) {
   await grace.goto(new URL(ada.url()).pathname);
   await expect(grace.getByRole("heading", { name: "design" })).toBeVisible();
   return workspace;
+}
+
+/** Playwright's own offline mode leaves sockets that are open alone. */
+export async function breakable(page: Page, path: RegExp) {
+  const open = new Set<WebSocketRoute>();
+  let isCut = false;
+  await page.routeWebSocket(path, async (socket) => {
+    if (isCut) return socket.close({ code: 1012 });
+    open.add(socket);
+    socket.connectToServer();
+  });
+  return {
+    async cut() {
+      isCut = true;
+      await Promise.all([...open].map((it) => it.close({ code: 1012 })));
+      open.clear();
+    },
+    restore() {
+      isCut = false;
+    },
+  };
+}
+
+/** What this page tells the collector, all together. */
+export function reportsOf(page: Page): () => string {
+  const reports: string[] = [];
+  page.on("requestfinished", (it) => {
+    if (it.url().includes("/otel/")) reports.push(it.postData() ?? "");
+  });
+  return () => reports.join("\n");
 }

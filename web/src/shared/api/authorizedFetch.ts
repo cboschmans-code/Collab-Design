@@ -1,4 +1,5 @@
 import type { AuthSession } from "../auth";
+import { traced } from "../telemetry";
 
 const MOST_TRIES = 3;
 /** The limits of single actions can ask for more. Then we rather tell the user. */
@@ -33,5 +34,5 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 function send(request: Request, token: string): Promise<Response> {
   request.headers.set("Authorization", `Bearer ${token}`);
   request.headers.set("X-Request-Id", crypto.randomUUID());
-  return fetch(request);
+  return traced(request, (it) => fetch(it));
 }

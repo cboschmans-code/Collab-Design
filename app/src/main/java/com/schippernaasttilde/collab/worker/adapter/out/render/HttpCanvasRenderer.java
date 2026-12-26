@@ -5,6 +5,9 @@ import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.CanvasRenderer;
 import com.schippernaasttilde.collab.worker.config.WorkerProperties;
 import com.schippernaasttilde.collab.worker.domain.model.canvasrender.RequestedExport;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.RequestReplySenderContext;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -58,10 +61,13 @@ class HttpCanvasRenderer implements CanvasRenderer {
       HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(CONNECT).build();
   private final URI address;
   private final JsonMapper json;
+  private final ObservationRegistry observations;
 
-  HttpCanvasRenderer(WorkerProperties properties, JsonMapper json) {
+  HttpCanvasRenderer(
+      WorkerProperties properties, JsonMapper json, ObservationRegistry observations) {
     this.address = properties.canvasRenderUrl().resolve("/render");
     this.json = json;
+    this.observations = observations;
   }
 
   @Override
@@ -81,8 +87,18 @@ class HttpCanvasRenderer implements CanvasRenderer {
         HttpRequest.newBuilder(address)
             .timeout(ANSWER)
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
-            .build();
+            .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));
+    // Adds the header with which canvas-render goes on with our trace.
+    var call =
+        new RequestReplySenderContext<HttpRequest.Builder, Void>(
+            (it, name, value) -> it.setHeader(name, value));
+    call.setCarrier(request);
+    call.setRemoteServiceName(SERVICE);
+    return Observation.createNotStarted("canvas.render", () -> call, observations)
+        .observe(() -> send(request.build(), to));
+  }
+
+  private boolean send(HttpRequest request, Path to) {
     try {
       var response = http.send(request, answer -> receive(answer, to));
       var refusal = response.body().refusal();

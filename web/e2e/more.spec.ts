@@ -1,9 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  breakable,
   createChannel,
   createWorkspace,
   invite,
   messageOf,
+  reportsOf,
   say,
   signIn,
   together,
@@ -307,4 +309,32 @@ test("admins manage a workspace", async ({ browser }) => {
     await expect(log.getByRole("listitem")).toHaveCount(1);
     await expect(log).toContainText("made Grace Hopper admin instead of member");
   });
+});
+
+test("reports how it goes, without what people write", async ({ browser }) => {
+  const [ada, grace] = await Promise.all([signIn(browser, "ada"), signIn(browser, "grace")]);
+  const told = reportsOf(ada);
+  const connection = await breakable(ada, /\/ws\/chat/);
+  await ada.reload(); // only a new socket can be cut
+  const refused: string[] = [];
+  ada.on("console", (it) => it.type() === "error" && refused.push(it.text()));
+  await together(ada, grace);
+  const text = unique("private");
+  await say(ada, text);
+  await expect(messageOf(grace, text)).toBeVisible();
+  await ada.evaluate((secret) => {
+    setTimeout(() => {
+      throw new Error(secret);
+    });
+  }, text);
+
+  await connection.cut();
+  await ada.waitForTimeout(500);
+  connection.restore();
+
+  await expect.poll(told, { timeout: 15_000 }).toContain("chat send");
+  await expect.poll(told, { timeout: 15_000 }).toContain("chat offline");
+  await expect.poll(told, { timeout: 15_000 }).toContain("error in the browser");
+  expect(told()).not.toContain(text);
+  expect(refused.filter((it) => it.includes("Content Security Policy"))).toEqual([]);
 });

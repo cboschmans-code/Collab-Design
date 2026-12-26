@@ -2,7 +2,8 @@ import { z } from "zod";
 
 const schema = z.object({
   apiBaseUrl: z.string().min(1),
-  otelEndpoint: z.url().optional(),
+  /** A path on our own host, or a whole address. */
+  otelEndpoint: z.string().min(1).optional(),
 });
 
 export type RuntimeConfig = z.infer<typeof schema>;

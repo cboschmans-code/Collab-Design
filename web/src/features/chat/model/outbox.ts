@@ -1,6 +1,7 @@
 import { createStore as createDatabase, del, set, values } from "idb-keyval";
 import { createStore } from "zustand/vanilla";
 import type { Ack, ChatSocket } from "@/shared/realtime";
+import { measure } from "@/shared/telemetry";
 
 export interface OutboxMessage {
   /** Made once. The server saves a message with the same one only once, however often we send it. */
@@ -42,6 +43,7 @@ export class Outbox {
   readonly #storage: Storage;
   readonly #onSent: (message: OutboxMessage, id: string, createdAt: string) => void;
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #sentAt = new Map<string, number>();
   #pump: ReturnType<typeof setTimeout> | undefined;
   #lastSend = 0;
   #stop: (() => void)[] = [];
@@ -143,10 +145,14 @@ export class Outbox {
     });
     if (!sent) return; // goes out after the reconnect
     this.#change(clientId, "sending");
+    this.#sentAt.set(clientId, Date.now());
     clearTimeout(this.#timers.get(clientId));
     this.#timers.set(
       clientId,
-      setTimeout(() => this.#change(clientId, "failed", "TIMEOUT"), ACK_MS),
+      setTimeout(() => {
+        this.#measure(clientId, "TIMEOUT");
+        this.#change(clientId, "failed", "TIMEOUT");
+      }, ACK_MS),
     );
   }
 
@@ -154,6 +160,7 @@ export class Outbox {
     const message = this.store.getState().messages.find((it) => it.clientId === ack.clientId);
     if (!message) return; // sent by another tab
     clearTimeout(this.#timers.get(ack.clientId));
+    this.#measure(ack.clientId, ack.error);
     if (ack.error === undefined) {
       this.#onSent(message, ack.messageId, ack.createdAt);
       this.remove(ack.clientId);
@@ -166,10 +173,18 @@ export class Outbox {
     }
   }
 
+  #measure(clientId: string, outcome?: string) {
+    const sentAt = this.#sentAt.get(clientId);
+    if (sentAt === undefined) return;
+    this.#sentAt.delete(clientId);
+    measure({ name: "chat send", ms: Date.now() - sentAt, ...(outcome && { outcome }) });
+  }
+
   /** What was not acknowledged may not have arrived: send it again. */
   #cutOff() {
     clearTimeout(this.#pump);
     this.#pump = undefined;
+    this.#sentAt.clear();
     for (const it of this.store.getState().messages) {
       clearTimeout(this.#timers.get(it.clientId));
       if (it.state === "sending") this.#change(it.clientId, "waiting");

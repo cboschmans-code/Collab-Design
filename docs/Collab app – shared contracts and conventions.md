@@ -53,6 +53,7 @@ collab/
   packages/
     api-client/                      # TypeScript client generated from contracts/openapi
     canvas-model/                    # shared Yjs document schema, used by web/ and sync/
+    node-telemetry/                  # OpenTelemetry for the Node services
   deploy/helm/
     collab-app/                      # one chart, two deployments: app and worker
     collab-sync/   collab-web/   collab-clamav/   canvas-render/
@@ -393,7 +394,7 @@ Object storage (S3 API) uses four buckets, all private, accessed through presign
 
 ## Observability
 
-- **Traces and metrics:** OpenTelemetry. The app uses the OpenTelemetry Spring Boot starter; canvas sync uses the Node SDK. Both export OTLP to an OpenTelemetry Collector on the cluster. Spring Modulith’s observability module adds a span per module call.
+- **Traces and metrics:** OpenTelemetry. The app uses the OpenTelemetry Spring Boot starter; canvas sync and canvas-render use the Node SDK through `packages/node-telemetry`, and the web app has its own part (see its doc). All export OTLP to an OpenTelemetry Collector on the cluster. Spring Modulith’s observability module adds a span per module call.
 - **Logs:** JSON to stdout, one line per event, with `traceId`, `spanId`, `userId`, `workspaceId`, `module`. Never log message text, canvas content, tokens or file names.
 - **Health:** `/actuator/health/liveness` and `/actuator/health/readiness` on the management port. For the app image, readiness includes PostgreSQL only: without Redis or Kafka chat keeps working in a reduced form (see the Messaging doc), and taking every instance out of service would turn that into a full outage. Alert on Redis and Kafka instead. Canvas sync has its own readiness rules.
 - **Ports:** 8080 for traffic, 8081 for management (not exposed by the ingress).
@@ -418,8 +419,8 @@ Configuration comes from environment variables, set by Helm values, ConfigMaps a
 | `JWT_SIGNING_KEYS` | mounted JWK set (Secret) | app (Auth) |
 | `AUTH_JWKS_URL`, `AUTH_TOKEN_URL`, `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | `http://collab-app:8080/api/v1/auth/.well-known/jwks.json` | sync |
 | `API_REQUEST_RATE`, `API_REQUEST_BURST` | `20`, `40` | app |
-| `COLLAB_OTLP_ENABLED` | `true`; nothing is exported by default | app, sync |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4318` (OTLP over HTTP) | app, sync |
+| `COLLAB_OTLP_ENABLED` | `true`; nothing is exported by default | app, sync, canvas-render |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4318` (OTLP over HTTP) | app, sync, canvas-render |
 
 ## Planning assumptions (Proposed – confirm)
 

@@ -1,14 +1,47 @@
-# Prints telemetry to the container log. The real backend is not chosen yet.
+# Prints telemetry to the container log. The real backend is not chosen yet, but it needs the same
+# entrance for browsers and the same metrics from their measurements.
 receivers:
   otlp:
     protocols:
       http: { endpoint: 0.0.0.0:4318 }
       grpc: { endpoint: 0.0.0.0:4317 }
+  # Anyone can send something here, so it is apart: no metrics, and nothing in the name of a service.
+  otlp/web:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4319
+        traces_url_path: /otel/v1/traces
+        logs_url_path: /otel/v1/logs
+        max_request_body_size: 1048576
+processors:
+  resource/web:
+    attributes: [{ key: service.name, value: collab-web, action: upsert }]
+  filter/measurements:
+    traces: { span: ['attributes["collab.measurement"] != true'] }
+connectors:
+  # Metrics of all browsers together: traces_span_metrics_duration_seconds{span_name="chat send"}.
+  span_metrics:
+    dimensions: [{ name: outcome }]
+    exclude_dimensions: [span.kind, status.code]
+    # Not a series for each version of the app or for each tab.
+    resource_metrics_key_attributes: [service.name]
+    # Someone could make up names without end.
+    aggregation_cardinality_limit: 200
+    histogram:
+      unit: s
+      explicit:
+        buckets: [10ms, 25ms, 50ms, 100ms, 200ms, 300ms, 500ms, 1s, 2500ms, 5s, 10s, 30s, 2m, 10m]
 exporters:
   debug: {}
   prometheus: { endpoint: 0.0.0.0:9464 }
 service:
   pipelines:
     traces: { receivers: [otlp], exporters: [debug] }
-    metrics: { receivers: [otlp], exporters: [debug, prometheus] }
+    metrics: { receivers: [otlp, span_metrics], exporters: [debug, prometheus] }
     logs: { receivers: [otlp], exporters: [debug] }
+    traces/web: { receivers: [otlp/web], processors: [resource/web], exporters: [debug] }
+    traces/measurements:
+      receivers: [otlp/web]
+      processors: [resource/web, filter/measurements]
+      exporters: [span_metrics]
+    logs/web: { receivers: [otlp/web], processors: [resource/web], exporters: [debug] }

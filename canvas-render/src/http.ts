@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { Logger } from "pino";
+import type { Telemetry } from "@collab/node-telemetry";
 import type { Config } from "./config.js";
-import { Refusal } from "./refusal.js";
+import { failures, renderTime, traced } from "./metrics.js";
+import { Refusal, UNKNOWN } from "./refusal.js";
 import type { Renderer } from "./renderer.js";
 import { readRequest } from "./request.js";
 
@@ -17,7 +18,7 @@ export class HttpServer {
   constructor(
     private readonly renderer: Renderer,
     private readonly config: Config,
-    private readonly log: Logger,
+    private readonly telemetry: Pick<Telemetry, "log" | "metrics">,
   ) {}
 
   async listen(): Promise<number> {
@@ -42,13 +43,16 @@ export class HttpServer {
       const isReady = this.renderer.isReady && !this.#isStopping;
       response.writeHead(isReady ? 200 : 503).end(isReady ? "ok" : "no browser");
     } else if (url === "/render" && method === "POST") {
-      await this.#render(request, response);
+      await traced(request.headers, () => this.#render(request, response));
+    } else if (url === "/metrics" && this.telemetry.metrics) {
+      void this.telemetry.metrics(request, response);
     } else {
       response.writeHead(404).end();
     }
   }
 
   async #render(request: IncomingMessage, response: ServerResponse) {
+    const { log } = this.telemetry;
     const started = performance.now();
     const gone = new AbortController();
     response.on("close", () => gone.abort());
@@ -62,23 +66,26 @@ export class HttpServer {
       response.end(file);
       const ms = Math.round(performance.now() - started);
       const { format, snapshot, assetUrls } = job;
-      this.log.info(
+      renderTime.record(ms / 1_000, { format });
+      log.info(
         { format, ms, bytes: file.length, stateBytes: snapshot.length, pictures: assetUrls.size },
         "rendered",
       );
     } catch (error) {
       if (gone.signal.aborted) return;
       const known = error instanceof Refusal ? error : null;
-      this.log[known && known.status < 500 ? "info" : "error"](
+      const code = known?.code ?? UNKNOWN;
+      failures.add(1, { code });
+      log[known && known.status < 500 ? "info" : "error"](
         { error: known?.message ?? String(error) },
         "not rendered",
       );
       response.writeHead(known?.status ?? 500, {
         "Content-Type": "application/json",
         // After a body that is too large, the rest of it is still on its way.
-        ...(known?.code === "REQUEST_TOO_LARGE" && { Connection: "close" }),
+        ...(code === "REQUEST_TOO_LARGE" && { Connection: "close" }),
       });
-      response.end(JSON.stringify({ code: known?.code ?? "INTERNAL_ERROR" }));
+      response.end(JSON.stringify({ code }));
     }
   }
 

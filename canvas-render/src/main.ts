@@ -1,18 +1,13 @@
-import { pino } from "pino";
 import { loadConfig } from "./config.js";
-import { HttpServer } from "./http.js";
-import { Renderer } from "./renderer.js";
+import { start } from "./start.js";
 
-const config = loadConfig(process.env);
-const log = pino({ level: config.LOG_LEVEL });
+const service = await start(loadConfig(process.env));
+const { log } = service.telemetry;
+log.info({ port: service.port }, "canvas-render listening");
 
 process.on("unhandledRejection", (error) => {
   log.error({ error: String(error) }, "unhandled rejection");
 });
-
-const renderer = await Renderer.start(config, log);
-const server = new HttpServer(renderer, config, log);
-log.info({ port: await server.listen() }, "canvas-render listening");
 
 let isStopping = false;
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -20,9 +15,6 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     if (isStopping) return;
     isStopping = true;
     log.info({ signal }, "shutting down");
-    void server
-      .close()
-      .then(() => renderer.close())
-      .then(() => process.exit(0));
+    void service.stop().then(() => process.exit(0));
   });
 }

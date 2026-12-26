@@ -1,6 +1,6 @@
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { createWorkspace, invite, signIn, unique } from "./people";
+import { breakable, createWorkspace, invite, reportsOf, signIn, unique } from "./people";
 
 const PATIENCE = { timeout: 30_000 }; // scans take a moment
 
@@ -70,27 +70,6 @@ async function drag(page: Page, from: [number, number], to: [number, number]) {
 async function draw(page: Page, name: string, from: [number, number], to: [number, number]) {
   await tool(page, name).click();
   await drag(page, from, to);
-}
-
-/** Playwright's own offline mode leaves sockets that are open alone. */
-async function breakable(page: Page) {
-  const open = new Set<WebSocketRoute>();
-  let isCut = false;
-  await page.routeWebSocket(/\/ws\/canvas/, async (socket) => {
-    if (isCut) return socket.close({ code: 1012 });
-    open.add(socket);
-    socket.connectToServer();
-  });
-  return {
-    async cut() {
-      isCut = true;
-      await Promise.all([...open].map((it) => it.close({ code: 1012 })));
-      open.clear();
-    },
-    restore() {
-      isCut = false;
-    },
-  };
 }
 
 /** Ada and Grace on the same canvas. */
@@ -177,7 +156,8 @@ test("two people draw on one canvas, and undo only their own work", async ({ bro
 
 test("work goes on without a connection, also after a reload", async ({ browser }) => {
   const [ada, grace] = await Promise.all([signIn(browser, "ada"), signIn(browser, "grace")]);
-  const connection = await breakable(grace);
+  const told = reportsOf(grace);
+  const connection = await breakable(grace, /\/ws\/canvas/);
   await togetherOnCanvas(ada, grace);
   await draw(ada, "Rectangle", [100, 100], [300, 200]);
   await expect(layers(grace)).toHaveCount(1);
@@ -191,6 +171,7 @@ test("work goes on without a connection, also after a reload", async ({ browser 
   connection.restore();
   await expect(layers(grace)).toHaveCount(3, PATIENCE);
   await expect(layers(ada)).toHaveCount(3, PATIENCE);
+  await expect.poll(told, PATIENCE).toContain("canvas offline");
 
   // What did not reach the server is still there after a reload.
   await connection.cut();

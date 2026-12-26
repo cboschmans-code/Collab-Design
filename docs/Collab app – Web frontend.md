@@ -260,9 +260,15 @@ The banner also tells when the connection is gone. Editing goes on then: the edi
 
 ## Observability
 
-- OpenTelemetry Web SDK: fetch instrumentation adds `traceparent` so a click and its backend spans form one trace; document-load and long-task spans.
-- Errors from error boundaries and `window.onerror` are sent as OTel logs to the collector endpoint from `config.json`, with route, release version and user id (no message text or canvas content).
-- Custom metrics: chat send-to-ack time, canvas `synced` time after open, reconnect counts.
+The code is in `web/src/shared/telemetry`. It sends to `otelEndpoint` from `config.json`, and does nothing without it. The SDK is loaded after the first screen (19 KB compressed).
+
+- **Requests:** calls of the API get a `traceparent`, so that a click and its backend spans form one trace. Of these, 10% is kept, as in the app, which follows our choice.
+- **Measurements** are spans of their own, all of them kept: `page load` (until signed in and ready), `long task` (from 200 ms), `chat send` (until the ack, with the error code as outcome), `chat offline` and `canvas offline` (until connected again), `canvas open` (until `synced`). A new one is a name in `Measurement`.
+- **Metrics** are made of those by the `span_metrics` connector of the collector: `traces_span_metrics_duration_seconds{span_name, outcome}`. Browsers send none themselves, because every tab would be a series of its own in Prometheus.
+- **Errors** from the error screen, `window.onerror` and rejected promises are logs, with the screen, release (the build argument `RELEASE`), browser and user id. Each error goes once per page load, and at most 20.
+- **Privacy:** never the message of an error, because browsers quote the text they were working on. Never a whole address: only its pattern, such as `/w/:slug/c/:id`. For this reason we do not use the ready-made instrumentations of OpenTelemetry, which would send search texts and signed addresses of files.
+- **Collector:** browsers have an entrance of their own, `/otel` to port 4319, which takes only traces and logs and always names them `collab-web`. Nobody has to sign in for it, so the ingress must limit it. See `deploy/local/otel-collector.yaml`, and `ingress.browserTelemetry` in the `collab-env` chart, which is off by default.
+- To read a stack, build the same release with `vite build --sourcemap`.
 
 ## Testing
 

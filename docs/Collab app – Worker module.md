@@ -407,6 +407,7 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 | `S3_ENDPOINT` | – | The same as that of the Worker. Pictures only come from here |
 | `RENDER_PAGES`, `RENDER_QUEUE` | `2`, `20` | How many canvases it draws at the same time, and how many may wait |
 | `RENDER_TIMEOUT_MS` | `30000` | For one canvas |
+| `COLLAB_OTLP_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | `false`, –, `canvas-render` | Telemetry, as in canvas sync |
 | `MAX_REQUEST_BYTES` | `36700160` | Largest request |
 | `PAGE_DIR` | `/app/page` in the image | The build of `web/render/` |
 | `PORT`, `LOG_LEVEL` | `8080`, `info` | – |
@@ -423,7 +424,8 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 ## Observability
 
 - Metrics: consumer lag per group (scaling signal), `worker_job_duration_seconds{task}`, `worker_job_failures_total{task}` (not `job`: Prometheus uses that label itself), `worker_dlt_messages_total{topic}`, `worker_push_sent_total{result}`, `worker_scan_infected_total`, `worker_retention_purged_total{kind}`, `search_query_seconds`.
-- Traces continue from the `traceparent` Kafka header, so a message send and its notification show as one trace.
+- Traces continue from the `traceparent` Kafka header, so a message send and its notification show as one trace. `canvas-render` goes on with the trace of the worker.
+- `canvas-render` has metrics of its own, on `/metrics` when they do not go to the collector: `render_seconds{format}` (with the time in the line), `render_failures_total{code}`, `render_canvases{state}` (drawing or waiting) and `render_browser_ends_total`. It never puts the address of a picture in a trace or log: that gives access to the file.
 
 ## Testing
 

@@ -14,6 +14,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@collab/node-telemetry": "workspace:*",
+    "@opentelemetry/api": "catalog:",
     "pino": "catalog:",
     "playwright-core": "catalog:",
     "zod": "catalog:"

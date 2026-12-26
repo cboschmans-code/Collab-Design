@@ -210,15 +210,30 @@ catalogs:
     '@opentelemetry/api':
       specifier: 1.10.0
       version: 1.10.0
+    '@opentelemetry/exporter-logs-otlp-http':
+      specifier: 0.303.0
+      version: 0.303.0
     '@opentelemetry/exporter-prometheus':
+      specifier: 0.303.0
+      version: 0.303.0
+    '@opentelemetry/exporter-trace-otlp-http':
       specifier: 0.303.0
       version: 0.303.0
     '@opentelemetry/instrumentation-undici':
       specifier: 0.37.0
       version: 0.37.0
+    '@opentelemetry/resources':
+      specifier: 3.2.0
+      version: 3.2.0
+    '@opentelemetry/sdk-logs':
+      specifier: 3.2.0
+      version: 3.2.0
     '@opentelemetry/sdk-node':
       specifier: 0.303.0
       version: 0.303.0
+    '@opentelemetry/sdk-trace':
+      specifier: 3.2.0
+      version: 3.2.0
     '@playwright/test':
       specifier: 1.66.1
       version: 1.66.1
@@ -437,6 +452,12 @@ importers:
 
   canvas-render:
     dependencies:
+      '@collab/node-telemetry':
+        specifier: workspace:*
+        version: link:../packages/node-telemetry
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.10.0
       pino:
         specifier: 'catalog:'
         version: 10.4.0
@@ -531,26 +552,45 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.1)(jsdom@31.3.0)(vite@8.4.6(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
-  sync:
+  packages/node-telemetry:
     dependencies:
-      '@collab/canvas-model':
-        specifier: workspace:*
-        version: link:../packages/canvas-model
-      '@hocuspocus/server':
-        specifier: 'catalog:'
-        version: 4.11.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@opentelemetry/api':
         specifier: 'catalog:'
         version: 1.10.0
       '@opentelemetry/exporter-prometheus':
         specifier: 'catalog:'
         version: 0.303.0(@opentelemetry/api@1.10.0)
-      '@opentelemetry/instrumentation-undici':
-        specifier: 'catalog:'
-        version: 0.37.0(@opentelemetry/api@1.10.0)(supports-color@10.2.2)
       '@opentelemetry/sdk-node':
         specifier: 'catalog:'
         version: 0.303.0(@opentelemetry/api@1.10.0)(supports-color@10.2.2)
+      pino:
+        specifier: 'catalog:'
+        version: 10.4.0
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.10.1
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  sync:
+    dependencies:
+      '@collab/canvas-model':
+        specifier: workspace:*
+        version: link:../packages/canvas-model
+      '@collab/node-telemetry':
+        specifier: workspace:*
+        version: link:../packages/node-telemetry
+      '@hocuspocus/server':
+        specifier: 'catalog:'
+        version: 4.11.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.10.0
+      '@opentelemetry/instrumentation-undici':
+        specifier: 'catalog:'
+        version: 0.37.0(@opentelemetry/api@1.10.0)(supports-color@10.2.2)
       ioredis:
         specifier: 'catalog:'
         version: 5.6.1(supports-color@10.2.2)
@@ -636,6 +676,24 @@ importers:
       '@hookform/resolvers':
         specifier: 'catalog:'
         version: 7.0.22(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.10.0
+      '@opentelemetry/exporter-logs-otlp-http':
+        specifier: 'catalog:'
+        version: 0.303.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/exporter-trace-otlp-http':
+        specifier: 'catalog:'
+        version: 0.303.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/resources':
+        specifier: 'catalog:'
+        version: 3.2.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-logs':
+        specifier: 'catalog:'
+        version: 3.2.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-trace':
+        specifier: 'catalog:'
+        version: 3.2.0(@opentelemetry/api@1.10.0)
       '@stomp/stompjs':
         specifier: 'catalog:'
         version: 7.5.0

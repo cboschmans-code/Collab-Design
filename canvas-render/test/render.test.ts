@@ -2,7 +2,8 @@ import { createNode, FIRST_PAGE, updateNodes, updatePage } from "@collab/canvas-
 import { writeFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import * as Y from "yjs";
-import { canvas, Eyes, graphicsProcesses, startService, startStorage } from "./service.js";
+import { canvas, startStorage } from "./samples.js";
+import { Eyes, graphicsProcesses, startService } from "./service.js";
 
 const RED = "#ff0000";
 const GREEN = "#00ff00";

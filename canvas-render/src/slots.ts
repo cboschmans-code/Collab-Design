@@ -6,10 +6,18 @@ export class Slots {
   readonly #waiting = new Set<() => void>();
 
   constructor(
-    count: number,
+    private readonly count: number,
     private readonly maxWaiting: number,
   ) {
     this.#free = count;
+  }
+
+  get waiting() {
+    return this.#waiting.size;
+  }
+
+  get used() {
+    return this.count - this.#free;
   }
 
   /** @param signal gives up the place in the line */

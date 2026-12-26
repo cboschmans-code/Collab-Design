@@ -59,7 +59,7 @@ sync/
     start.ts                    # telemetry first, then the service
     service.ts                  # wiring
     http.ts                     # WebSocket endpoint, /healthz, /readyz, /metrics
-    telemetry.ts  metrics.ts    # OpenTelemetry, and every metric of the service
+    metrics.ts                  # every metric of the service; the rest is in packages/node-telemetry
     domain/                     # pure logic, no I/O
       access.ts  closeCodes.ts  messages.ts  refusal.ts  session.ts  snapshotPolicy.ts
     application/

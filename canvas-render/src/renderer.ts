@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import { type Browser, chromium } from "playwright-core";
 import type { Config } from "./config.js";
+import { browserEnds, observe } from "./metrics.js";
 import { Refusal } from "./refusal.js";
 import type { RenderRequest } from "./request.js";
 import { ORIGIN, Site } from "./site.js";
@@ -21,6 +22,8 @@ export class Renderer {
   readonly #slots: Slots;
   #browser: Promise<Browser> | null = null;
   #isReady = false;
+  #isClosing = false;
+  readonly #stopObserving: () => void;
 
   private constructor(
     private readonly config: Config,
@@ -28,6 +31,10 @@ export class Renderer {
     private readonly log: Logger,
   ) {
     this.#slots = new Slots(config.RENDER_PAGES, config.RENDER_QUEUE);
+    this.#stopObserving = observe(() => ({
+      drawing: this.#slots.used,
+      waiting: this.#slots.waiting,
+    }));
   }
 
   static async start(config: Config, log: Logger): Promise<Renderer> {
@@ -53,6 +60,8 @@ export class Renderer {
   }
 
   async close() {
+    this.#isClosing = true;
+    this.#stopObserving();
     const browser = await this.#browser?.catch(() => null);
     await browser?.close();
   }
@@ -123,6 +132,7 @@ export class Renderer {
         (browser) => {
           this.#isReady = true;
           browser.on("disconnected", () => {
+            if (!this.#isClosing) browserEnds.add(1);
             if (this.#browser === starting) this.#forget();
           });
         },

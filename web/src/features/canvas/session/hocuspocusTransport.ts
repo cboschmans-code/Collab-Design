@@ -8,6 +8,7 @@ import { z } from "zod";
 import { createStore } from "zustand/vanilla";
 import type { AuthSession } from "@/shared/auth";
 import { deleteCanvasCopy, uuid7 } from "@/shared/lib";
+import { measure } from "@/shared/telemetry";
 import type { OnTransportEvent, SessionEnd, SyncTransport, TransportStatus } from "./transport";
 
 /** From the canvas sync doc. After any other code, the provider connects again by itself. */
@@ -66,6 +67,8 @@ export function hocuspocusTransport({
   let closed = false;
   let refusals = 0;
   let isFull = false;
+  /** What we wait for, and since when. */
+  let waiting: { name: "canvas open" | "canvas offline"; since: number } | null = null;
   /** Canvas sync takes one at a time. */
   let flushing: Promise<void> = Promise.resolve();
   const flushed = new Map<string, () => void>();
@@ -79,6 +82,8 @@ export function hocuspocusTransport({
     token: () => (refusals > 0 ? auth.refresh() : auth.token()),
     onSynced: () => {
       refusals = 0;
+      if (waiting) measure({ name: waiting.name, ms: Date.now() - waiting.since });
+      waiting = null;
       status.setState({ online: true });
       onEvent({ type: "synced" });
     },
@@ -87,8 +92,10 @@ export function hocuspocusTransport({
       isFull = reason === "limit.viewers";
     },
     onClose: ({ event }) => {
+      const { online } = status.getState();
       status.setState({ online: false });
       if (closed) return;
+      if (online) waiting = { name: "canvas offline", since: Date.now() };
       if (event.code === TOKEN_REFUSED && ++refusals > MAX_REFUSALS) return end("failed");
       const why = ENDS[event.code];
       if (why) end(isFull ? "full" : why);
@@ -179,6 +186,7 @@ export function hocuspocusTransport({
   return {
     status,
     connect() {
+      waiting = { name: "canvas open", since: Date.now() };
       void (async () => {
         if (copyName) {
           copy = new IndexeddbPersistence(copyName, doc);

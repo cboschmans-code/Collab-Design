@@ -1,6 +1,7 @@
 import { Client, ReconnectionTimeMode, type StompSubscription } from "@stomp/stompjs";
 import { createStore } from "zustand/vanilla";
 import type { AuthSession } from "../auth";
+import { measure } from "../telemetry";
 import type { Ack, LiveEvent } from "./events";
 
 interface Signals {
@@ -38,6 +39,8 @@ export class ChatSocket {
   };
   #failures = 0;
   #connectedBefore = false;
+  /** When the connection got lost, or null while there is one or we want none. */
+  #lostAt: number | null = null;
   #usedToken: string | undefined;
   #tokenRefused = false;
   #hidden: ReturnType<typeof setTimeout> | undefined;
@@ -153,6 +156,10 @@ export class ChatSocket {
     );
     for (const [destination, topic] of this.#topics) this.#subscribe(destination, topic);
     this.status.setState({ online: true });
+    if (this.#lostAt !== null) {
+      measure({ name: "chat offline", ms: Date.now() - this.#lostAt });
+      this.#lostAt = null;
+    }
     if (this.#connectedBefore) this.#emit("reconnected", undefined);
     this.#connectedBefore = true;
   }
@@ -175,6 +182,8 @@ export class ChatSocket {
 
   #closed(event: CloseEvent) {
     this.#failures++;
+    if (!this.#client.active) this.#lostAt = null;
+    else if (this.status.getState().online) this.#lostAt = Date.now();
     this.status.setState({ online: false });
     // The user has more tabs open than allowed. Coming back at once would close the next one.
     if (event.reason === "TOO_MANY_SESSIONS") void this.#client.deactivate();

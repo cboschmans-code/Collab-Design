@@ -30,6 +30,11 @@ spec:
           - path: /ws/canvas
             pathType: Prefix
             backend: { service: { name: collab-sync, port: { name: http } } }
+          {{- if .Values.ingress.browserTelemetry }}
+          - path: /otel
+            pathType: Prefix
+            backend: { service: { name: otel-collector, port: { number: 4319 } } }
+          {{- end }}
           - path: /
             pathType: Prefix
             backend: { service: { name: collab-web, port: { name: http } } }
