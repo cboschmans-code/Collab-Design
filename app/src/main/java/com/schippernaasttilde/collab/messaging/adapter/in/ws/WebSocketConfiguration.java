@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.ws;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +24,13 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
   /** 40,000 characters, each written as a JSON escape, and the rest of the frame. */
   private static final int MAX_MESSAGE_BYTES = 256 * 1024;
+
+  /**
+   * For how many destinations the broker remembers who listens. Each connection has two of its own.
+   * With more destinations than this (Spring: 1,024), it searches all connections at every event,
+   * and falls behind by many seconds.
+   */
+  private static final int REMEMBERED_DESTINATIONS = 50_000;
 
   private static final int SEND_BUFFER_BYTES = 512 * 1024;
   private static final int SEND_TIME_MS = 10_000;
@@ -51,15 +57,6 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
     this.heartbeatMs = heartbeatMs;
   }
 
-  /** Tomcat refuses frames over 8 KB by default. There is no container in tests with a mock. */
-  @Autowired
-  void allowLongMessages(jakarta.servlet.ServletContext servlets) {
-    if (servlets.getAttribute(jakarta.websocket.server.ServerContainer.class.getName())
-        instanceof jakarta.websocket.server.ServerContainer container) {
-      container.setDefaultMaxTextMessageBufferSize(MAX_MESSAGE_BYTES);
-    }
-  }
-
   @Override
   public void registerStompEndpoints(StompEndpointRegistry registry) {
     registry.addEndpoint("/ws/chat").setAllowedOrigins(allowedOrigin);
@@ -71,6 +68,7 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
   public void configureMessageBroker(MessageBrokerRegistry registry) {
     registry.setApplicationDestinationPrefixes("/app");
     registry.setPreservePublishOrder(true);
+    registry.setCacheLimit(REMEMBERED_DESTINATIONS);
     registry
         .enableSimpleBroker("/topic", "/queue")
         .setHeartbeatValue(new long[] {heartbeatMs, heartbeatMs})
@@ -90,6 +88,16 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
         .setSendTimeLimit(SEND_TIME_MS)
         .addDecoratorFactory(handler ->
             new WebSocketHandlerDecorator(handler) {
+              /**
+               * Tomcat reserves room for the longest message that it hands over in one piece, for
+               * every connection: half a megabyte each. In parts, 8 KB is enough. Spring's STOMP
+               * decoder puts them together again, up to the size limit above.
+               */
+              @Override
+              public boolean supportsPartialMessages() {
+                return true;
+              }
+
               @Override
               public void afterConnectionEstablished(WebSocketSession session) throws Exception {
                 sessions.opened(session);

@@ -4,7 +4,7 @@ import type { LiveEvent } from "@/shared/realtime";
 import { workspacesKeys } from "@/features/workspaces";
 import { addMessage, changeMessage, setReaction } from "./cache";
 import { chatKeys } from "./keys";
-import { setPresence, setTyping, stopTyping } from "./store";
+import { changePresence, setTyping, stopTyping } from "./store";
 
 const REMEMBERED_EVENTS = 1_000;
 const MAX_UNREAD = 99;
@@ -127,7 +127,7 @@ function apply(
       break;
     }
     case "presence.changed":
-      setPresence(event.data.userId, event.data.status);
+      changePresence(event.data.changes);
       break;
     case "access.revoked":
       if (event.data.channelId) forgetChannel(queryClient, event.data.channelId);

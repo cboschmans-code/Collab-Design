@@ -48,6 +48,7 @@ collab/
     recordings/                      # requests of sync to the app, checked by the tests of both
   sync/                              # Node canvas sync service (TypeScript)
   canvas-render/                     # Node service that draws thumbnails and exports (TypeScript)
+  load/                              # Load test of chat, against the running stack (TypeScript)
   web/                               # React + TypeScript frontend (Vite)
   packages/
     api-client/                      # TypeScript client generated from contracts/openapi

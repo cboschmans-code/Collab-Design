@@ -90,7 +90,8 @@ jib {
     container {
         ports = listOf("8080", "8081")
         user = "10001:10001"
-        jvmFlags = listOf("-XX:MaxRAMPercentage=75")
+        // The rest is for what is not on the heap: about 450 MB at 1,000 connections.
+        jvmFlags = listOf("-XX:MaxRAMPercentage=60")
         creationTime = "USE_CURRENT_TIMESTAMP"
     }
 }

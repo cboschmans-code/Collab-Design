@@ -15,7 +15,8 @@ app:
   replicas: 2
   resources:
     requests: { cpu: 500m, memory: 1Gi }
-    limits: { memory: 1Gi }
+    # An instance with 1,000 chat connections uses about 1.5 GB; with 1Gi it is killed.
+    limits: { memory: 2Gi }
   autoscaling:
     enabled: false
     minReplicas: 2

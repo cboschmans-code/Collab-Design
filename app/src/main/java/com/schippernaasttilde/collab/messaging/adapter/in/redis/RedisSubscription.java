@@ -6,11 +6,13 @@ import io.lettuce.core.RedisConnectionStateListener;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -29,10 +31,11 @@ class RedisSubscription implements DisposableBean {
 
   private static final Logger LOG = LoggerFactory.getLogger(RedisSubscription.class);
   private static final long CONFIRM_MS = 1_000;
+  private static final int LANES = 4;
 
   interface Listener {
 
-    /** One at a time, in the order of arrival. */
+    /** In the order of arrival for each channel, but different channels at the same time. */
     void onMessage(String channel, String message);
 
     /** Messages may have been missed. */
@@ -41,9 +44,18 @@ class RedisSubscription implements DisposableBean {
 
   private final LettuceConnectionFactory redis;
   private final Set<String> channels = ConcurrentHashMap.newKeySet();
-  private final ExecutorService deliveries =
-      Executors.newSingleThreadExecutor(
-          Thread.ofPlatform().name("live-fan-out").daemon().factory());
+
+  /**
+   * Each Redis channel always has the same one of these threads, which keeps its order. A single
+   * thread for all took two to three times as long for most events on instances that just started.
+   */
+  private final List<ExecutorService> deliveries =
+      IntStream.range(0, LANES)
+          .mapToObj(it ->
+              Executors.newSingleThreadExecutor(
+                  Thread.ofPlatform().name("live-fan-out-" + it).daemon().factory()))
+          .toList();
+
   private volatile StatefulRedisPubSubConnection<String, String> connection;
   private volatile Listener listener;
   private boolean connectedBefore;
@@ -114,7 +126,7 @@ class RedisSubscription implements DisposableBean {
         new RedisPubSubAdapter<>() {
           @Override
           public void message(String channel, String message) {
-            deliver(() -> listener.onMessage(channel, message));
+            deliver(channel, () -> listener.onMessage(channel, message));
           }
         });
     // Called for later connections only: this one is open already.
@@ -123,7 +135,7 @@ class RedisSubscription implements DisposableBean {
           @Override
           public void onRedisConnected(
               RedisChannelHandler<?, ?> handler, java.net.SocketAddress address) {
-            deliver(listener::onReconnect);
+            deliver("", listener::onReconnect);
           }
         });
     connection = created; // before reading the set, so that no new name falls in between
@@ -131,19 +143,21 @@ class RedisSubscription implements DisposableBean {
       created.sync().subscribe(channels.toArray(String[]::new));
     }
     if (connectedBefore) {
-      deliver(listener::onReconnect);
+      deliver("", listener::onReconnect);
     }
     connectedBefore = true;
   }
 
-  private void deliver(Runnable delivery) {
-    deliveries.execute(() -> {
-      try {
-        delivery.run();
-      } catch (RuntimeException e) {
-        LOG.error("Could not deliver a live event", e);
-      }
-    });
+  private void deliver(String channel, Runnable delivery) {
+    deliveries
+        .get(Math.floorMod(channel.hashCode(), LANES))
+        .execute(() -> {
+          try {
+            delivery.run();
+          } catch (RuntimeException e) {
+            LOG.error("Could not deliver a live event", e);
+          }
+        });
   }
 
   @Override
@@ -152,6 +166,6 @@ class RedisSubscription implements DisposableBean {
     if (current != null) {
       current.close();
     }
-    deliveries.shutdownNow();
+    deliveries.forEach(ExecutorService::shutdownNow);
   }
 }

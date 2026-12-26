@@ -26,7 +26,10 @@ export type LiveEvent = { id: string; ts: string } & (
       type: "unread.changed";
       data: { channelId: string; unreadCount: number; mentionCount: number };
     }
-  | { type: "presence.changed"; data: { userId: string; status: PresenceStatus | "offline" } }
+  | {
+      type: "presence.changed";
+      data: { changes: { userId: string; status: PresenceStatus | "offline" }[] };
+    }
   | {
       type: "channel.activity";
       data: {

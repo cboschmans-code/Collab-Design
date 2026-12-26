@@ -233,7 +233,7 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | `channel.updated` | Channel DTO |
 | `channel.member-joined`, `channel.member-left` | `{ channelId, userId }` |
 | `unread.changed` | `{ channelId, unreadCount, mentionCount }` |
-| `presence.changed` | `{ userId, status }` |
+| `presence.changed` | `{ changes: [{ userId, status }] }`: everything that changed in the last second |
 | `notification.created` | Notification DTO of the Worker’s API, on `/user/queue/events`. Published by the Worker |
 | `resync` | `{}` on /user/queue/events: the instance was cut off from Redis and may have missed events. Fetch again what is open, as after a reconnect |
 | `access.revoked` | `{ channelId? , workspaceId? }`; the client drops that channel or workspace |
@@ -360,7 +360,7 @@ Messaging listens to:
 Each app instance keeps an in-memory map of its connected users and the channels they belong to.
 
 1. When a user connects, the instance loads their channel ids and subscribes to `chat:channel:{id}` for each channel not already subscribed, plus `chat:user:{userId}`. It unsubscribes when the last local user of a channel disconnects. Membership changes update the map.
-2. On a Redis message for a channel, the instance forwards it to local subscribers of `/topic/channels/{id}` (full event) and sends a `channel.activity` to each local member’s `/user/queue/events` (for unread badges), skipping the author. Messages for a user are sent once per connection, so that every tab and device gets them.
+2. On a Redis message for a channel, the instance forwards it to local subscribers of `/topic/channels/{id}` (full event) and sends a `channel.activity` to each local member’s `/user/queue/events` (for unread badges), skipping the author. Messages for a user are sent once per connection, so that every tab and device gets them. Four threads deliver, and each Redis channel always has the same one, so only the events of one channel or user keep their order.
 3. The sending instance does not deliver locally first; every delivery goes through Redis, so all instances follow one path. Events are sent to Redis after the commit, in order, by one background thread per instance, so that a slow Redis does not slow down sending. What waited more than 10 s is dropped: clients have fetched it by then.
 
 Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `GET /channels/{id}/messages?after=<last id seen>` after any WebSocket or Redis reconnect, and sort and de-duplicate by message id.
@@ -377,7 +377,8 @@ Redis pub/sub can drop messages during a reconnect. Clients therefore re-fetch `
 2. Messaging sets `presence:user:{userId}` (TTL 60 s) and updates `presence:ws:{wsId}` and `presence:workspaces` for each of the user’s workspaces (from the database, not the token, which may not list a new one yet). It publishes `presence.changed` on `presence:events:{wsId}` where that is news: everywhere when the status changed, otherwise only in workspaces where the user was not online yet.
 3. A scheduled job every 30 s (one instance at a time, ShedLock) removes users not seen for 60 s from `presence:ws:*` and publishes `offline` for them.
 4. Clients also send it when they open another workspace.
-5. `GET /api/v1/workspaces/{wsId}/presence` returns the current online list for the initial load.
+5. Each app instance collects the changes of a workspace for one second and sends them to its clients as one event. Otherwise a restart, after which many people come back at once, would cost a message for every pair of colleagues.
+6. `GET /api/v1/workspaces/{wsId}/presence` returns the current online list for the initial load.
 
 ## Configuration
 
@@ -413,7 +414,7 @@ A PostgreSQL outage stays an exception; `adapter.in.ws` turns it into the ack er
 | Redis unavailable | Messages are saved and acked, but live delivery stops. Readiness stays up; clients recover by re-fetching after reconnect. Presence and typing pause. |
 | Kafka unavailable | No effect on chat, and readiness stays up; events wait in the outbox and are sent later. |
 | Slow client | Spring’s per-session send buffer limit 512 KB and send time limit 10 s; beyond that the session is closed and the client reconnects and re-fetches. |
-| Instance shutdown | Graceful: stop accepting connections, close WebSockets with code 1012 (service restart), drain within 30 s. Clients reconnect to another instance. |
+| Instance shutdown | Graceful: stop accepting connections, close WebSockets with code 1012 (service restart), 100 per second and all within 12 s, then finish what runs. The gradual end keeps the other instances from getting everyone at once. Clients reconnect to another instance. |
 
 Ingress must allow WebSocket upgrades on `/ws/chat`, with an idle timeout above 30 s. No sticky sessions are needed.
 
@@ -430,12 +431,28 @@ Ingress must allow WebSocket upgrades on `/ws/chat`, with an idle timeout above 
 - **Module:** `@ApplicationModuleTest` with PostgreSQL and Redis Testcontainers; `auth` and `assets` APIs mocked. Assert `MessageCreated` is published with the right fields and only after commit.
 - **WebSocket integration:** two app instances in one test (two Spring contexts on random ports) sharing one Redis; a client on each; a message sent on instance A arrives on instance B in under 1 s. Cover reconnect and re-fetch, token expiry, and forbidden subscribe.
 - **Idempotency:** the same `clientId` sent twice creates one row and one event.
-- **Load (before launch):** Gatling or k6 with 2,000 connected clients and 50 messages/s across 200 channels; p95 send-to-delivery under 300 ms.
+- **Load (before launch):** `pnpm --filter @collab/load chat`, a Node harness against the running stack: 2,000 connected clients and 50 messages/s across 200 channels; p95 send-to-delivery under 300 ms. See “Load test” below.
+
+### Load test
+
+Each simulated person does what the web app does: connect, subscribe, fetch the first screens, report presence and mark as read. The clients come in within 15 s. Measured on 2026-12-26 on one computer with 8 cores, which also ran the clients and all servers; two instances of the app with 2 GB each. Times are p50 / p95 in ms.
+
+| Situation | Send to delivery | REST |
+| --- | --- | --- |
+| 10 workspaces, warm | 8 / 19 | 9 / 20 |
+| All 2,000 in one workspace, warm | 5 / 14 | 6 / 15 |
+| 10 workspaces, both instances just started (4 runs) | 13–16 / 300–2,400 | 13 / 59 |
+| An instance is replaced meanwhile, with `DEPLOY=1` (2 runs) | 7–8 / 260–1,500 | 13–17 / 750–1,400 |
+
+- So the target is met, except in the first half minute of instances that just started and during a deploy. The computer was fully busy then, so repeat the test on the cluster before launch.
+- Every message arrived once in each case without a deploy, and events reached Kafka within a second. People who lost their connection in the deploy were back after 3–4 s, 95% within 9 s, and fetch what they missed.
+- When an instance disappears without a replacement, the other gets everyone at once, and messages take many seconds for up to half a minute. With more instances, each gets a smaller share.
+- An instance with 1,000 connections uses up to 1.6 GB, of which about 450 MB outside the heap. With a limit of 1 GB it was killed.
 
 ## Build and deploy
 
 - Code: `app/src/main/java/com/<company>/collab/messaging/` `in the hexagonal layout from the shared contracts doc; STOMP handlers and the interceptor in adapter.in.ws, Redis fan-out subscriptions in adapter.in.redis`.
-- Runs in the `app` role. Scale the app deployment with an HPA on CPU (70%) and a custom metric of WebSocket sessions per pod (target 1,000).
+- Runs in the `app` role, with a memory limit of 2 GB for 1,000 connections per pod. Scale the app deployment with an HPA on CPU (70%) and a custom metric of WebSocket sessions per pod (target 1,000).
 
 ## Open questions
 

@@ -11,6 +11,7 @@ import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
 import com.schippernaasttilde.collab.auth.domain.model.SessionId;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
+import com.schippernaasttilde.collab.messaging.application.view.PresenceView;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -23,6 +24,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -301,6 +303,26 @@ class LiveChatTests {
     }
   }
 
+  /** It arrives in parts, and no character may be cut in two. */
+  @Test
+  void takesLongMessages() throws Exception {
+    try (var client = connect(port, ada)) {
+      var text = "a" + "\uD83D\uDE00".repeat(19_999);
+      client.send(messages(), message(UUID.randomUUID(), text));
+      assertThat(client.acks(1).getFirst().body()).doesNotContain("error");
+      assertThat(
+              jdbc.sql("select text from messaging.messages where channel_id = ?")
+                  .param(channel)
+                  .query(String.class)
+                  .single())
+          .isEqualTo(text);
+    }
+    try (var client = connect(port, ada)) {
+      client.send(messages(), message(UUID.randomUUID(), "x".repeat(300_000)));
+      assertThat(client.closeCode()).isNotZero();
+    }
+  }
+
   @Test
   void letsNobodyInWithoutAToken() throws Exception {
     for (var header : List.of("x:y", "Authorization:Bearer nope", "Authorization:Basic x")) {
@@ -433,7 +455,11 @@ class LiveChatTests {
       waitUntilHandled(watcher, 2);
       join(other, ada);
       client.send("/app/presence", "{\"status\": \"online\"}");
-      assertThat(watcher.events("presence.changed", 2).getLast().<String>read("$.data.userId"))
+      assertThat(
+              watcher
+                  .events("presence.changed", 2)
+                  .getLast()
+                  .<String>read("$.data.changes[0].userId"))
           .isEqualTo(ada.toString());
       var list = rest("GET", grace, "/workspaces/" + other + "/presence", null);
       assertThat((List<String>) JsonPath.read(list, "$.items[*].status")).containsExactly("online");
@@ -450,11 +476,15 @@ class LiveChatTests {
       warmUp(client, watcher);
 
       client.send("/app/presence", "{\"status\": \"online\"}");
-      assertThat(watcher.event("presence.changed").<String>read("$.data.status"))
+      assertThat(watcher.event("presence.changed").<String>read("$.data.changes[0].status"))
           .isEqualTo("online");
       client.send("/app/presence", "{\"status\": \"online\"}");
       client.send("/app/presence", "{\"status\": \"away\"}");
-      assertThat(watcher.events("presence.changed", 2).getLast().<String>read("$.data.status"))
+      assertThat(
+              watcher
+                  .events("presence.changed", 2)
+                  .getLast()
+                  .<String>read("$.data.changes[0].status"))
           .isEqualTo("away");
       assertThat((List<String>) JsonPath.read(rest("GET", grace, list, null), "$.items[*].status"))
           .containsExactly("away");
@@ -465,11 +495,35 @@ class LiveChatTests {
 
       clock.ahead = Duration.ofSeconds(61);
       presence.expireStale();
-      assertThat(watcher.events("presence.changed", 3).getLast().<String>read("$.data.status"))
+      assertThat(
+              watcher
+                  .events("presence.changed", 3)
+                  .getLast()
+                  .<String>read("$.data.changes[0].status"))
           .isEqualTo("offline");
       assertThat((List<String>) JsonPath.read(rest("GET", grace, list, null), "$.items")).isEmpty();
       assertThat(watcher.events("typing")).as("once per 3 seconds").hasSize(1);
       assertThat(watcher.events("presence.changed")).hasSize(3);
+    }
+  }
+
+  @Test
+  void tellsInOneEventWhoCameTogether() throws Exception {
+    try (var watcher = connect(otherPort, grace)) {
+      watcher.subscribe("/topic/workspaces/" + workspace + "/presence");
+      waitUntilHandled(watcher, 1);
+      var colleagues = Stream.generate(this::member).limit(50).toList();
+      colleagues.forEach(it -> presence.heartbeat(it, PresenceView.Status.ONLINE));
+
+      await()
+          .untilAsserted(() ->
+              assertThat(
+                      watcher.events("presence.changed").stream()
+                          .flatMap(
+                              it -> it.<List<String>>read("$.data.changes[*].userId").stream()))
+                  .containsExactlyInAnyOrderElementsOf(
+                      colleagues.stream().map(UUID::toString).toList()));
+      assertThat(watcher.events("presence.changed")).hasSizeLessThan(10);
     }
   }
 

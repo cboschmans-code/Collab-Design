@@ -13,6 +13,7 @@ import io.lettuce.core.codec.RedisCodec;
 import io.lettuce.core.codec.StringCodec;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,9 @@ public class RateLimits implements DisposableBean {
    */
   private final AtomicReference<Long> pausedUntil = new AtomicReference<>(System.nanoTime());
 
+  /** So that an outage is one line in the log, and not one per request. */
+  private final AtomicBoolean failing = new AtomicBoolean();
+
   private StatefulRedisConnection<String, byte[]> connection;
   private ProxyManager<String> buckets;
 
@@ -78,9 +82,14 @@ public class RateLimits implements DisposableBean {
               .getProxy("collab:ratelimit:" + name + ":" + userId, () -> configuration)
               .tryConsumeAndReturnRemaining(1);
       pausedUntil.set(null);
+      if (failing.compareAndSet(true, false)) {
+        LOG.info("Limiting again");
+      }
     } catch (RuntimeException e) {
       pausedUntil.set(System.nanoTime() + PAUSE.toNanos());
-      LOG.warn("Limiting nothing for {}: {}", PAUSE, e.toString());
+      if (failing.compareAndSet(false, true)) {
+        LOG.warn("Limiting nothing until Redis answers: {}", e.toString());
+      }
       return;
     }
     if (!probe.isConsumed()) {

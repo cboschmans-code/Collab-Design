@@ -1,0 +1,7 @@
+# For the load test of chat: two instances of the app, each with the memory that the Helm chart gives.
+# docker compose -f compose.yaml -f deploy/local/load.compose.yaml up -d
+services:
+  app:
+    mem_limit: 2g
+    memswap_limit: 2g
+    deploy: { replicas: 2 }

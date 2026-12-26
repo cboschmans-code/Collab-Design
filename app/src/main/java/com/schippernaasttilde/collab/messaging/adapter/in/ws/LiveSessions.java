@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.LockSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -44,6 +45,14 @@ class LiveSessions {
 
   private static final CloseStatus RESTART = new CloseStatus(1012, "SERVICE_RESTART");
 
+  /**
+   * How many connections to end per second when this instance stops, and how long that may take.
+   * All at once, they would also come back at once, and nobody could chat for many seconds.
+   */
+  private static final int LEAVING = 100;
+
+  private static final Duration LEAVE = Duration.ofSeconds(12);
+
   private static final class Session {
     private final String id;
     private final WebSocketSession socket;
@@ -60,6 +69,7 @@ class LiveSessions {
   }
 
   private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+  private volatile boolean stopping;
   private final LiveFanOut fanOut;
   private final CheckChannelAccess access;
   private final MessageChannel fromClients;
@@ -87,7 +97,11 @@ class LiveSessions {
   }
 
   void opened(WebSocketSession socket) {
-    sessions.put(socket.getId(), new Session(socket, clock.instant()));
+    var session = new Session(socket, clock.instant());
+    sessions.put(session.id, session);
+    if (stopping) {
+      close(session, RESTART);
+    }
   }
 
   void closed(String sessionId) {
@@ -242,7 +256,13 @@ class LiveSessions {
   /** Before Spring closes them itself, with a code that does not say to come back. */
   @EventListener
   void on(ContextClosedEvent event) {
-    sessions.values().forEach(it -> close(it, RESTART));
+    stopping = true;
+    var leaving = List.copyOf(sessions.values());
+    var pause = LEAVE.dividedBy(Math.max(leaving.size(), (int) (LEAVE.toSeconds() * LEAVING)));
+    for (var it : leaving) {
+      close(it, RESTART);
+      LockSupport.parkNanos(pause.toNanos());
+    }
   }
 
   private List<Session> ofUser(UUID userId) {

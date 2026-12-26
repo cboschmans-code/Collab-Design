@@ -21,10 +21,16 @@ export const useChatStore = create<ChatState>(() => ({
   drafts: {},
 }));
 
-export function setPresence(userId: string, status: PresenceStatus | "offline") {
+export function changePresence(changes: { userId: string; status: PresenceStatus | "offline" }[]) {
   useChatStore.setState(({ presence }) => {
-    const { [userId]: _, ...others } = presence;
-    return { presence: status === "offline" ? others : { ...others, [userId]: status } };
+    const statuses = new Map([
+      ...Object.entries(presence),
+      ...changes.map((it) => [it.userId, it.status] as const),
+    ]);
+    const online = [...statuses].filter(
+      (it): it is [string, PresenceStatus] => it[1] !== "offline",
+    );
+    return { presence: Object.fromEntries(online) };
   });
 }
 

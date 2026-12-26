@@ -13,11 +13,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,6 +30,7 @@ import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MimeTypeUtils;
 import tools.jackson.databind.JsonNode;
@@ -53,6 +56,10 @@ public class LiveFanOut implements RedisSubscription.Listener {
   private record Activity(
       UUID channelId, UUID messageId, UUID threadRootId, UUID authorId, boolean mentionsYou) {}
 
+  private record PresenceChange(String userId, String status) {}
+
+  private record PresenceChanges(List<PresenceChange> changes) {}
+
   private static final class LocalUser {
     private int sessions;
     private final Set<UUID> channels = new LinkedHashSet<>();
@@ -72,6 +79,9 @@ public class LiveFanOut implements RedisSubscription.Listener {
   private final Map<String, Integer> needed = new HashMap<>();
 
   private final Map<UUID, LocalUser> users = new HashMap<>(); // guarded by this
+
+  /** The latest status of each user, for each workspace. Guarded by itself. */
+  private final Map<String, Map<String, String>> presence = new HashMap<>();
 
   LiveFanOut(
       RedisSubscription subscription,
@@ -218,7 +228,12 @@ public class LiveFanOut implements RedisSubscription.Listener {
       followMembership(id, envelope);
       measure(envelope);
     } else if (channel.startsWith(PRESENCE)) {
-      send("/topic/workspaces/" + channel.substring(PRESENCE.length()) + "/presence", message);
+      var data = json.readTree(message).path("data");
+      synchronized (presence) {
+        presence
+            .computeIfAbsent(channel.substring(PRESENCE.length()), it -> new LinkedHashMap<>())
+            .put(data.path("userId").asString(), data.path("status").asString());
+      }
     } else if (channel.equals(ACCESS_CHANGED)) {
       var change = json.readTree(message);
       var userId = uuid(change, "userId");
@@ -227,6 +242,28 @@ public class LiveFanOut implements RedisSubscription.Listener {
     } else {
       LOG.warn("Nobody handles {}", channel);
     }
+  }
+
+  /**
+   * All changes of a second in one event. When a thousand colleagues come back at once, for example
+   * after a restart, one event for each of them to all others would be a million.
+   */
+  @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.SECONDS)
+  void sendPresence() {
+    Map<String, Map<String, String>> collected;
+    synchronized (presence) {
+      collected = Map.copyOf(presence);
+      presence.clear();
+    }
+    collected.forEach((workspace, statuses) -> {
+      var changes =
+          statuses.entrySet().stream()
+              .map(it -> new PresenceChange(it.getKey(), it.getValue()))
+              .toList();
+      send(
+          "/topic/workspaces/" + workspace + "/presence",
+          envelope("presence.changed", new PresenceChanges(changes)));
+    });
   }
 
   /** Every client on this instance may have missed events, and has to fetch them. */
@@ -287,15 +324,18 @@ public class LiveFanOut implements RedisSubscription.Listener {
               .filter(it -> !it.equals(author))
               .toList();
     }
+    if (members.isEmpty()) {
+      return;
+    }
+    // Written once for all, because a channel can have hundreds of members.
+    var messageId = uuid(message, "id");
+    var rootId = root.isString() ? UUID.fromString(root.asString()) : null;
+    var forMentioned =
+        envelope("channel.activity", new Activity(channelId, messageId, rootId, author, true));
+    var forOthers =
+        envelope("channel.activity", new Activity(channelId, messageId, rootId, author, false));
     for (var user : members) {
-      var activity =
-          new Activity(
-              channelId,
-              uuid(message, "id"),
-              root.isString() ? UUID.fromString(root.asString()) : null,
-              author,
-              everyone || mentioned.contains(user.toString()));
-      sendToUser(user, envelope("channel.activity", activity));
+      sendToUser(user, everyone || mentioned.contains(user.toString()) ? forMentioned : forOthers);
     }
   }
 

@@ -9,7 +9,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `auth` is built.
 - `assets` is built.
 - `canvas` is built.
-- `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
+- `messaging` is built, except muting a channel, for which the spec has no endpoint. Its load test (`load/`) ran on one computer; repeat it on the cluster before launch.
 - `worker` is built.
 - `canvas-render/` is built, except telemetry.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
@@ -64,6 +64,7 @@ pnpm --filter @collab/sync exec vitest run <file> -t '<test name>'
 CRASH_ROUNDS=100 CONVERGE_ROUNDS=400 pnpm --filter @collab/sync test   # after changing how sync stores or relays; VERBOSE=1 shows the logs of the pods
 UPDATE_RECORDINGS=1 pnpm --filter @collab/sync exec vitest run contract   # after changing what sync sends to the app; then run CanvasFlowTests
 pnpm --filter @collab/sync load                   # load test, about a minute; run it alone. VIEWERS=100 adds viewers
+pnpm --filter @collab/load chat                   # load test of chat against the local stack, a minute; start it with deploy/local/load.compose.yaml (see there). Leaves its data behind. DEPLOY=1 replaces an instance meanwhile
 pnpm --filter @collab/canvas-render exec playwright-core install --only-shell chromium   # once, for its tests; they use the built web/render
 pnpm --filter @collab/web dev                     # http://localhost:5173, sends /api and /ws to the local stack
 pnpm --filter @collab/web e2e                     # Playwright, against the running local stack; first: pnpm --filter @collab/web exec playwright install chromium
@@ -130,6 +131,9 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Every `@KafkaListener` gets the shared retries and dead-letter topic from `KafkaListenerConfiguration`. Throw `PoisonRecordException` when a retry cannot help. Give each module its own consumer group per topic, and ignore record types it does not know.
 - `last_message_at` of a channel and the reply counts of a message are not in their JPA entities. They change with one SQL `update`, because optimistic locking would refuse people who post at the same moment. Repositories in `messaging` flush on save, because rows written over JDBC refer to the new one.
 - Tell connected clients something with `LiveEventBroadcaster`, never with `SimpMessagingTemplate`: every live event goes through Redis, also to clients of the same instance. A new event type is a record in `LiveEvent`, and belongs in the table in the Messaging doc.
+- Never raise the text buffer of the WebSocket container: Tomcat reserves it for every connection. Long frames arrive in parts (`supportsPartialMessages`), and the size limit of the transport applies to the whole.
+- An event to a whole workspace costs a message per colleague. If many people can cause it at once, collect it first, as `LiveFanOut.sendPresence` does.
+- After building the app image, recreate the worker too (`docker compose up -d`): `start` keeps the old image, and the worker sends part of the outbox.
 - `StompGate` lists the destinations clients may use; add new ones there. It must end a connection itself: what a `ChannelInterceptor` throws is only logged, because we have Spring handle the frames of a client in order.
 - `LiveChatTests` runs two instances of the app against one Redis. `StompClient` in the tests shows the frames and close codes a browser would get.
 - In SQL for `JdbcClient`, write array slices as `[1\\:20]`: Spring reads `:20` as a parameter.

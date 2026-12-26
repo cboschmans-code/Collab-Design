@@ -84,6 +84,12 @@ namastack:
       schema-name: modulith
       schema-initialization:
         enabled: false
+    polling:
+      # Each round takes this many keys (channels, for messages) per instance. With the default of 10
+      # keys per 2 s, events waited up to 15 s in the load test of chat.
+      batch-size: 200
+      fixed:
+        interval: 500ms
     retry:
       # Never give up. After the default of 3 retries, an event would never be sent.
       max-retries: 2147483647
