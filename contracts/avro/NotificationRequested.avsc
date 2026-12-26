@@ -35,6 +35,13 @@
       }
     },
     {
+      "name": "containerId",
+      "type": {
+        "type": "string",
+        "logicalType": "uuid"
+      }
+    },
+    {
       "name": "title",
       "type": "string"
     },

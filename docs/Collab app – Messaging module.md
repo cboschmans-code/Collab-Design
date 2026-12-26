@@ -46,6 +46,12 @@ public interface ChannelAccess {
     List<UUID> memberIds(UUID channelId);
 }
 
+// For the titles of notifications; no access check
+public interface ChannelDirectory {
+    record ChannelName(String name, boolean dm) {}
+    Optional<ChannelName> find(UUID channelId);
+}
+
 // Application events, @Externalized to collab.messages.v1 keyed by channelId
 public record MessageCreated(UUID eventId, Instant occurredAt, UUID workspaceId, UUID messageId, UUID channelId, UUID threadRootId,
         UUID authorId, String text, List<UUID> mentionedUserIds,
@@ -227,6 +233,7 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | `channel.member-joined`, `channel.member-left` | `{ channelId, userId }` |
 | `unread.changed` | `{ channelId, unreadCount, mentionCount }` |
 | `presence.changed` | `{ userId, status }` |
+| `notification.created` | Notification DTO of the Worker’s API, on `/user/queue/events`. Published by the Worker |
 | `resync` | `{}` on /user/queue/events: the instance was cut off from Redis and may have missed events. Fetch again what is open, as after a reconnect |
 | `access.revoked` | `{ channelId? , workspaceId? }`; the client drops that channel or workspace |
 | channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou } on /user/queue/events, for every new message in the caller’s channels by someone else. Clients ignore it for the channel they are viewing. It has its own `id` |

@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
+import com.schippernaasttilde.collab.messaging.ChannelDirectory.ChannelName;
 import com.schippernaasttilde.collab.messaging.application.port.in.CheckChannelAccess;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.PermissionCache;
@@ -11,6 +12,7 @@ import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceRole;
 import com.schippernaasttilde.collab.messaging.domain.repository.ChannelMemberRepository;
 import com.schippernaasttilde.collab.messaging.domain.service.ChannelAccessPolicy;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -70,6 +72,11 @@ class ChannelAccessService implements CheckChannelAccess {
     return members.findAll(new ChannelId(channelId)).stream()
         .map(it -> it.userId().value())
         .toList();
+  }
+
+  @Override
+  public Optional<ChannelName> nameOf(UUID channelId) {
+    return queries.nameOf(channelId);
   }
 
   @Override

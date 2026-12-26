@@ -1,14 +1,16 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.api;
 
 import com.schippernaasttilde.collab.messaging.ChannelAccess;
+import com.schippernaasttilde.collab.messaging.ChannelDirectory;
 import com.schippernaasttilde.collab.messaging.application.port.in.CheckChannelAccess;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
-class ChannelAccessAdapter implements ChannelAccess {
+class ChannelAccessAdapter implements ChannelAccess, ChannelDirectory {
 
   private final CheckChannelAccess access;
 
@@ -34,5 +36,10 @@ class ChannelAccessAdapter implements ChannelAccess {
   @Override
   public List<UUID> memberIds(UUID channelId) {
     return access.memberIds(channelId);
+  }
+
+  @Override
+  public Optional<ChannelName> find(UUID channelId) {
+    return access.nameOf(channelId);
   }
 }

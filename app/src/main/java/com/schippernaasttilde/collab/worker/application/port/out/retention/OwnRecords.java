@@ -10,5 +10,7 @@ public interface OwnRecords {
 
   int deleteProcessedEventsBefore(Instant cutoff);
 
+  int deleteSearchRemovalsBefore(Instant cutoff);
+
   void deleteWorkspace(UUID workspaceId);
 }

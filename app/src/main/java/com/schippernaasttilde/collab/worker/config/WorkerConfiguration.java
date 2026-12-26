@@ -1,7 +1,10 @@
 package com.schippernaasttilde.collab.worker.config;
 
 import com.schippernaasttilde.collab.worker.application.service.assetprocessing.AssetProcessingService;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifierService;
+import com.schippernaasttilde.collab.worker.application.service.push.PushDeliveryService;
 import com.schippernaasttilde.collab.worker.application.service.retention.RetentionService;
+import com.schippernaasttilde.collab.worker.application.service.search.SearchIndexingService;
 import com.schippernaasttilde.collab.worker.domain.service.retention.RetentionSchedule;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -13,8 +16,14 @@ import org.springframework.context.annotation.Profile;
 /** What only the worker role needs. */
 @Configuration(proxyBeanMethods = false)
 @Profile("worker")
-@EnableConfigurationProperties(WorkerProperties.class)
-@Import({AssetProcessingService.class, RetentionService.class})
+@EnableConfigurationProperties({WorkerProperties.class, PushProperties.class})
+@Import({
+  AssetProcessingService.class,
+  SearchIndexingService.class,
+  NotifierService.class,
+  PushDeliveryService.class,
+  RetentionService.class
+})
 class WorkerConfiguration {
 
   @Bean

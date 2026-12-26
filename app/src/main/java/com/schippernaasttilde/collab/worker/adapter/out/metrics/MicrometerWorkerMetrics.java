@@ -20,6 +20,9 @@ class MicrometerWorkerMetrics implements WorkerMetrics {
   private static final List<String> JOBS =
       List.of(
           "assets",
+          "search",
+          "notify",
+          "push",
           "retention-messages",
           "retention-files",
           "retention-documents",
@@ -27,7 +30,8 @@ class MicrometerWorkerMetrics implements WorkerMetrics {
           "retention-workspace",
           "retention-notifications",
           "retention-uploads",
-          "retention-processed-events");
+          "retention-processed-events",
+          "retention-search-removals");
 
   /** Not "job": Prometheus uses that label itself, and drops metrics that have it too. */
   private static final String TASK = "task";

@@ -2,12 +2,25 @@
 server:
   port: 8081
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # Replaces the list in application.yml. dlt replays dead letters.
+        include: health,info,metrics,modulith,dlt
+
 # See "Configuration" in the Worker module doc.
 collab:
+  push:
+    private-key: ${VAPID_PRIVATE_KEY}
+    subject: ${VAPID_SUBJECT}
   worker:
     tmp-dir: ${WORKER_TMP_DIR:/tmp/worker}
     concurrency:
       assets: ${WORKER_CONCURRENCY_ASSETS:3}
+      search: ${WORKER_CONCURRENCY_SEARCH:3}
+      notify: ${WORKER_CONCURRENCY_NOTIFY:3}
+      push: ${WORKER_CONCURRENCY_PUSH:3}
     clamd:
       host: ${CLAMD_HOST:clamav}
       port: ${CLAMD_PORT:3310}

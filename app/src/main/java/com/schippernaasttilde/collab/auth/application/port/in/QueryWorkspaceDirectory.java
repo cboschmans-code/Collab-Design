@@ -16,6 +16,8 @@ public interface QueryWorkspaceDirectory {
 
   boolean isUnderLegalHold(UUID workspaceId);
 
+  Optional<String> slugOf(UUID workspaceId);
+
   List<UserSummary> users(Collection<UUID> userIds);
 
   List<UUID> memberIds(UUID workspaceId);

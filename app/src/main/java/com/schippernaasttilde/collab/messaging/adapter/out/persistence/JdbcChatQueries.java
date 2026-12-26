@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.messaging.adapter.out.persistence;
 
+import com.schippernaasttilde.collab.messaging.ChannelDirectory.ChannelName;
 import com.schippernaasttilde.collab.messaging.ChannelVisibility;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelMemberView;
@@ -14,6 +15,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -146,6 +148,15 @@ class JdbcChatQueries implements ChatQueries {
             .param("viewer", viewer)
             .query(UUID.class)
             .list());
+  }
+
+  @Override
+  public Optional<ChannelName> nameOf(UUID channelId) {
+    return jdbc.sql("select name, kind from messaging.channels where id = ?")
+        .param(channelId)
+        .query((row, number) ->
+            new ChannelName(row.getString("name"), row.getString("kind").equals("DM")))
+        .optional();
   }
 
   @Override

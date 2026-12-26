@@ -16,6 +16,9 @@ public interface WorkspaceDirectory {
 
   boolean isUnderLegalHold(UUID workspaceId);
 
+  /** For links into the web app. Empty for a deleted workspace. */
+  Optional<String> slugOf(UUID workspaceId);
+
   /** Accepts at most 500 ids. */
   List<UserSummary> users(Collection<UUID> userIds);
 

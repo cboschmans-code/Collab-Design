@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
-import com.schippernaasttilde.collab.CollabApplication;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
 import com.schippernaasttilde.collab.auth.domain.model.SessionId;
@@ -42,14 +41,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -178,39 +174,17 @@ class WorkerFlowTests {
   }
 
   private ConfigurableApplicationContext startWorker() {
-    var environment = app.getEnvironment();
-    var arguments =
-        new ArrayList<>(
-            List.of(
-                "--COLLAB_ROLE=worker",
-                "--server.port=0",
-                "--management.server.port=0",
-                "--WORKER_TMP_DIR=" + scratch,
-                "--CLAMD_HOST=localhost",
-                "--CLAMD_PORT=" + clamav.getMappedPort(3310),
-                "--CLAMD_TIMEOUT=PT5S"));
-    for (var it :
-        List.of(
-            "REDIS_SENTINELS",
-            "REDIS_MASTER",
-            "KAFKA_BOOTSTRAP",
-            "SCHEMA_REGISTRY_URL",
-            "S3_ENDPOINT",
-            "S3_REGION",
-            "S3_ACCESS_KEY",
-            "S3_SECRET_KEY")) {
-      arguments.add("--" + it + "=" + environment.getProperty(it));
-    }
     Programs inTheImage = WorkerFlowTests::run;
-    return new SpringApplicationBuilder(CollabApplication.class)
-        .initializers(context -> {
-          var beans = (GenericApplicationContext) context;
-          beans.registerBean(
-              JdbcConnectionDetails.class, () -> app.getBean(JdbcConnectionDetails.class));
-          beans.registerBean(
-              "programsInTheImage", Programs.class, () -> inTheImage, it -> it.setPrimary(true));
-        })
-        .run(arguments.toArray(String[]::new));
+    return WorkerInstance.start(
+        app,
+        List.of(
+            "--WORKER_TMP_DIR=" + scratch,
+            "--CLAMD_HOST=localhost",
+            "--CLAMD_PORT=" + clamav.getMappedPort(3310),
+            "--CLAMD_TIMEOUT=PT5S"),
+        beans ->
+            beans.registerBean(
+                "programsInTheImage", Programs.class, () -> inTheImage, it -> it.setPrimary(true)));
   }
 
   private static Optional<String> run(List<String> command) {
@@ -290,6 +264,53 @@ class WorkerFlowTests {
     assertThat(keys(damaged)).isEmpty();
     assertThat(result(lying)).containsEntry("content_type", "application/octet-stream");
     assertThat(result(text)).containsEntry("content_type", "text/plain");
+  }
+
+  /** Avatars are not found; the file of a channel is, unless it was deleted during the scan. */
+  @Test
+  void makesFilesFindable() throws Exception {
+    var avatar = upload("me.txt", "text/plain", "me".getBytes());
+    var file = scan(ada);
+    var deleted = UUID.randomUUID();
+    jdbc.sql("insert into worker.search_removals values (?, now() + interval '1 minute')")
+        .param(deleted)
+        .update();
+    scan(deleted, ada);
+
+    await().until(() -> exists("worker.search_entries", file));
+    assertThat(result(avatar)).containsEntry("status", "READY");
+    assertThat(result(deleted)).containsEntry("status", "READY");
+    assertThat(
+            jdbc.sql("select title, author_id, kind from worker.search_entries where id = ?")
+                .param(file)
+                .query()
+                .singleRow())
+        .containsEntry("title", "plan.txt")
+        .containsEntry("author_id", ada)
+        .containsEntry("kind", "FILE");
+    assertThat(exists("worker.search_entries", avatar)).isFalse();
+    assertThat(exists("worker.search_entries", deleted)).isFalse();
+  }
+
+  private UUID scan(UUID uploader) {
+    return scan(UUID.randomUUID(), uploader);
+  }
+
+  private UUID scan(UUID id, UUID uploader) {
+    asset(id, workspace, uploader, "SCANNING", null);
+    records.send(
+        "collab.assets.v1",
+        id.toString(),
+        new AssetUploaded(
+            new EventHeader(UUID.randomUUID(), Instant.now(), workspace, uploader.toString()),
+            id,
+            AssetOwnerType.CHANNEL,
+            UUID.randomUUID(),
+            workspace + "/" + id + "/original",
+            "plan.txt",
+            "text/plain",
+            1L));
+    return id;
   }
 
   @Test
@@ -614,7 +635,10 @@ class WorkerFlowTests {
   }
 
   private UUID asset(UUID of, UUID uploader, String status, String deletedAt) {
-    var id = UUID.randomUUID();
+    return asset(UUID.randomUUID(), of, uploader, status, deletedAt);
+  }
+
+  private UUID asset(UUID id, UUID of, UUID uploader, String status, String deletedAt) {
     var folder = of + "/" + id + "/";
     s3.putObject(it -> it.bucket(UPLOADS).key(folder + "original"), RequestBody.fromString("x"));
     s3.putObject(it -> it.bucket(THUMBNAILS).key(folder + "256.webp"), RequestBody.fromString("x"));

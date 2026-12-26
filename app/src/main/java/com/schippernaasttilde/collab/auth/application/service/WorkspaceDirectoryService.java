@@ -39,6 +39,11 @@ class WorkspaceDirectoryService implements QueryWorkspaceDirectory {
   }
 
   @Override
+  public Optional<String> slugOf(UUID workspaceId) {
+    return workspaces.slugOf(workspaceId);
+  }
+
+  @Override
   public List<UserSummary> users(Collection<UUID> userIds) {
     return members.users(userIds);
   }

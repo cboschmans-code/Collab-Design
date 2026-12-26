@@ -2,15 +2,32 @@ package com.schippernaasttilde.collab.worker.application.port.in.assetprocessing
 
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import io.vavr.control.Either;
+import java.time.Instant;
 import java.util.UUID;
 
 public interface ProcessAsset {
 
   /**
    * @param contentType what the browser said it is
+   * @param uploadedBy null when unknown
    */
   record UploadedFile(
-      UUID workspaceId, UUID assetId, UUID ownerId, String objectKey, String contentType) {}
+      UUID workspaceId,
+      UUID assetId,
+      UUID ownerId,
+      String objectKey,
+      String contentType,
+      Owner owner,
+      String fileName,
+      UUID uploadedBy,
+      Instant uploadedAt) {
+
+    public enum Owner {
+      CHANNEL,
+      DOCUMENT,
+      USER
+    }
+  }
 
   /** Scans the file, makes thumbnails and reports the result. Can be repeated. */
   Either<WorkerError, Void> process(UploadedFile file);

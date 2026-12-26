@@ -8,6 +8,10 @@ public record RetentionSchedule(Duration softDelete, Duration notifications) {
 
   private static final Duration UPLOADS = Duration.ofHours(24);
   private static final Duration PROCESSED_EVENTS = Duration.ofDays(14);
+
+  /** Longer than an event can wait in a dead-letter topic. */
+  private static final Duration SEARCH_REMOVALS = Duration.ofDays(45);
+
   private static final Duration SHORTEST = Duration.ofDays(1);
 
   public RetentionSchedule {
@@ -26,6 +30,10 @@ public record RetentionSchedule(Duration softDelete, Duration notifications) {
 
   public Instant uploadedBefore(Instant now) {
     return now.minus(UPLOADS);
+  }
+
+  public Instant removedFromSearchBefore(Instant now) {
+    return now.minus(SEARCH_REMOVALS);
   }
 
   public Instant processedBefore(Instant now) {

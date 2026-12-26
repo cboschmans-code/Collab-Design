@@ -58,7 +58,7 @@ val openApiTasks = specs.map { spec ->
         generateApiTests = false
         generateModelTests = false
         typeMappings = mapOf("OffsetDateTime" to "Instant")
-        importMappings = mapOf("java.time.OffsetDateTime" to "java.time.Instant")
+        importMappings = mapOf("java.time.OffsetDateTime" to "java.time.Instant", "Instant" to "java.time.Instant")
         configOptions = mapOf(
             "configPackage" to "com.schippernaasttilde.contracts.$packageName.config",
             "interfaceOnly" to "true",

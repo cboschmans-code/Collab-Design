@@ -33,6 +33,13 @@ class JdbcOwnRecords implements OwnRecords {
   }
 
   @Override
+  public int deleteSearchRemovalsBefore(Instant cutoff) {
+    return jdbc.sql("delete from worker.search_removals where removed_at < ?")
+        .param(cutoff.atOffset(ZoneOffset.UTC))
+        .update();
+  }
+
+  @Override
   public void deleteWorkspace(UUID workspaceId) {
     jdbc.sql("delete from worker.search_entries where workspace_id = ?")
         .param(workspaceId)

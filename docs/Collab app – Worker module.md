@@ -17,8 +17,8 @@ Not in scope: email notifications, full-text search inside uploaded files (only 
 | Direction | Party | How | For |
 | --- | --- | --- | --- |
 | Consumes | `collab.messages.v1`, `collab.canvas.v1`, `collab.assets.v1`, `collab.workspaces.v1`, `collab.notifications.v1` | Spring Kafka | All jobs |
-| Publishes | `collab.notifications.v1`, `collab.jobs-results.v1` | `KafkaTemplate` (direct, after the job’s own transaction) | Push requests, job results |
-| Calls | `auth`, `messaging` (`ChannelAccess`, MessagingRetention), `canvas` (`DocumentAccess`, `CanvasRetention`), `assets` (`AssetsApi`, `AssetRetention`) | In process | Access filtering, retention |
+| Publishes | `collab.notifications.v1`, `collab.jobs-results.v1` | `KafkaTemplate` (direct, after the job’s own changes are committed) | Push requests, job results |
+| Calls | `auth`, `messaging` (`ChannelAccess`, `ChannelDirectory`, `MessagingRetention`), `canvas` (`DocumentAccess`, `CanvasRetention`), `assets` (`AssetsApi`, `AssetRetention`) | In process | Access filtering, retention |
 | Calls | PostgreSQL `worker` schema | JPA, `JdbcClient` | Search index, notifications |
 | Calls | Redis | Lettuce | Presence check, `notification.created` on `chat:user:{userId}` |
 | Calls | Object storage | AWS SDK v2 | Read uploads, write thumbnails and exports, purge |
@@ -32,13 +32,13 @@ Not in scope: email notifications, full-text search inside uploaded files (only 
 
 | Job | Consumer group or schedule | Input | Output |
 | --- | --- | --- | --- |
-| Search indexer | `collab-worker-search` | Message, canvas and workspace events | `search_entries` rows |
-| Notifier | `collab-worker-notify` | `MessageCreated` | `notifications` rows, Redis live event, `NotificationRequested` |
+| Search indexer | `collab-worker-search` | Message, canvas, asset and workspace events | `search_entries` rows |
+| Notifier | `collab-worker-notify` | `MessageCreated`, `DocumentShared` | `notifications` rows, Redis live event, `NotificationRequested` |
 | Push sender | `collab-worker-push` | `NotificationRequested` | Web push |
 | Asset processor | `collab-worker-assets` | `AssetUploaded` | Scan, metadata, thumbnails, `AssetProcessed`, file-name index entry |
 | Canvas renderer | `collab-worker-canvas` | `CanvasUpdated`, `ExportRequested` | Thumbnails, exports, `ThumbnailCreated`, `ExportCompleted` |
 | Retention | Daily 02:30 Europe/Brussels, ShedLock | Module retention APIs | Purged rows and objects |
-| Clean-up | Hourly, ShedLock | Stale uploads, old `processed_events` | Deleted rows |
+| Clean-up | Hourly, ShedLock | Stale uploads, old `processed_events` and `search_removals` | Deleted rows |
 
 ## Domain model and ports
 
@@ -63,11 +63,11 @@ Most of what goes wrong here is infrastructure (ClamAV, the render service, push
 public sealed interface WorkerError {
     sealed interface InvalidInput extends WorkerError {
         record InvalidQuietHours() implements InvalidInput {}        // needs both start and end
-        record InvalidPushSubscription() implements InvalidInput {}
+        record InvalidPushSubscription() implements InvalidInput {}  // also when it is not of a known push service
         record InvalidSearchQuery() implements InvalidInput {}
     }
     record InvalidRequest(List<InvalidInput> errors) implements WorkerError {} // the failed Validation, as one Left
-    record NotPermitted() implements WorkerError {}
+    record WorkspaceNotFound() implements WorkerError {}                       // or the caller is no member
     record SourceObjectMissing(String objectKey) implements WorkerError {}
 }
 ```
@@ -77,7 +77,7 @@ public sealed interface WorkerError {
 - `NotificationKindPolicy` – DM beats mention beats thread reply; builds title, body (200 chars) and link.
 - `PushPolicy` – push or not, from presence, settings, quiet hours (in the user’s time zone) and throttling state.
 - `SearchTextBuilder` – replaces mentions with names and trims document text to 100 KB.
-- `SnippetSanitizer` – keeps only `<mark>` in snippets.
+- `SnippetSanitizer` – snippets of at most 200 characters, in which `<mark>` is only ever ours: the same words in the text itself are removed. A snippet is text, not HTML, so nothing is escaped.
 - `RetentionSchedule` – cutoff dates from the rules table.
 
 ### Application services (inbound ports)
@@ -93,7 +93,7 @@ public sealed interface WorkerError {
 | `RenderCanvas` | `thumbnail(CanvasUpdated)`, `export(ExportRequested)` | `CanvasRenderService` |
 | `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
 
-Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, except retention, which has no expected failures; `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
+Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, except retention, indexing, notifying and push delivery, which have no expected failures; `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
 
 ### Outbound ports and adapters
 
@@ -101,7 +101,7 @@ Results follow the shared contracts: jobs and commands return `Either<WorkerErro
 | --- | --- |
 | `SearchIndex` (upsert, delete, query with ACL filter) | `adapter.out.persistence` (PostgreSQL full text); later an OpenSearch adapter behind the same port |
 | `NotificationRepository`, `PushSubscriptionRepository`, `NotificationSettingsRepository`, `ProcessedEvents` | `adapter.out.persistence` |
-| `PresenceLookup`, `PushThrottle`, `LiveNotifier`, `RenderThrottle` | `adapter.out.redis` |
+| `PresenceLookup`, `PushThrottle`, `LiveNotifier`, `RenderThrottle` | `adapter.out.redis`. Without Redis everyone counts as away and nothing is throttled |
 | `PushGateway` | `adapter.out.webpush` |
 | `VirusScanner` | `adapter.out.clamav` (clamd `INSTREAM`) |
 | `ContentTypeDetector` | `adapter.out.tika` |
@@ -113,9 +113,10 @@ Results follow the shared contracts: jobs and commands return `Either<WorkerErro
 | `OwnRecords` (clean-up of the `worker` schema) | `adapter.out.persistence` |
 | `JobResultPublisher`, `NotificationRequestPublisher` | `adapter.out.kafka` (Avro) |
 | `ReadableContainers` | `adapter.out.modules` → `messaging.ChannelAccess`, `canvas.DocumentAccess` |
+| `ChannelNames` | `adapter.out.modules` → `messaging.ChannelDirectory` |
 | `CanvasSnapshots` | `adapter.out.modules` → `canvas` module API |
 | `ModuleRetention` | `adapter.out.modules` → `MessagingRetention`, `CanvasRetention`, `AssetRetention` |
-| `Workspaces` (legal holds, deleted workspaces), `UserDirectory`, `AuditTrail` | `adapter.out.modules` → `auth` |
+| `Workspaces` (legal holds, deleted workspaces), `WorkspaceMembers` (membership and slug), `UserDirectory`, `AuditTrail` | `adapter.out.modules` → `auth` |
 
 Inbound adapters: `adapter.in.kafka` (one listener class per consumer group, `@Profile("worker")`, mapping Avro records to commands), `adapter.in.scheduling` (retention and clean-up, ShedLock, `worker` role), `adapter.in.web` (search and notification APIs, `app` role).
 
@@ -146,8 +147,16 @@ create table search_entries (
                   setweight(to_tsvector('simple', worker.f_unaccent(coalesce(body,''))), 'B')) stored
 );
 create index on search_entries using gin (tsv);
-create index on search_entries using gin (title gin_trgm_ops);
+create index on search_entries using gin (worker.f_unaccent(title) gin_trgm_ops);
 create index on search_entries (workspace_id, kind, created_at desc);
+create index on search_entries (workspace_id, created_at desc);
+create index on search_entries (container_id);
+
+-- What was deleted, so that an event that arrives late does not bring it back.
+create table search_removals (
+  id          uuid primary key,                -- of a message, document, file or workspace
+  removed_at  timestamptz not null             -- the time of the event
+);
 ```
 
 The `simple` configuration (no stemming) is used because chat at the company mixes Dutch, French and English. `unaccent` needs an immutable wrapper function for the generated column; the migration defines `worker.f_unaccent(text)`.
@@ -162,11 +171,13 @@ The `simple` configuration (no stemming) is used because chat at the company mix
 | `CanvasUpdated` | Upsert a `DOCUMENT` entry with `title` and `plainText` if `snapshotVersion` is newer |
 | `DocumentDeleted` | Delete the entry and `FILE` entries whose container is the document |
 | Asset processed clean (in the asset processor) | Upsert a `FILE` entry with the file name. Not for avatars (`ownerType = USER`): they belong to no channel or document |
-| `AssetDeleted` | Delete the entry |
+| `AssetDeleted` | Delete the entry. Files that the retention job purges were deleted before |
 | `ChannelChanged` (archived) | No change; archived channels stay searchable |
 | `WorkspaceDeleted` | Delete all entries of the workspace |
 
 Upserts use `insert ... on conflict (id) do update ... where search_entries.source_version < excluded.source_version`, so replays and reordering are harmless.
+
+Every deletion is also recorded in `search_removals`. An upsert whose event is older than the removal of the entry, its container or its workspace does nothing. Without this, a `MessageCreated` that is replayed from the dead-letter topic, or a scan that ends after the file was deleted, would make deleted content findable again. The records are kept for 45 days, longer than the topics and their dead-letter topics.
 
 ### Query API
 
@@ -174,12 +185,12 @@ Served by the `app` deployment from `worker.web`; spec in `contracts/openapi/wor
 
 `GET /api/v1/workspaces/{wsId}/search?q=&kind=&containerId=&authorId=&before=&after=&cursor=&limit=`
 
-1. Check the caller is a workspace member.
+1. Check the caller is a workspace member. If not: 404 `WORKSPACE_NOT_FOUND`, as everywhere.
 2. Get readable containers: `ChannelAccess.readableChannelIds(user, ws)` and `DocumentAccess.readableDocumentIds(user, ws)` (both cached 60 s).
-3. Query `search_entries` with `tsv @@ websearch_to_tsquery('simple', f_unaccent(:q))` and `container_id = any(:readable)`, ranked by `ts_rank_cd` then newest. For queries under 3 characters, or with no full-text hits for `FILE`, fall back to trigram similarity on `title`.
-4. Return `{ items: [{ kind, id, containerId, title, snippet, authorId, createdAt }], nextCursor }`. Snippets come from `ts_headline` with `<mark>` tags, max 200 characters; the client renders only `<mark>`.
+3. Query `search_entries` with `tsv @@ websearch_to_tsquery('simple', f_unaccent(:q))` and `container_id = any(:readable)`, ranked by `ts_rank_cd` then newest. Entries whose `title` contains the query match too, and so do files with a similar name (trigram word similarity). For queries under 3 characters, a word in the `title` must start with the query. They rank below full-text hits. Of each of the two, only the newest 5,000 matches are ranked: a common word matches most of the index, and ranking all of that takes seconds. The full-text parser takes `invoice-2026.pdf` for one word, so a search for `invoice` would not find that file.
+4. Return `{ items: [{ kind, id, containerId, title, snippet, authorId, createdAt }], nextCursor }`. Snippets come from `ts_headline` with `<mark>` tags, max 200 characters; the client renders only `<mark>`. The query has 1 to 200 characters. The cursor holds the rank, time and id of the last item.
 
-Target: p95 under 300 ms with 5 million entries. If that slips, the OpenSearch switch replaces step 3 only.
+Target: p95 under 300 ms with 5 million entries. If that slips, the OpenSearch switch replaces step 3 only. PostgreSQL must plan each search anew (`plan_cache_mode = force_custom_plan`): the plan it would reuse works out the search words again for every row.
 
 ## Notifications
 
@@ -193,9 +204,9 @@ create table notifications (
   workspace_id  uuid not null,
   user_id       uuid not null,
   kind          text not null check (kind in ('MENTION','DM','THREAD_REPLY','DOC_SHARED')),
-  title         text not null,               -- "Ada in #design"
+  title         text not null,               -- "Ada in #design"; "Ada" for a DM
   body          text not null,               -- first 200 chars, mentions resolved
-  link          text not null,               -- app path, e.g. /w/{slug}/c/{channelId}/m/{messageId}
+  link          text not null,               -- a route of the web app, e.g. /w/{slug}/c/{channelId}?m={messageId}
   source_event_id uuid not null,
   read_at       timestamptz,
   created_at    timestamptz not null default now(),
@@ -236,18 +247,24 @@ create table processed_events (
 2. For each id in `notifyUserIds`: decide the kind (DM beats mention beats thread reply) and insert a `notifications` row; the unique key makes replays harmless.
 3. Publish `notification.created` on Redis `chat:user:{userId}` so open clients update the bell at once.
 4. If `presence:user:{userId}` is missing or `away`, publish `NotificationRequested` to `collab.notifications.v1`.
-5. Record `processed_events` in the same transaction as steps 1–2, and publish steps 3–4 after commit.
+5. Record `processed_events`, last. If the Worker stops halfway, the event is handled again: step 2 finds the rows that exist, and the push sender recognises their ids. With the record in the transaction of step 2, those pushes would never be sent.
+
+A link has the form `/w/{slug}/c/{channelId}?m={messageId}`, with `thread={rootId}&` before `m` for a reply, or `/w/{slug}/canvas/{documentId}`. Someone who is notified because of `@here` or `@channel` gets a `MENTION`; in a thread that they take part in, a `THREAD_REPLY`.
 
 `DOC_SHARED` notifications come from a `DocumentShared` canvas event, defined in the Canvas doc.
 
 ### Push sender (`NotificationRequested`)
 
-1. Skip if the user has `push_enabled = false`, is in quiet hours, or has no subscriptions.
-2. Collapse bursts: at most one push per user per channel every 30 s (Redis key `push:throttle:{userId}:{containerId}`, TTL 30 s); later ones in the window are dropped, the in-app record remains.
-3. Send with the `nl.martijndwars:web-push` library (VAPID keys from a Secret), payload `{ title, body, link, notificationId }`, TTL 1 hour, urgency `normal` (DMs `high`).
-4. HTTP 404 or 410 deletes the subscription; 429 and 5xx are retried by the consumer’s error handler.
+1. Skip if the request is more than an hour old, or the user has `push_enabled = false`, is in quiet hours, or has no subscriptions.
+2. Collapse bursts: at most one push per user per channel every 30 s (Redis key `push:throttle:{userId}:{containerId}`, TTL 30 s, holding the notification id so that a retry is not throttled); later ones in the window are dropped, the in-app record remains.
+3. Send (RFC 8291 encryption and VAPID, keys from a Secret), payload `{ title, body, link, notificationId }`, TTL 1 hour, urgency `normal` (DMs `high`).
+4. HTTP 404 or 410 deletes the subscription; 429, 5xx and no answer are retried by the consumer’s error handler. Redis remembers for an hour which subscriptions got the notification (`push:delivered:{notificationId}`), so a retry skips them. Other refusals are logged and not retried.
 
-Push payloads contain the message preview. If that is not acceptable for internal data, send `"New message in #channel"` instead (open question).
+Pushes never contain message text, names of people or document titles, because they show on lock screens. The title is `New message in #channel`, `New direct message` or `A canvas was shared with you`, and the body is empty. The in-app notification does have the preview.
+
+The encryption is our own code on top of the JDK, with the Nimbus library that `auth` uses for the VAPID token, and is tested with the example of RFC 8291. The `nl.martijndwars:web-push` library that this doc named before is no longer maintained and brings outdated cryptography libraries and a second HTTP client.
+
+A browser may only register an endpoint of a known push service (`PUSH_SERVICE_HOSTS`): the Worker calls whatever address is registered, and otherwise a user could make it call our internal services.
 
 ### API
 
@@ -258,7 +275,7 @@ Served by the `app` deployment.
 | `GET /api/v1/notifications?unread=&cursor=` | Caller’s notifications across workspaces, newest first, with an `unreadCount` |
 | `POST /api/v1/notifications/read` | Body `{ ids[] }` or `{ all: true }` |
 | `GET /api/v1/notifications/settings` / `PUT` | Push on or off, quiet hours |
-| `POST /api/v1/notifications/push-subscriptions` | Body = the browser’s `PushSubscription` JSON; upsert by endpoint |
+| `POST /api/v1/notifications/push-subscriptions` | Body = the browser’s `PushSubscription` JSON; upsert by endpoint. The endpoint goes over to the caller if someone else used this browser before |
 | `DELETE /api/v1/notifications/push-subscriptions?endpoint=` | Remove (on sign-out or when the user turns push off) |
 | `GET /api/v1/notifications/vapid-public-key` | Public key for `pushManager.subscribe` |
 
@@ -315,6 +332,7 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 | Workspaces deleted by the owner | 30 days, then every row and object of the workspace, including its audit log. Not avatars: they belong to people, who may be in other workspaces |
 | Uploads never completed | 24 hours |
 | `processed_events` | 14 days |
+| `search_removals` | 45 days |
 | Notifications | 90 days |
 
 `skipWorkspaces` is every workspace under legal hold (from `WorkspaceRetention`). Each purge runs in batches of 1,000 rows per transaction. Counts per workspace are written to the Auth audit log as `RETENTION_PURGED`, through the `AuditApi` of the `auth` module (Proposed – confirm). Auth purges a deleted workspace last, so a run that fails halfway finds it again the next day. One module that fails does not stop the others.
@@ -328,7 +346,8 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 | `CLAMD_TIMEOUT` | `PT60S` | Scan timeout, and how long each attempt waits for ClamAV to accept a connection. It takes longer to start than the retries last |
 | `ASSETS_BUCKET_UPLOADS`, `ASSETS_BUCKET_THUMBNAILS` | As in the Assets doc | Buckets |
 | `CANVAS_RENDER_URL` | `http://canvas-render:8080` | Render service |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | – | Web push keys; subject is a `mailto:` address |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | – | Web push keys (P-256, base64url: the uncompressed point and the 32-byte number); subject is a `mailto:` address. A new pair makes every subscription useless |
+| `PUSH_SERVICE_HOSTS` | `fcm.googleapis.com, *.push.services.mozilla.com, *.push.apple.com, *.notify.windows.com` | Push services that browsers may register |
 | `RETENTION_CRON` | `0 30 2 * * *` | Daily retention run (Europe/Brussels) |
 | `RETENTION_SOFT_DELETE_DAYS` | `30` | Purge delay |
 | `NOTIFICATIONS_KEEP_DAYS` | `90` | Notification history |
@@ -337,9 +356,9 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 ## Errors and resilience
 
 - Every consumer is idempotent (unique keys, `source_version` checks, or `processed_events`). Kafka offsets are committed after the job’s transaction commits; results published after commit can repeat on redelivery, and their consumers are idempotent too.
-- Retries: 3 attempts with 1 s, 5 s and 30 s backoff, then the dead-letter topic. A DLT message count above 0 raises an alert; an admin endpoint `POST /actuator/dlt/{topic}/replay` (management port only) republishes them.
+- Retries: 3 attempts with 1 s, 5 s and 30 s backoff, then the dead-letter topic. A DLT message count above 0 raises an alert; an admin endpoint `POST /actuator/dlt/{topic}/replay` (management port of the worker only) sends them to `{topic}` again and returns `{ replayed }`. It reads up to what was there when it started, so what fails again waits for the next call. Every consumer group of the topic gets the record again, which is harmless because they are idempotent.
 - Poison input goes straight to the DLT, without retries. Bad Avro fails before the use case runs. For a missing asset object the use case returns `Left(SourceObjectMissing)`, and the listener turns that one into a non-retryable exception.
-- On the read APIs, `InvalidRequest` maps to 400 `INVALID_REQUEST` and `NotPermitted` to 403 `NOT_PERMITTED`.
+- On the read APIs, `InvalidRequest` maps to 400 `INVALID_REQUEST` and `WorkspaceNotFound` to 404 `WORKSPACE_NOT_FOUND`.
 - Long jobs (scans, renders) run with `max.poll.interval.ms` = 10 minutes so Kafka does not rebalance mid-job.
 - If `canvas-render` is down, thumbnails lag and exports fail with `ExportCompleted { status: FAILED }` after retries; chat and editing are unaffected.
 
@@ -364,6 +383,7 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 ## Open questions
 
 - [ ] Approve `canvas-render` as a new Node service, or should thumbnails and exports be made in the browser and uploaded?
-- [ ] Should push notifications include message text, or only “New message in #channel”?
+- [x] Should push notifications include message text, or only “New message in #channel”? Only the latter (2026-12-26).
+- [ ] A notification keeps the first 200 characters of a message, also after that message was edited or deleted. Should it follow the message?
 - [ ] Is 90 days of notification history right?
 - [ ] Add `DocumentShared` to the canvas events in the shared contracts doc (needed for `DOC_SHARED` notifications).

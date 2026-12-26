@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets and Messaging modules work, and half of the Worker. The rest is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets, Messaging and Worker modules work. Canvas, `sync/` and `web/` are a scaffold.
 
 - `auth` is built.
 - `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
-- `worker` scans uploads, makes thumbnails and runs retention. Still to build: search (also the `FILE` entry that the asset processor should add), notifications, push, and the endpoint that replays dead letters. Canvas thumbnails and exports wait for `canvas` and the decision on `canvas-render`.
+- `worker` is built, except canvas thumbnails and exports, which wait for `canvas` and the decision on `canvas-render`. Search finds documents once `canvas` supplies `DocumentAccess` and publishes its events. `web/` does not show search, notifications or pushes yet.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
@@ -129,9 +129,14 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - `LiveChatTests` runs two instances of the app against one Redis. `StompClient` in the tests shows the frames and close codes a browser would get.
 - In SQL for `JdbcClient`, write array slices as `[1\\:20]`: Spring reads `:20` as a parameter.
 - The worker has one sub-package per capability below `application/port/{in,out}`, `application/service` and `domain/{model,service}`. Each needs its own `package-info.java` with the jMolecules role.
+- An event that arrives late or is replayed may not bring back what was deleted: `SearchIndex.remove` remembers the id, and `upsert` checks it. Keep that when adding a kind of search entry.
+- The search query must keep `plan_cache_mode = force_custom_plan`. Without it, searches get many times slower after a few calls on the same connection. `SearchTests` checks the speed.
+- `NotifierService` records an event as processed last, not in the transaction of its rows: a crash in between must not lose the pushes.
+- Pushes show on lock screens: `PushPolicy.title` has no message text, names of people or document titles. The worker calls the endpoints that browsers register, so only hosts in `PUSH_SERVICE_HOSTS` are accepted.
+- `POST /actuator/dlt/<topic>/replay` on the worker's management port sends dead letters to their topic again.
 - Worker jobs report failures with `WorkerMetrics.measure`. Add a new job name to the list in `MicrometerWorkerMetrics`, or its first failure raises no alert.
 - Retention APIs delete objects from storage before the rows that name them, through a callback. The other way round, a crash leaves files that nobody finds again.
-- `WorkerFlowTests` runs both roles with real storage, ClamAV and libvips. Libvips runs in a container from `deploy/images/app-base`, so the tests do not need it on the machine.
+- `WorkerInstance` starts a worker next to the app in a test. `WorkerFlowTests` runs both roles with real storage, ClamAV and libvips. Libvips runs in a container from `deploy/images/app-base`, so the tests do not need it on the machine.
 - Never scan or serve the object key that a browser can write to: its upload URL still works afterwards. `UploadService` copies the file to a new key first.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.

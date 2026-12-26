@@ -1,6 +1,8 @@
 package com.schippernaasttilde.collab.worker.application.service.assetprocessing;
 
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset;
+import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
+import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent.IndexedFile;
 import com.schippernaasttilde.collab.worker.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
@@ -36,6 +38,7 @@ public class AssetProcessingService implements ProcessAsset {
   private final ContentTypeDetector types;
   private final Thumbnailer thumbnailer;
   private final JobResultPublisher results;
+  private final IndexContent index;
   private final WorkerMetrics metrics;
 
   public AssetProcessingService(
@@ -45,6 +48,7 @@ public class AssetProcessingService implements ProcessAsset {
       ContentTypeDetector types,
       Thumbnailer thumbnailer,
       JobResultPublisher results,
+      IndexContent index,
       WorkerMetrics metrics) {
     this.objects = objects;
     this.scratchSpace = scratchSpace;
@@ -52,6 +56,7 @@ public class AssetProcessingService implements ProcessAsset {
     this.types = types;
     this.thumbnailer = thumbnailer;
     this.results = results;
+    this.index = index;
     this.metrics = metrics;
   }
 
@@ -100,6 +105,17 @@ public class AssetProcessingService implements ProcessAsset {
             picture.flatMap(Picture::size),
             sha256,
             type.conclusive()));
+    if (file.owner() != UploadedFile.Owner.USER) { // an avatar is in no channel or document
+      index.onFileReady(
+          new IndexedFile(
+              file.workspaceId(),
+              file.assetId(),
+              file.ownerId(),
+              file.owner() == UploadedFile.Owner.DOCUMENT,
+              file.uploadedBy(),
+              file.fileName(),
+              file.uploadedAt()));
+    }
   }
 
   private Optional<Picture> picture(Path original, DetectedType type, Scratch scratch) {

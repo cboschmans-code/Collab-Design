@@ -1,6 +1,8 @@
 package com.schippernaasttilde.collab.messaging.application.port.in;
 
+import com.schippernaasttilde.collab.messaging.ChannelDirectory.ChannelName;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -13,6 +15,9 @@ public interface CheckChannelAccess {
   Set<UUID> readableChannelIds(UUID userId, UUID workspaceId);
 
   List<UUID> memberIds(UUID channelId);
+
+  /** Without an access check. */
+  Optional<ChannelName> nameOf(UUID channelId);
 
   /** The channels and DMs someone is in, in all their workspaces. */
   Set<UUID> joinedChannelIds(UUID userId);

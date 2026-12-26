@@ -111,6 +111,12 @@ public class RetentionService implements RunRetention {
             metrics.purged(
                 "processed-events",
                 own.deleteProcessedEventsBefore(schedule.processedBefore(now))));
+    attempt(
+        "search-removals",
+        () ->
+            metrics.purged(
+                "search-removals",
+                own.deleteSearchRemovalsBefore(schedule.removedFromSearchBefore(now))));
   }
 
   private void attempt(String part, Runnable work) {

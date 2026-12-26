@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset.UploadedFile;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.context.annotation.Profile;
@@ -31,7 +32,11 @@ class UploadedAssetListener {
       topics = "collab.assets.v1",
       groupId = GROUP,
       concurrency = "${collab.worker.concurrency.assets}",
-      properties = {"max.poll.interval.ms=600000", "max.poll.records=1"})
+      properties = {
+        "max.poll.interval.ms=600000",
+        "connections.max.idle.ms=660000",
+        "max.poll.records=1"
+      })
   void process(ConsumerRecord<String, SpecificRecord> message) {
     if (message.value() instanceof AssetUploaded it) {
       assets
@@ -40,8 +45,15 @@ class UploadedAssetListener {
               switch (error) {
                 case WorkerError.SourceObjectMissing(var key) ->
                     new PoisonRecordException("There is no object " + key);
+                case WorkerError.InvalidInput other -> unexpected(other);
+                case WorkerError.InvalidRequest other -> unexpected(other);
+                case WorkerError.WorkspaceNotFound other -> unexpected(other);
               });
     }
+  }
+
+  private static PoisonRecordException unexpected(WorkerError error) {
+    return new PoisonRecordException("Not an error of this job: " + error);
   }
 
   /** What we gave up on, after the retries. Otherwise the uploader waits for nothing. */
@@ -56,11 +68,20 @@ class UploadedAssetListener {
   }
 
   private static UploadedFile file(AssetUploaded it) {
+    var actor = it.getHeader().getActorId();
     return new UploadedFile(
         it.getHeader().getWorkspaceId(),
         it.getAssetId(),
         it.getOwnerId(),
         it.getObjectKey().toString(),
-        it.getContentType().toString());
+        it.getContentType().toString(),
+        switch (it.getOwnerType()) {
+          case CHANNEL -> UploadedFile.Owner.CHANNEL;
+          case DOCUMENT -> UploadedFile.Owner.DOCUMENT;
+          case USER -> UploadedFile.Owner.USER;
+        },
+        it.getFileName().toString(),
+        actor == null ? null : UUID.fromString(actor.toString()),
+        it.getHeader().getOccurredAt());
   }
 }

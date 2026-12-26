@@ -42,6 +42,11 @@ class WorkspaceDirectoryAdapter implements WorkspaceDirectory {
   }
 
   @Override
+  public Optional<String> slugOf(UUID workspaceId) {
+    return directory.slugOf(workspaceId);
+  }
+
+  @Override
   public List<UserSummary> users(Collection<UUID> userIds) {
     if (userIds.size() > MAX_USERS) {
       throw new IllegalArgumentException("Ask for at most " + MAX_USERS + " users at a time");

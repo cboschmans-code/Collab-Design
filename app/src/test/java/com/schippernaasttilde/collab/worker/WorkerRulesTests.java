@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset.UploadedFile;
+import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
 import com.schippernaasttilde.collab.worker.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
@@ -58,6 +59,7 @@ class WorkerRulesTests {
   private final ContentTypeDetector types = mock();
   private final Thumbnailer thumbnailer = mock();
   private final JobResultPublisher results = mock();
+  private final IndexContent index = mock();
   private final ScratchSpace.Scratch scratch = mock();
 
   private final ModuleRetention modules = mock();
@@ -67,11 +69,20 @@ class WorkerRulesTests {
 
   private final UUID workspace = UUID.randomUUID();
   private final UploadedFile file =
-      new UploadedFile(workspace, UUID.randomUUID(), UUID.randomUUID(), "the/key", "image/png");
+      new UploadedFile(
+          workspace,
+          UUID.randomUUID(),
+          UUID.randomUUID(),
+          "the/key",
+          "image/png",
+          UploadedFile.Owner.CHANNEL,
+          "plan.png",
+          UUID.randomUUID(),
+          NOW);
 
   private final AssetProcessingService assets =
       new AssetProcessingService(
-          objects, () -> scratch, scanner, types, thumbnailer, results, metrics);
+          objects, () -> scratch, scanner, types, thumbnailer, results, index, metrics);
   private final RetentionService retention =
       new RetentionService(
           new RetentionSchedule(Duration.ofDays(30), Duration.ofDays(90)),
@@ -99,7 +110,7 @@ class WorkerRulesTests {
     var order = inOrder(results, objects);
     order.verify(results).publish(argThat(it -> it.outcome() == Outcome.INFECTED));
     order.verify(objects).delete(List.of("the/key"));
-    verifyNoInteractions(types, thumbnailer);
+    verifyNoInteractions(types, thumbnailer, index);
     verify(scratch).close();
   }
 

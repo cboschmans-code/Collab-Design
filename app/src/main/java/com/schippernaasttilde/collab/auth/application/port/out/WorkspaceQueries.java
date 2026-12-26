@@ -4,6 +4,7 @@ import com.schippernaasttilde.collab.auth.application.view.InvitationView;
 import com.schippernaasttilde.collab.auth.application.view.WorkspaceView;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface WorkspaceQueries {
@@ -13,6 +14,9 @@ public interface WorkspaceQueries {
 
   /** Also for a deleted workspace. */
   boolean isUnderLegalHold(UUID workspaceId);
+
+  /** Empty for a deleted workspace. */
+  Optional<String> slugOf(UUID workspaceId);
 
   List<InvitationView> pendingInvitations(UUID workspaceId, Instant now);
 }

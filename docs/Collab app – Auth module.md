@@ -46,6 +46,7 @@ public interface WorkspaceDirectory {
     boolean isMember(UUID userId, UUID workspaceId);
     boolean shareWorkspace(UUID userId, UUID otherUserId);
     boolean isUnderLegalHold(UUID workspaceId);
+    Optional<String> slugOf(UUID workspaceId);                  // empty for a deleted workspace
     List<UserSummary> users(Collection<UUID> userIds);          // max 500 ids
     List<UUID> memberIds(UUID workspaceId);
 }

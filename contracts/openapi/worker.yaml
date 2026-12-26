@@ -3,12 +3,156 @@ info:
   title: Collab search and notifications API
   version: 1.0.0
   description: >-
-    The Worker module's read side, served by the app role. First endpoints only. Add the rest from the module doc as they are built.
+    The Worker module's read side, served by the app role.
 servers:
   - url: /
 security:
   - bearer: []
 paths:
+  /api/v1/workspaces/{workspaceId}/search:
+    get:
+      tags: [Search]
+      operationId: search
+      summary: Messages, canvases and files that the caller can read, best match first.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          required: true
+          description: Words that must all occur. Quotes, "or" and a minus sign work as in web search.
+          schema: { type: string, maxLength: 200 }
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/SearchKind" }
+        - name: containerId
+          in: query
+          description: One channel or document.
+          schema: { type: string, format: uuid }
+        - name: authorId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: before
+          in: query
+          schema: { type: string, format: date-time }
+        - name: after
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchPage" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: The caller's notifications in all workspaces, newest first.
+      parameters:
+        - name: unread
+          in: query
+          description: Only those that are not read yet.
+          schema: { type: boolean, default: false }
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPage" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/notifications/read:
+    post:
+      tags: [Notifications]
+      operationId: markNotificationsRead
+      summary: Marks some or all of the caller's notifications as read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReadNotifications" }
+      responses:
+        "204":
+          description: Done. Ids of others, and what was read before, are ignored.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/notifications/settings:
+    get:
+      tags: [Notifications]
+      operationId: getNotificationSettings
+      summary: The caller's settings, or the defaults.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationSettings" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+    put:
+      tags: [Notifications]
+      operationId: updateNotificationSettings
+      summary: Replaces the caller's settings.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationSettings" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/notifications/push-subscriptions:
+    post:
+      tags: [Notifications]
+      operationId: addPushSubscription
+      summary: Registers this browser. Can be repeated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushSubscription" }
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+    delete:
+      tags: [Notifications]
+      operationId: removePushSubscription
+      summary: Forgets a browser of the caller.
+      parameters:
+        - name: endpoint
+          in: query
+          required: true
+          schema: { type: string, maxLength: 2048 }
+      responses:
+        "204":
+          description: Done, also when there was no such subscription.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
   /api/v1/notifications/vapid-public-key:
     get:
       tags: [Notifications]
@@ -28,6 +172,100 @@ components:
     bearer:
       $ref: "./common.yaml#/components/securitySchemes/bearer"
   schemas:
+    SearchKind:
+      type: string
+      enum: [MESSAGE, DOCUMENT, FILE]
+    SearchPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
+        nextCursor: { type: string, nullable: true }
+    SearchHit:
+      type: object
+      required: [kind, id, containerId, createdAt]
+      properties:
+        kind: { $ref: "#/components/schemas/SearchKind" }
+        id: { type: string, format: uuid }
+        containerId:
+          type: string
+          format: uuid
+          description: The channel or document it is in. For a document its own id.
+        title:
+          type: string
+          nullable: true
+          description: Title of a document or name of a file.
+        snippet:
+          type: string
+          nullable: true
+          description: Text, not HTML, of at most 200 characters. What matched is between <mark> and </mark>.
+        authorId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+    NotificationKind:
+      type: string
+      enum: [MENTION, DM, THREAD_REPLY, DOC_SHARED]
+    Notification:
+      type: object
+      required: [id, workspaceId, kind, title, body, link, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        title: { type: string }
+        body: { type: string }
+        link:
+          type: string
+          description: A path of the web app.
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+    NotificationPage:
+      type: object
+      required: [items, unreadCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        unreadCount:
+          type: integer
+          description: Of all the caller's notifications, not only this page.
+        nextCursor: { type: string, nullable: true }
+    ReadNotifications:
+      type: object
+      description: Either ids or all.
+      properties:
+        ids:
+          type: array
+          maxItems: 200
+          items: { type: string, format: uuid }
+        all: { type: boolean, default: false }
+    NotificationSettings:
+      type: object
+      required: [pushEnabled]
+      properties:
+        pushEnabled: { type: boolean }
+        quietFrom:
+          type: string
+          nullable: true
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          description: Start of the quiet hours in the user's time zone, such as 22:00. Needs quietTo.
+        quietTo:
+          type: string
+          nullable: true
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    PushSubscription:
+      type: object
+      description: What PushSubscription.toJSON() gives in the browser.
+      required: [endpoint, keys]
+      properties:
+        endpoint: { type: string, maxLength: 2048 }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, maxLength: 200 }
+            auth: { type: string, maxLength: 100 }
     VapidPublicKey:
       type: object
       required: [publicKey]

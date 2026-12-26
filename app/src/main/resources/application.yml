@@ -71,6 +71,12 @@ spring:
     problemdetails:
       enabled: true
 
+# Web push. The worker has the private key too.
+collab:
+  push:
+    public-key: ${VAPID_PUBLIC_KEY}
+    service-hosts: ${PUSH_SERVICE_HOSTS:fcm.googleapis.com,*.push.services.mozilla.com,*.push.apple.com,*.notify.windows.com}
+
 # Stores events for Kafka with the change that caused them, then sends them in order per key.
 namastack:
   outbox:

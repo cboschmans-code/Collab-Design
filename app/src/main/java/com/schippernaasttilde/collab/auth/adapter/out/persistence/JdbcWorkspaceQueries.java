@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.auth.application.view.InvitationView;
 import com.schippernaasttilde.collab.auth.application.view.WorkspaceView;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -47,6 +48,14 @@ class JdbcWorkspaceQueries implements WorkspaceQueries {
         .query(Boolean.class)
         .optional()
         .orElse(false);
+  }
+
+  @Override
+  public Optional<String> slugOf(UUID workspaceId) {
+    return jdbc.sql("select slug from auth.workspaces where id = ? and deleted_at is null")
+        .param(workspaceId)
+        .query(String.class)
+        .optional();
   }
 
   @Override

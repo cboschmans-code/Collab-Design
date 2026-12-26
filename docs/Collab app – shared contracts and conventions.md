@@ -286,7 +286,7 @@ Modules publish events with `ApplicationEventPublisher` inside the same transact
 | `collab.messages.v1` | `channelId` | 12 | Messaging | Worker (search, notifications) |
 | `collab.canvas.v1` | `documentId` | 12 | Canvas | Worker (search, thumbnails, exports) |
 | `collab.assets.v1` | `assetId` | 6 | Assets | Worker (scan, thumbnails, search) |
-| `collab.workspaces.v1` | `workspaceId` | 3 | Auth | Worker (retention, clean-up) |
+| `collab.workspaces.v1` | `workspaceId` | 3 | Auth | Worker (search clean-up) |
 | `collab.notifications.v1` | `userId` | 6 | Worker | Worker (push delivery) |
 | `collab.jobs-results.v1` | `ownerId` | 6 | Worker | App (Assets and Canvas update status) |
 
@@ -322,7 +322,7 @@ The `traceparent` travels as a Kafka header, not in the record.
 | assets | `AssetDeleted` | `assetId`, `objectKey` |
 | workspaces | `MemberAdded`, `MemberRemoved`, `RoleChanged` | `userId`, `role?` |
 | workspaces | `WorkspaceDeleted` | (header only) |
-| notifications | `NotificationRequested` | `notificationId`, `userId`, `kind` (`MENTION`, `DM`, `THREAD_REPLY`, `DOC_SHARED`), `title`, `body`, `link`, `sourceEventId` |
+| notifications | `NotificationRequested` | `notificationId`, `userId`, `kind` (`MENTION`, `DM`, `THREAD_REPLY`, `DOC_SHARED`), `containerId` (channel or document), `title`, `body`, `link`, `sourceEventId`. The title and body are those of the push, so without message text |
 | jobs-results | `AssetProcessed` | `assetId`, `scanStatus` (`CLEAN`, `INFECTED`, `FAILED`), `thumbnailKeys[]`, width?, height?, sha256, detectedContentType |
 | jobs-results | `ExportCompleted` | `exportId`, `documentId`, `status`, `objectKey?`, `error?` |
 | jobs-results | `ThumbnailCreated` | `documentId`, `snapshotVersion`, `objectKey` |
