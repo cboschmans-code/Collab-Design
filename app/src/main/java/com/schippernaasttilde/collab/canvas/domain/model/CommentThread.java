@@ -7,8 +7,10 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.ThreadResol
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jmolecules.ddd.annotation.AggregateRoot;
 import org.jmolecules.ddd.annotation.Identity;
 
@@ -102,6 +104,17 @@ public final class CommentThread {
       resolvedBy = resolved ? by : null;
     }
     return Either.right(null);
+  }
+
+  /** Who started it, and everyone whose comments are still there. */
+  public Set<UserId> participants() {
+    var people = new LinkedHashSet<UserId>();
+    people.add(startedBy);
+    comments.values().stream()
+        .filter(it -> !it.isDeleted())
+        .map(Comment::author)
+        .forEach(people::add);
+    return people;
   }
 
   public boolean isGone() {

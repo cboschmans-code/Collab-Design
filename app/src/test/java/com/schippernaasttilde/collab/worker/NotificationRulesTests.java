@@ -320,6 +320,8 @@ class NotificationRulesTests {
                     && it.getFirst().notification().body().contains("secret")));
     assertThat(PushPolicy.title(NotificationKind.DM, null)).isEqualTo("New direct message");
     assertThat(PushPolicy.title(NotificationKind.DOC_SHARED, null)).doesNotContain("null");
+    assertThat(PushPolicy.title(NotificationKind.MENTION, null))
+        .isEqualTo("New comment in a canvas");
   }
 
   @Test

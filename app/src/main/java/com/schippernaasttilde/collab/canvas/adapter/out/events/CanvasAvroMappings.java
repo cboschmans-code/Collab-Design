@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.events;
 
 import com.schippernaasttilde.collab.canvas.CanvasUpdated;
+import com.schippernaasttilde.collab.canvas.CommentCreated;
 import com.schippernaasttilde.collab.canvas.DocumentDeleted;
 import com.schippernaasttilde.collab.canvas.DocumentShared;
 import com.schippernaasttilde.collab.canvas.ExportRequested;
@@ -67,5 +68,22 @@ class CanvasAvroMappings {
                 it.pageId(),
                 it.scale(),
                 it.requestedBy()));
+  }
+
+  @Bean
+  AvroMapping<CommentCreated> commentCreatedToAvro() {
+    return new AvroMapping<>(
+        CommentCreated.class,
+        it ->
+            new com.schippernaasttilde.collab.events.CommentCreated(
+                EventHeaders.of(it, it.workspaceId(), it.authorId()),
+                it.documentId(),
+                it.title(),
+                it.threadId(),
+                it.commentId(),
+                it.authorId(),
+                it.text(),
+                it.mentionedUserIds(),
+                it.notifyUserIds()));
   }
 }

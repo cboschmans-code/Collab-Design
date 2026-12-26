@@ -251,6 +251,8 @@ create table processed_events (
 
 A link has the form `/w/{slug}/c/{channelId}?m={messageId}`, with `thread={rootId}&` before `m` for a reply, or `/w/{slug}/canvas/{documentId}`. Someone who is notified because of `@here` or `@channel` gets a `MENTION`; in a thread that they take part in, a `THREAD_REPLY`.
 
+A comment in a canvas (`CommentCreated`) goes the same way: a `MENTION` for who it mentions, a `THREAD_REPLY` for the others in the thread, with the link `/w/{slug}/canvas/{documentId}?comment={threadId}`. Its push says “New comment in a canvas”.
+
 `DOC_SHARED` notifications come from a `DocumentShared` canvas event, defined in the Canvas doc.
 
 ### Push sender (`NotificationRequested`)

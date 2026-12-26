@@ -244,6 +244,12 @@ class CanvasRulesTests {
   }
 
   @Test
+  void findsMentions() {
+    var body = new CommentBody("<@" + ada.value() + "> and <@" + grace.value() + ">, not <@x>");
+    assertThat(body.mentioned()).containsExactlyInAnyOrder(ada, grace);
+  }
+
+  @Test
   void checksComments() {
     assertThat(CommentBody.validateThenCreate(" hi ").get().value()).isEqualTo("hi");
     assertThat(CommentBody.validateThenCreate("x".repeat(5000)).isValid()).isTrue();

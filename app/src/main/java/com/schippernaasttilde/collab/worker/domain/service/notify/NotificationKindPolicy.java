@@ -55,6 +55,14 @@ public final class NotificationKindPolicy {
         + messageId;
   }
 
+  public static String commentTitle(String author, String documentTitle) {
+    return author + " commented in " + documentTitle;
+  }
+
+  public static String commentLink(String workspaceSlug, UUID documentId, UUID threadId) {
+    return documentLink(workspaceSlug, documentId) + "?comment=" + threadId;
+  }
+
   public static String documentLink(String workspaceSlug, UUID documentId) {
     return "/w/" + workspaceSlug + "/canvas/" + documentId;
   }

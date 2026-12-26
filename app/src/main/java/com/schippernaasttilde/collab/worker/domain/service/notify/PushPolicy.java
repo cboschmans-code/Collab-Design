@@ -47,7 +47,8 @@ public final class PushPolicy {
     return switch (kind) {
       case DM -> "New direct message";
       case DOC_SHARED -> "A canvas was shared with you";
-      case MENTION, THREAD_REPLY -> "New message in #" + channel;
+      case MENTION, THREAD_REPLY ->
+          channel == null ? "New comment in a canvas" : "New message in #" + channel;
     };
   }
 }

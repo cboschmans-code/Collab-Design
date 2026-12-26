@@ -31,7 +31,24 @@ public interface Notify {
       UUID sharedBy,
       Set<UUID> audience) {}
 
+  /**
+   * @param text with mentions as ids
+   */
+  record PostedComment(
+      UUID eventId,
+      Instant at,
+      UUID workspaceId,
+      UUID documentId,
+      String title,
+      UUID threadId,
+      UUID authorId,
+      String text,
+      Set<UUID> mentioned,
+      Set<UUID> audience) {}
+
   void onMessageCreated(PostedMessage message);
 
   void onDocumentShared(SharedDocument document);
+
+  void onCommentCreated(PostedComment comment);
 }

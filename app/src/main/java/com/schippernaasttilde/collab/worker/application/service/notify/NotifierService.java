@@ -142,6 +142,41 @@ public class NotifierService implements Notify {
         null);
   }
 
+  @Override
+  public void onCommentCreated(PostedComment it) {
+    once(it.eventId(), it.audience(), () -> aboutComment(it));
+  }
+
+  private void aboutComment(PostedComment it) {
+    var slug = workspaces.slugOf(it.workspaceId());
+    if (slug.isEmpty()) {
+      return;
+    }
+    var people = new HashSet<>(MentionText.mentioned(it.text()));
+    people.add(it.authorId());
+    var names = users.names(people);
+    var title =
+        NotificationKindPolicy.commentTitle(names.getOrDefault(it.authorId(), UNKNOWN), it.title());
+    var body = NotificationKindPolicy.body(MentionText.withNames(it.text(), names));
+    var link = NotificationKindPolicy.commentLink(slug.get(), it.documentId(), it.threadId());
+    tell(
+        it.audience().stream()
+            .map(user ->
+                new Notification(
+                    ids.next(),
+                    it.workspaceId(),
+                    user,
+                    NotificationKindPolicy.kind(false, it.mentioned().contains(user), true),
+                    it.documentId(),
+                    title,
+                    body,
+                    link,
+                    it.eventId(),
+                    it.at()))
+            .toList(),
+        null);
+  }
+
   private void once(UUID eventId, Set<UUID> audience, Runnable work) {
     if (audience.isEmpty() || processed.contains(GROUP, eventId)) {
       return;

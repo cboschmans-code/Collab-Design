@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.worker.adapter.in.kafka;
 
 import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.PostedComment;
 import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.PostedMessage;
 import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.SharedDocument;
 import java.util.Set;
@@ -49,6 +50,19 @@ class NotifyListener {
                   it.getTitle().toString(),
                   it.getSharedBy(),
                   Set.copyOf(it.getNewUserIds())));
+      case com.schippernaasttilde.collab.events.CommentCreated it ->
+          notify.onCommentCreated(
+              new PostedComment(
+                  it.getHeader().getEventId(),
+                  it.getHeader().getOccurredAt(),
+                  it.getHeader().getWorkspaceId(),
+                  it.getDocumentId(),
+                  it.getTitle().toString(),
+                  it.getThreadId(),
+                  it.getAuthorId(),
+                  it.getText().toString(),
+                  Set.copyOf(it.getMentionedUserIds()),
+                  Set.copyOf(it.getNotifyUserIds())));
       default -> {
         // Nobody hears about it.
       }

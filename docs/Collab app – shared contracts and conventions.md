@@ -317,6 +317,7 @@ The `traceparent` travels as a Kafka header, not in the record.
 | messages | `ChannelChanged` | `channelId`, `name`, `visibility`, `archived` |
 | canvas | `CanvasUpdated` | `documentId`, `title`, `snapshotVersion`, `plainText` (max 100 KB, for search), `editorIds[]` |
 | canvas | `DocumentDeleted` | `documentId` |
+| canvas | `CommentCreated` | `documentId`, `title`, `threadId`, `commentId`, `authorId`, `text`, `mentionedUserIds[]`, `notifyUserIds[]` |
 | canvas | `ExportRequested` | `exportId`, `documentId`, `snapshotVersion`, `format` (`png, pdf`), `pageId?`, `scale`, `requestedBy` |
 | assets | `AssetUploaded` | `assetId`, `ownerType` (`CHANNEL`, `DOCUMENT`, `USER`), `ownerId`, `objectKey`, `fileName`, `contentType`, `sizeBytes` |
 | assets | `AssetDeleted` | `assetId`, `objectKey` |

@@ -32,7 +32,7 @@ The Canvas module owns canvas documents: metadata, sharing, stored Yjs state, th
 | Calls | `assets` (`AssetsApi`) | Port + module adapter | Image elements’ asset ids |
 | Calls | Redis | Lettuce | `canvas:permissions-changed`, `canvas:collab-flag-changed`, permission cache |
 | Calls | Object storage | AWS SDK v2 | Presigned URLs for thumbnails and exports |
-| Publishes | Kafka `collab.canvas.v1` | Modulith externalization | `CanvasUpdated`, `DocumentDeleted`, `DocumentShared`, `ExportRequested` |
+| Publishes | Kafka `collab.canvas.v1` | Modulith externalization | `CanvasUpdated`, `DocumentDeleted`, `DocumentShared`, `CommentCreated`, `ExportRequested` |
 | Consumes | Kafka `collab.jobs-results.v1` | Spring Kafka, `app` role, group `collab-app-jobs-results-canvas` | `ThumbnailCreated`, `ExportCompleted` |
 | Called by | Web app | REST | Everything except live editing |
 | Called by | Canvas sync | `/internal/*` REST with a service token | Access checks, load state, store snapshots |
@@ -68,6 +68,8 @@ public record CanvasUpdated(UUID workspaceId, UUID documentId, String title, lon
 public record DocumentDeleted(UUID workspaceId, UUID documentId, UUID actorId) {}
 public record DocumentShared(UUID workspaceId, UUID documentId, String title, UUID sharedBy,
                              List<UUID> newUserIds, Role role) {}   // EDITOR or VIEWER
+public record CommentCreated(UUID workspaceId, UUID documentId, String title, UUID threadId, UUID commentId,
+                             UUID authorId, String text, List<UUID> mentionedUserIds, List<UUID> notifyUserIds) {}
 public record ExportRequested(UUID workspaceId, UUID exportId, UUID documentId,
                               long snapshotVersion, Format format, String pageId, double scale,
                               UUID requestedBy) {}   // PNG or PDF; pageId null for the first page
@@ -339,6 +341,7 @@ The latest snapshot and every named version are always kept. An hourly job in th
 | `CanvasUpdated` | A snapshot is stored (sync or single-user save), or a document is created, renamed or duplicated | Carries `plainText` from the projection, so the search indexer needs no further call |
 | `DocumentDeleted` | Soft delete | Worker removes search entries and thumbnails |
 | `DocumentShared` | Grants add users (directly or via a channel) | Worker sends `DOC_SHARED` notifications. One event per role. Sharing with the whole workspace notifies nobody |
+| `CommentCreated` | A thread is started or gets a reply | Worker sends `MENTION` and `THREAD_REPLY` notifications to `notifyUserIds`: who is mentioned (`<@userId>`, as in chat) or takes part in the thread, except the author and who cannot open the document. An edit notifies nobody |
 | `ExportRequested` | Export requested | Worker renders. Without an answer within 15 minutes the export fails, which is what happens to all of them until `canvas-render` exists |
 
 Canvas consumes `ThumbnailCreated` (sets `thumbnail_key`) and `ExportCompleted` (updates the export) from `collab.jobs-results.v1`.
@@ -466,5 +469,5 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 - [x] RFC-0001 asks whether sync should write PostgreSQL directly: no, it keeps the internal API. The [co-editing trial](<Collab app – co-editing trial.md>) measured 7 ms for the extra hop of an 8 MB snapshot, against 384 ms to make it.
 - [x] Editors can share too, not just owners (decided 26 Dec 2026). Guests who are editors cannot, because they would reach people and channels that they cannot see. Deleting a document stays with the owner and workspace admins.
 - [ ] Someone who leaves a channel keeps an open session on a document that was shared with it, until sync checks again when the token is refreshed (at most 10 minutes). Is that acceptable?
-- [x] Comments send notifications, for replies in a thread and mentions (decided 26 Dec 2026, not built yet).
+- [x] Comments send notifications, for replies in a thread and mentions (decided 26 Dec 2026).
 - [ ] Images in a duplicate still belong to the original document, so the owner of the copy loses them with their access to the original. Should duplicating copy the files too?

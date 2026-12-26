@@ -818,12 +818,12 @@ components:
       properties:
         pageId: { type: string, minLength: 1, maxLength: 64 }
         anchor: { $ref: "#/components/schemas/CommentAnchor" }
-        body: { type: string, description: 1 to 5000 characters. }
+        body: { type: string, description: "1 to 5000 characters. <@userId> mentions someone, as in chat." }
     CommentText:
       type: object
       required: [body]
       properties:
-        body: { type: string, description: 1 to 5000 characters. }
+        body: { type: string, description: "1 to 5000 characters. <@userId> mentions someone, as in chat." }
     CommentThreadChange:
       type: object
       required: [resolved]

@@ -257,6 +257,37 @@ class NotificationFlowTests {
   }
 
   @Test
+  void tellsAboutComments() {
+    UUID document =
+        id(post(ada, "/workspaces/" + workspace + "/documents", "{\"title\": \"Roadmap\"}"));
+    var comments = "/documents/" + document + "/comments";
+    var anchored = "{\"pageId\": \"p\", \"anchor\": {\"x\": 1, \"y\": 1}, \"body\": \"%s\"}";
+    post(ada, comments, anchored.formatted("cannot open it <@" + grace + ">"));
+    jdbc.sql(
+            """
+            insert into canvas.document_grants (document_id, subject_type, subject_id, role, granted_by)
+            values (?, 'USER', ?, 'VIEWER', ?)
+            """)
+        .params(document, grace, ada)
+        .update();
+
+    UUID thread =
+        id(post(ada, comments, anchored.formatted("What do you think, <@" + grace + ">?")));
+    // Only one: Grace could not open the document when the first comment was made.
+    await().until(() -> notifications(grace).size() == 1);
+    assertThat(notifications(grace).getFirst())
+        .containsEntry("kind", "MENTION")
+        .containsEntry("title", "Ada commented in Roadmap")
+        .containsEntry("body", "What do you think, @Grace?")
+        .containsEntry("link", "/w/w-" + workspace + "/canvas/" + document + "?comment=" + thread);
+
+    post(grace, "/comments/" + thread + "/replies", "{\"body\": \"Fine\"}");
+    await().until(() -> notifications(ada).size() == 1);
+    assertThat(notifications(ada).getFirst()).containsEntry("kind", "THREAD_REPLY");
+    assertThat(notifications(grace)).as("not about their own reply").hasSize(1);
+  }
+
+  @Test
   void replaysDeadLettersOnce() throws Exception {
     var lost = UUID.randomUUID();
     var letter =
