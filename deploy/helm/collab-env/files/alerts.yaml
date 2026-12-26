@@ -1,4 +1,4 @@
-# Alerts for Redis and Kafka, as a plain Prometheus rule file. The chart wraps it in a
+# Alerts for Redis, Kafka and the worker, as a plain Prometheus rule file. The chart wraps it in a
 # PrometheusRule when alerts.enabled is true. Test: promtool test rules alerts.test.yaml
 #
 # The app pushes its metrics once a minute, so no alert can fire faster than about that.
@@ -63,3 +63,24 @@ groups:
           description: >-
             The other alerts cannot fire. Check that the app runs, that COLLAB_OTLP_ENABLED is true and
             that the OpenTelemetry Collector passes metrics on.
+
+  - name: collab-worker
+    rules:
+      - alert: CollabDeadLetters
+        expr: sum by (topic) (increase(worker_dlt_messages_total[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Records of {{ $labels.topic }} went to its dead-letter topic"
+          description: >-
+            No retry helped, so this work was not done. For collab.assets.v1, uploads show as failed and
+            users have to upload again: check ClamAV and the object storage. The log of the app or the
+            worker says why, at "Gave up on a record".
+
+      - alert: CollabRetentionFailing
+        expr: sum by (task) (increase(worker_job_failures_total{task=~"retention-.*"}[25h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "The clean-up {{ $labels.task }} failed"
+          description: >-
+            The next run tries again, but until one succeeds, content stays longer than the promised 30
+            days. The log of the worker says why, at "Retention of".

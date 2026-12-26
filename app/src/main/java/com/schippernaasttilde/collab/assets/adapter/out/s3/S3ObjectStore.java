@@ -4,6 +4,7 @@ import com.schippernaasttilde.collab.assets.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.assets.application.view.SignedUrl;
 import com.schippernaasttilde.collab.assets.config.AssetsProperties;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
+import com.schippernaasttilde.collab.shared.storage.S3Clients;
 import java.net.URI;
 import java.time.Duration;
 import java.util.OptionalLong;
@@ -11,12 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
-import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.exception.SdkException;
-import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -29,8 +25,6 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @Profile("app")
 class S3ObjectStore implements ObjectStore, AutoCloseable {
 
-  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-
   /** Copying 100 MB takes a while; the rest answers at once. */
   private static final Duration CALL_TIMEOUT = Duration.ofSeconds(30);
 
@@ -41,29 +35,13 @@ class S3ObjectStore implements ObjectStore, AutoCloseable {
   S3ObjectStore(AssetsProperties properties) {
     this.properties = properties;
     var s3 = properties.s3();
-    var credentials =
-        StaticCredentialsProvider.create(
-            AwsBasicCredentials.create(s3.accessKey(), s3.secretKey()));
     client =
-        S3Client.builder()
-            .endpointOverride(s3.endpoint())
-            .region(Region.of(s3.region()))
-            .credentialsProvider(credentials)
-            .forcePathStyle(true)
-            // Not every S3 server knows the newer checksums.
-            .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
-            .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
-            .httpClientBuilder(
-                UrlConnectionHttpClient.builder()
-                    .connectionTimeout(CONNECT_TIMEOUT)
-                    .socketTimeout(CALL_TIMEOUT))
-            .overrideConfiguration(it -> it.apiCallTimeout(CALL_TIMEOUT))
-            .build();
+        S3Clients.create(s3.endpoint(), s3.region(), s3.accessKey(), s3.secretKey(), CALL_TIMEOUT);
     presigner =
         S3Presigner.builder()
             .endpointOverride(s3.publicEndpoint())
             .region(Region.of(s3.region()))
-            .credentialsProvider(credentials)
+            .credentialsProvider(S3Clients.credentials(s3.accessKey(), s3.secretKey()))
             .s3Client(client)
             .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
             .build();

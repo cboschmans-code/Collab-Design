@@ -36,7 +36,7 @@ class JdbcAuditLog implements AuditLog, AuditQueries {
             """)
         .param("id", entry.id())
         .param("workspaceId", workspaceId)
-        .param("actorId", entry.actorId())
+        .param("actorId", entry.actorId(), Types.OTHER)
         .param("action", entry.action())
         .param("targetId", entry.targetId(), Types.OTHER)
         .param("details", json.writeValueAsString(entry.details()))

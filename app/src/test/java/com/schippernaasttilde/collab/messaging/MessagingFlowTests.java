@@ -508,11 +508,12 @@ class MessagingFlowTests {
     retention.purgeDeletedBefore(later, Set.of(workspace));
     assertThat(texts(id)).containsExactlyInAnyOrder("root", "kept", "gone");
 
-    assertThat(retention.purgeDeletedBefore(later, Set.of())).isGreaterThanOrEqualTo(2);
+    assertThat(retention.purgeDeletedBefore(later, Set.of()).get(workspace))
+        .isGreaterThanOrEqualTo(2);
     assertThat(texts(id)).containsExactlyInAnyOrder("", "kept");
     var page = json(get(ada, "/channels/" + id + "/messages"), 200);
     assertThat((Integer) JsonPath.read(page, "$.items[0].replyCount")).isEqualTo(1);
-    assertThat(retention.purgeDeletedBefore(later, Set.of())).as("nothing left to do").isZero();
+    assertThat(retention.purgeDeletedBefore(later, Set.of())).as("nothing left to do").isEmpty();
 
     delete(ada, "/messages/" + kept);
     retention.purgeDeletedBefore(later, Set.of());

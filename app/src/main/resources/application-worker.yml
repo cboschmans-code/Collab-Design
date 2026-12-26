@@ -1,3 +1,25 @@
 # Kafka consumers and scheduled jobs. Only actuator is served, on the management port.
 server:
   port: 8081
+
+# See "Configuration" in the Worker module doc.
+collab:
+  worker:
+    tmp-dir: ${WORKER_TMP_DIR:/tmp/worker}
+    concurrency:
+      assets: ${WORKER_CONCURRENCY_ASSETS:3}
+    clamd:
+      host: ${CLAMD_HOST:clamav}
+      port: ${CLAMD_PORT:3310}
+      timeout: ${CLAMD_TIMEOUT:PT60S}
+    storage:
+      bucket-uploads: ${ASSETS_BUCKET_UPLOADS:collab-uploads}
+      bucket-thumbnails: ${ASSETS_BUCKET_THUMBNAILS:collab-thumbnails}
+      endpoint: ${S3_ENDPOINT}
+      region: ${S3_REGION}
+      access-key: ${S3_ACCESS_KEY}
+      secret-key: ${S3_SECRET_KEY}
+    retention:
+      cron: ${RETENTION_CRON:0 30 2 * * *}
+      soft-delete-days: ${RETENTION_SOFT_DELETE_DAYS:30}
+      notifications-keep-days: ${NOTIFICATIONS_KEEP_DAYS:90}

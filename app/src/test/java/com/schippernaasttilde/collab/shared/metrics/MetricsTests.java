@@ -5,11 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.schippernaasttilde.collab.PostgresTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Neither Redis nor Kafka is running here. */
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest
 @PostgresTest
 class MetricsTests {
@@ -17,11 +21,14 @@ class MetricsTests {
   @Autowired MeterRegistry meters;
 
   @Test
-  void reportsUnreachableDependencies(@Autowired DependencyMetrics metrics) {
+  void reportsUnreachableDependencies(@Autowired DependencyMetrics metrics, CapturedOutput output) {
     metrics.check();
 
     assertThat(gauge("collab.dependency.up", "dependency", "redis")).isZero();
     assertThat(gauge("collab.dependency.up", "dependency", "kafka")).isZero();
+    assertThat(output.getOut().lines().filter(it -> it.contains("AdminMetadataManager")))
+        .as("a client that starts over without a pause")
+        .hasSizeLessThan(20);
   }
 
   @Test

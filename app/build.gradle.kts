@@ -44,6 +44,8 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
     }
     implementation(libs.aws.url.connection.client)
+    implementation(libs.pdfbox)
+    implementation(libs.tika.core)
     // Argon2, for the secret of canvas sync.
     runtimeOnly(libs.bouncycastle)
     implementation(libs.shedlock.spring)

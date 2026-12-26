@@ -2,13 +2,18 @@ package com.schippernaasttilde.collab.assets.application.port.in;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Backs the module API for the retention jobs of the worker. */
 public interface RetainAssets {
 
-  List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces);
+  Map<UUID, Integer> purgeDeletedBefore(
+      Instant cutoff, Set<UUID> skipWorkspaces, Consumer<List<String>> deleteObjects);
+
+  int purgeWorkspace(UUID workspaceId, Consumer<List<String>> deleteObjects);
 
   int expireStaleUploads(Instant cutoff);
 }

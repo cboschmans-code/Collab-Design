@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.assets;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
@@ -349,12 +350,25 @@ class AssetsFlowTests {
     assertThat(get(grace, id, "")).bodyJson().extractingPath("$.status").isEqualTo("DELETED");
     var deleted = (com.schippernaasttilde.collab.events.AssetDeleted) events(id, 2).getLast();
 
-    assertThat(retention.purgeDeletedBefore(Instant.now().minusSeconds(60), Set.of()))
-        .noneMatch(it -> it.contains(id.toString()));
-    assertThat(retention.purgeDeletedBefore(Instant.now().plusSeconds(60), Set.of(workspace)))
-        .noneMatch(it -> it.contains(id.toString()));
-    assertThat(retention.purgeDeletedBefore(Instant.now().plusSeconds(60), Set.of()))
-        .contains(deleted.getObjectKey(), workspace + "/" + id + "/upload");
+    var keys = new ArrayList<String>();
+    var later = Instant.now().plusSeconds(60);
+    retention.purgeDeletedBefore(Instant.now().minusSeconds(60), Set.of(), keys::addAll);
+    retention.purgeDeletedBefore(later, Set.of(workspace), keys::addAll);
+    assertThat(keys).noneMatch(it -> it.contains(id.toString()));
+
+    assertThatThrownBy(() ->
+            retention.purgeDeletedBefore(
+                later,
+                Set.of(),
+                it -> {
+                  throw new IllegalStateException("storage is down");
+                }))
+        .hasMessage("storage is down");
+    assertThat(api.find(List.of(id))).as("found again by the next run").hasSize(1);
+
+    assertThat(retention.purgeDeletedBefore(later, Set.of(), keys::addAll).get(workspace))
+        .isEqualTo(1);
+    assertThat(keys).contains(deleted.getObjectKey(), workspace + "/" + id + "/upload");
     assertThat(api.find(List.of(id))).isEmpty();
   }
 

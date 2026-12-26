@@ -3,6 +3,7 @@ package com.schippernaasttilde.collab.messaging.adapter.in.api;
 import com.schippernaasttilde.collab.messaging.MessagingRetention;
 import com.schippernaasttilde.collab.messaging.application.port.in.PurgeMessages;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -17,7 +18,12 @@ class MessagingRetentionAdapter implements MessagingRetention {
   }
 
   @Override
-  public int purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces) {
+  public Map<UUID, Integer> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces) {
     return messages.purgeDeletedBefore(cutoff, skipWorkspaces);
+  }
+
+  @Override
+  public int purgeWorkspace(UUID workspaceId) {
+    return messages.purgeWorkspace(workspaceId);
   }
 }

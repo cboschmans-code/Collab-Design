@@ -2,9 +2,11 @@ package com.schippernaasttilde.collab.shared.metrics;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.clients.MetadataRecoveryStrategy;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.slf4j.Logger;
@@ -56,9 +58,19 @@ class DependencyMetrics implements DisposableBean {
       var config = new HashMap<>(kafkaAdmin.getConfigurationProperties());
       config.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, TIMEOUT_MS);
       config.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, TIMEOUT_MS);
+      // The default starts over without a pause while no broker answers, and logs every time.
+      config.put(
+          AdminClientConfig.METADATA_RECOVERY_STRATEGY_CONFIG, MetadataRecoveryStrategy.NONE.name);
       kafka = Admin.create(config);
     }
-    kafka.describeCluster().nodes().get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+    try {
+      kafka.describeCluster().nodes().get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+    } catch (Exception e) {
+      // The next check looks up the brokers again: they may have new addresses.
+      kafka.close(Duration.ZERO);
+      kafka = null;
+      throw e;
+    }
   }
 
   /** Logs changes only: a check that repeats every 15 seconds would flood the log. */

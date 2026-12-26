@@ -93,7 +93,7 @@ public sealed interface WorkerError {
 | `RenderCanvas` | `thumbnail(CanvasUpdated)`, `export(ExportRequested)` | `CanvasRenderService` |
 | `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
 
-Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, and `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
+Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, except retention, which has no expected failures; `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
 
 ### Outbound ports and adapters
 
@@ -108,11 +108,14 @@ Results follow the shared contracts: jobs and commands return `Either<WorkerErro
 | `Thumbnailer` | `adapter.out.imaging` (libvips CLI, PDFBox) |
 | `CanvasRenderer` | `adapter.out.render` (HTTP client for `canvas-render`) |
 | `ObjectStore` | `adapter.out.s3` |
+| `ScratchSpace` (temp files) | `adapter.out.files` |
+| `WorkerMetrics` | `adapter.out.metrics` |
+| `OwnRecords` (clean-up of the `worker` schema) | `adapter.out.persistence` |
 | `JobResultPublisher`, `NotificationRequestPublisher` | `adapter.out.kafka` (Avro) |
 | `ReadableContainers` | `adapter.out.modules` → `messaging.ChannelAccess`, `canvas.DocumentAccess` |
 | `CanvasSnapshots` | `adapter.out.modules` → `canvas` module API |
 | `ModuleRetention` | `adapter.out.modules` → `MessagingRetention`, `CanvasRetention`, `AssetRetention` |
-| `LegalHolds`, `UserDirectory`, `AuditTrail` | `adapter.out.modules` → `auth` |
+| `Workspaces` (legal holds, deleted workspaces), `UserDirectory`, `AuditTrail` | `adapter.out.modules` → `auth` |
 
 Inbound adapters: `adapter.in.kafka` (one listener class per consumer group, `@Profile("worker")`, mapping Avro records to commands), `adapter.in.scheduling` (retention and clean-up, ShedLock, `worker` role), `adapter.in.web` (search and notification APIs, `app` role).
 
@@ -265,12 +268,14 @@ For each `AssetUploaded`:
 
 1. Stream the object from `collab-uploads` to a temp file (worker pods have a 2 GB `emptyDir`), computing SHA-256 on the way.
 2. Scan with ClamAV: stream to `clamd` with `INSTREAM` (a `clamav` Deployment with a Service, signatures updated by `freshclam`; 60 s timeout).
-3. If infected: delete the object, publish `AssetProcessed { scanStatus: INFECTED }`, stop.
+3. If infected: publish `AssetProcessed { scanStatus: INFECTED }`, then delete the object, stop. In the other order, a job that fails in between would find no object when it is retried.
 4. Detect the real content type with Apache Tika (`tika-core` detector, magic bytes only).
-5. Images (PNG, JPEG, GIF first frame, WebP, under 50 megapixels): make 256 px and 1024 px WebP thumbnails (longest side) with libvips (`vipsthumbnail` in the worker image), record width and height. PDFs: render page 1 with PDFBox at 150 DPI, then thumbnail the same way.
+5. Images (PNG, JPEG, GIF first frame, WebP, under 50 megapixels): make 256 px and 1024 px WebP thumbnails (longest side, never enlarged, without metadata such as the location) with libvips (`vipsthumbnail` in the worker image), record width and height. PDFs: render page 1 with PDFBox at 150 DPI, then thumbnail the same way.
 6. Upload thumbnails to `collab-thumbnails`, publish `AssetProcessed { scanStatus: CLEAN, thumbnailKeys, width, height, sha256, detectedContentType }`, and upsert the `FILE` search entry (not for `USER` assets).
 
-Scan errors (ClamAV down, timeout) are retried by the error handler; after the retries the job publishes `scanStatus: FAILED` so the asset does not hang.
+Scan errors (ClamAV down, timeout) are retried by the error handler; after the retries the record goes to the dead-letter topic, where the Worker reads it back (group `collab-worker-assets-dlt`) and publishes `scanStatus: FAILED` so the asset does not hang. A missing object ends the same way.
+
+A thumbnail that cannot be made, for example of a damaged image or a PDF with a password, does not fail the job: the file is clean, it just has no thumbnail.
 
 ## Canvas thumbnails and exports
 
@@ -286,25 +291,33 @@ The other RFC-0001 alternative, clients uploading a thumbnail when they close a 
 
 ## Retention
 
-The daily job calls each module’s retention API; modules delete their own rows, and the Worker deletes the objects they return.
+The daily job calls each module’s retention API; modules delete their own rows, and call back to the Worker to delete the objects. They do that before the rows are gone: the other way round, a crash in between would leave files in storage that nobody finds again.
 
 ```java
 // provided by messaging, canvas, assets (root package of each)
-public interface MessagingRetention { int purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces); }
-public interface CanvasRetention    { List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces); } // returns object keys
-public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces);
+// Both purges return how much was purged; the first per workspace, for the audit log.
+public interface MessagingRetention { Map<UUID, Integer> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces);
+                                      int purgeWorkspace(UUID workspaceId); }
+public interface CanvasRetention    { Map<UUID, Integer> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, Consumer<List<String>> deleteObjects);
+                                      int purgeWorkspace(UUID workspaceId, Consumer<List<String>> deleteObjects); }
+public interface AssetRetention     { Map<UUID, Integer> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, Consumer<List<String>> deleteObjects);
+                                      int purgeWorkspace(UUID workspaceId, Consumer<List<String>> deleteObjects);
                                       int expireStaleUploads(Instant cutoff); }
+
+// provided by auth
+public interface WorkspaceRetention { Set<UUID> underLegalHold(); List<UUID> deletedBefore(Instant cutoff); void purge(UUID workspaceId); }
+public interface AuditApi           { void record(UUID workspaceId, String action, Map<String, String> details); }
 ```
 
 | Rule | Cutoff |
 | --- | --- |
 | Soft-deleted messages, documents and assets | 30 days after `deleted_at` |
-| Workspaces deleted by the owner | 30 days, then every row and object of the workspace |
+| Workspaces deleted by the owner | 30 days, then every row and object of the workspace, including its audit log. Not avatars: they belong to people, who may be in other workspaces |
 | Uploads never completed | 24 hours |
 | `processed_events` | 14 days |
 | Notifications | 90 days |
 
-`skipWorkspaces` is every workspace under legal hold (from `WorkspaceDirectory`). Each purge runs in batches of 1,000 rows per transaction. Counts per workspace are written to the Auth audit log through an `AuditApi` that the `auth` module exposes (Proposed – confirm).
+`skipWorkspaces` is every workspace under legal hold (from `WorkspaceRetention`). Each purge runs in batches of 1,000 rows per transaction. Counts per workspace are written to the Auth audit log as `RETENTION_PURGED`, through the `AuditApi` of the `auth` module (Proposed – confirm). Auth purges a deleted workspace last, so a run that fails halfway finds it again the next day. One module that fails does not stop the others.
 
 ## Configuration
 
@@ -312,7 +325,8 @@ public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cu
 | --- | --- | --- |
 | `WORKER_CONCURRENCY_<GROUP>` | `3` | Listener threads per consumer group per pod |
 | `CLAMD_HOST`, `CLAMD_PORT` | `clamav`, `3310` | ClamAV daemon |
-| `CLAMD_TIMEOUT` | `PT60S` | Scan timeout |
+| `CLAMD_TIMEOUT` | `PT60S` | Scan timeout, and how long each attempt waits for ClamAV to accept a connection. It takes longer to start than the retries last |
+| `ASSETS_BUCKET_UPLOADS`, `ASSETS_BUCKET_THUMBNAILS` | As in the Assets doc | Buckets |
 | `CANVAS_RENDER_URL` | `http://canvas-render:8080` | Render service |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | – | Web push keys; subject is a `mailto:` address |
 | `RETENTION_CRON` | `0 30 2 * * *` | Daily retention run (Europe/Brussels) |
@@ -331,7 +345,7 @@ public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cu
 
 ## Observability
 
-- Metrics: consumer lag per group (scaling signal), `worker_job_duration_seconds{job}`, `worker_job_failures_total{job}`, `worker_dlt_messages_total{topic}`, `worker_push_sent_total{result}`, `worker_scan_infected_total`, `worker_retention_purged_total{kind}`, `search_query_seconds`.
+- Metrics: consumer lag per group (scaling signal), `worker_job_duration_seconds{task}`, `worker_job_failures_total{task}` (not `job`: Prometheus uses that label itself), `worker_dlt_messages_total{topic}`, `worker_push_sent_total{result}`, `worker_scan_infected_total`, `worker_retention_purged_total{kind}`, `search_query_seconds`.
 - Traces continue from the `traceparent` Kafka header, so a message send and its notification show as one trace.
 
 ## Testing
@@ -345,7 +359,7 @@ public interface AssetRetention     { List<String> purgeDeletedBefore(Instant cu
 
 - Code: `app/src/main/java/com/<company>/collab/worker/` `in the hexagonal layout from the shared contracts doc, with one sub-package per capability (search, notify, push, assetprocessing, canvasrender, retention) under domain.model, application.port and application.service`.
 - Runs in the `worker` deployment of the `collab-app` image (which also contains `vips` and fonts for PDF rendering). Scale with KEDA on Kafka consumer lag: 1–6 pods, target lag 100 per partition.
-- Additional deployments: `clamav` (1 replica, 2 GB memory) and `canvas-render` (if confirmed).
+- Additional deployments: `clamav` (the `collab-clamav` chart; 1 replica, 2 GB memory) and `canvas-render` (if confirmed).
 
 ## Open questions
 

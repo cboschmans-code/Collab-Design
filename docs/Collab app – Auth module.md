@@ -50,6 +50,8 @@ public interface WorkspaceDirectory {
     List<UUID> memberIds(UUID workspaceId);
 }
 
+// WorkspaceRetention and AuditApi, for the Worker, are in the Worker doc under Retention.
+
 public enum WorkspaceRole { OWNER, ADMIN, MEMBER, GUEST }
 
 public record UserSummary(UUID id, String displayName, String email,
@@ -139,6 +141,7 @@ public sealed interface AuthError {
 | `ManageMembers` | `listMembers`, `changeRole`, `remove`, `leave` | `MembershipService` |
 | `ManageInvitations` | `invite(emails, role)`, `list`, `revoke`, `acceptPendingFor(user)` | `InvitationService` |
 | `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `WorkspaceDirectoryService` |
+| `RetainWorkspaces`, `RecordAudit` | Back the `WorkspaceRetention` and `AuditApi` module APIs, which the Worker doc defines | `WorkspaceRetentionService` |
 
 Results follow the shared contracts: commands return `Either<AuthError, Void>`, and use cases that return data return `Either<AuthError, T>`. `QueryWorkspaceDirectory` returns plain values, because its module API does.
 

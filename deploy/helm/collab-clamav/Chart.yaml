@@ -1,0 +1,6 @@
+apiVersion: v2
+name: collab-clamav
+description: ClamAV, which scans uploads for the worker
+type: application
+version: 0.1.0
+appVersion: "1.5.5"

@@ -5,6 +5,7 @@ import com.schippernaasttilde.collab.messaging.domain.model.Message;
 import com.schippernaasttilde.collab.messaging.domain.model.MessageId;
 import com.schippernaasttilde.collab.messaging.domain.model.UserId;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -28,7 +29,18 @@ public interface MessageRepository {
   /**
    * Removes deleted messages for good. One that still has replies stays, without its content.
    *
-   * @return how many were handled, at most {@code limit}
+   * @return the workspace of each message that was handled, at most {@code limit}
    */
-  int purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, int limit);
+  List<UUID> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, int limit);
+
+  /**
+   * Removes messages with everything below them, whether deleted or not.
+   *
+   * @param limit counts messages that are not replies
+   * @return how many were removed, replies included
+   */
+  int purgeThreads(UUID workspaceId, int limit);
+
+  /** Only when their messages are gone. */
+  void purgeChannels(UUID workspaceId);
 }

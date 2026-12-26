@@ -52,7 +52,7 @@ collab/
     canvas-model/                    # shared Yjs document schema, used by web/ and sync/
   deploy/helm/
     collab-app/                      # one chart, two deployments: app and worker
-    collab-sync/   collab-web/   canvas-render/
+    collab-sync/   collab-web/   collab-clamav/   canvas-render/
     collab-env/                      # umbrella chart per environment
 ```
 

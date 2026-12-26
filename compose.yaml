@@ -75,6 +75,7 @@ services:
     # The app role runs the migrations.
     depends_on:
       app: { condition: service_healthy }
+      clamav: { condition: service_healthy }
 
   sync:
     image: collab-sync:local
@@ -167,10 +168,11 @@ services:
     ports: ["127.0.0.1:8081:8080"]
 
   # A stand-in: the design has not chosen between Garage, SeaweedFS and Ceph. The app only uses the
-  # S3 API, so changing this changes nothing in the code.
+  # S3 API, so changing this changes nothing in the code. The first bucket that is written to takes
+  # 7 volumes, and by default there are only 8.
   storage:
     image: chrislusf/seaweedfs:4.59
-    command: server -dir=/data -s3 -s3.port=8333 -s3.allowedOrigins=http://localhost:8000,http://localhost:5173 -ip=storage -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=512
+    command: server -dir=/data -s3 -s3.port=8333 -s3.allowedOrigins=http://localhost:8000,http://localhost:5173 -ip=storage -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=512 -volume.max=100
     environment:
       AWS_ACCESS_KEY_ID: collab
       AWS_SECRET_ACCESS_KEY: collab-dev-secret

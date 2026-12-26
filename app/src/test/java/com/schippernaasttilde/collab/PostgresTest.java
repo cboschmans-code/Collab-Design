@@ -29,6 +29,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "S3_REGION=us-east-1",
       "S3_ACCESS_KEY=test",
       "S3_SECRET_KEY=test-secret",
+      "WORKER_TMP_DIR=build/tmp/worker",
       "COLLAB_PUBLIC_URL=http://localhost:8000",
       "JWT_SIGNING_KEYS=src/test/resources/jwt-signing-keys.json",
       "SESSION_ENCRYPTION_KEY=dGVzdC1vbmx5LWtleS13aXRoLTMyLWJ5dGVzLWxvbmc=",

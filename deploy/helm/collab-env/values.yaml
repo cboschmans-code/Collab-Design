@@ -5,7 +5,7 @@ ingress:
   annotations: {}
   tlsSecretName: ""
 
-# Redis and Kafka alerts (files/alerts.yaml) as a PrometheusRule. Off by default because it needs
+# The alerts in files/alerts.yaml as a PrometheusRule. Off by default because it needs
 # the Prometheus Operator, and the monitoring backend is not chosen yet.
 alerts:
   enabled: false

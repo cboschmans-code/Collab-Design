@@ -6,6 +6,8 @@ import com.schippernaasttilde.collab.messaging.domain.model.MessageId;
 import com.schippernaasttilde.collab.messaging.domain.model.UserId;
 import com.schippernaasttilde.collab.messaging.domain.repository.MessageRepository;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -89,11 +91,11 @@ class MessageRepositoryAdapter implements MessageRepository {
   /** Skips a message that someone replies to right now: it has the row locked. */
   @Override
   @Transactional
-  public int purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, int limit) {
+  public List<UUID> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, int limit) {
     var purged =
         jdbc.sql(
                 """
-                select id from messaging.messages m
+                select id, workspace_id from messaging.messages m
                 where deleted_at < :cutoff and workspace_id <> all(:skip)
                   and (text <> '' or not exists (
                     select 1 from messaging.messages r where r.thread_root_id = m.id))
@@ -102,13 +104,53 @@ class MessageRepositoryAdapter implements MessageRepository {
             .param("cutoff", Rows.utc(cutoff))
             .param("skip", skipWorkspaces.toArray(UUID[]::new))
             .param("limit", limit)
+            .query((row, number) ->
+                Map.entry(
+                    row.getObject("id", UUID.class), row.getObject("workspace_id", UUID.class)))
+            .list();
+    if (!purged.isEmpty()) {
+      remove(purged.stream().map(Map.Entry::getKey).toArray(UUID[]::new));
+    }
+    return purged.stream().map(Map.Entry::getValue).toList();
+  }
+
+  @Override
+  @Transactional
+  public int purgeThreads(UUID workspaceId, int limit) {
+    var roots =
+        jdbc.sql(
+                """
+                select m.id from messaging.messages m
+                join messaging.channels c on c.id = m.channel_id
+                where c.workspace_id = :workspace and m.thread_root_id is null
+                limit :limit
+                """)
+            .param("workspace", workspaceId)
+            .param("limit", limit)
             .query(UUID.class)
             .list()
             .toArray(UUID[]::new);
-    if (purged.length > 0) {
-      remove(purged);
+    if (roots.length == 0) {
+      return 0;
     }
-    return purged.length;
+    update(
+        """
+        delete from messaging.reactions where message_id = any(:ids) or message_id in (
+          select id from messaging.messages where thread_root_id = any(:ids))
+        """,
+        roots);
+    update("delete from messaging.thread_participants where root_id = any(:ids)", roots);
+    return update("delete from messaging.messages where thread_root_id = any(:ids)", roots)
+        + update("delete from messaging.messages where id = any(:ids)", roots);
+  }
+
+  @Override
+  @Transactional
+  public void purgeChannels(UUID workspaceId) {
+    jdbc.sql("delete from messaging.channel_members where workspace_id = ?")
+        .param(workspaceId)
+        .update();
+    jdbc.sql("delete from messaging.channels where workspace_id = ?").param(workspaceId).update();
   }
 
   private void remove(UUID[] ids) {
@@ -146,8 +188,8 @@ class MessageRepositoryAdapter implements MessageRepository {
         ids);
   }
 
-  private void update(String sql, UUID[] ids) {
-    jdbc.sql(sql).param("ids", ids).update();
+  private int update(String sql, UUID[] ids) {
+    return jdbc.sql(sql).param("ids", ids).update();
   }
 
   private Message toDomain(MessageEntity entity) {

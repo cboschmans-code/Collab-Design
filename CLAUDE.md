@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-25 everything builds, starts and is wired together, and the Auth, Assets and Messaging modules work. The rest is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets and Messaging modules work, and half of the Worker. The rest is a scaffold.
 
-- `auth` is built, except for the `AuditApi` that the Worker doc proposes for purge counts.
-- `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`. Nothing scans uploads until the worker does: they become `FAILED` after 15 minutes.
+- `auth` is built.
+- `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
+- `worker` scans uploads, makes thumbnails and runs retention. Still to build: search (also the `FILE` entry that the asset processor should add), notifications, push, and the endpoint that replays dead letters. Canvas thumbnails and exports wait for `canvas` and the decision on `canvas-render`.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
@@ -121,12 +122,16 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Migrations run per module, each with its own history table: `db/migration/__root` first, then `db/migration/<module>`. Qualify every table with its schema.
 - Kafka values are Avro. Every `@Externalized` event implements `IntegrationEvent` and needs an `AvroMapping` bean, as in `AuthAvroMappings`. Without one it can never be sent, and it blocks later events with the same key. `TrustedAvroClasses` lets Avro load our event classes; test code that reads or writes them without Spring must call it. The mapping runs on every send attempt, so `eventId` must not be generated there: consumers use it to recognise repeats.
 - Permissions are checked in application services against the database, not with `@PreAuthorize` on the token's roles. Someone who is not a member gets a 404.
-- Every `@KafkaListener` gets the shared retries and dead-letter topic from `KafkaListenerConfiguration`. Give each module its own consumer group per topic, and ignore record types it does not know.
+- Every `@KafkaListener` gets the shared retries and dead-letter topic from `KafkaListenerConfiguration`. Throw `PoisonRecordException` when a retry cannot help. Give each module its own consumer group per topic, and ignore record types it does not know.
 - `last_message_at` of a channel and the reply counts of a message are not in their JPA entities. They change with one SQL `update`, because optimistic locking would refuse people who post at the same moment. Repositories in `messaging` flush on save, because rows written over JDBC refer to the new one.
 - Tell connected clients something with `LiveEventBroadcaster`, never with `SimpMessagingTemplate`: every live event goes through Redis, also to clients of the same instance. A new event type is a record in `LiveEvent`, and belongs in the table in the Messaging doc.
 - `StompGate` lists the destinations clients may use; add new ones there. It must end a connection itself: what a `ChannelInterceptor` throws is only logged, because we have Spring handle the frames of a client in order.
 - `LiveChatTests` runs two instances of the app against one Redis. `StompClient` in the tests shows the frames and close codes a browser would get.
 - In SQL for `JdbcClient`, write array slices as `[1\\:20]`: Spring reads `:20` as a parameter.
+- The worker has one sub-package per capability below `application/port/{in,out}`, `application/service` and `domain/{model,service}`. Each needs its own `package-info.java` with the jMolecules role.
+- Worker jobs report failures with `WorkerMetrics.measure`. Add a new job name to the list in `MicrometerWorkerMetrics`, or its first failure raises no alert.
+- Retention APIs delete objects from storage before the rows that name them, through a callback. The other way round, a crash leaves files that nobody finds again.
+- `WorkerFlowTests` runs both roles with real storage, ClamAV and libvips. Libvips runs in a container from `deploy/images/app-base`, so the tests do not need it on the machine.
 - Never scan or serve the object key that a browser can write to: its upload URL still works afterwards. `UploadService` copies the file to a new key first.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.
@@ -154,7 +159,7 @@ From the Vavr ADR; getting this wrong silently commits bad data:
 What the local setup respects, and changes to it must too:
 
 - Configuration is environment variables only. `app` and `worker` are the only Spring profiles; do not add a `local` or `dev` one.
-- Run the image twice, once per `COLLAB_ROLE`. Without the worker, uploads are never scanned and time out as `FAILED`.
+- Run the image twice, once per `COLLAB_ROLE`. Without the worker or ClamAV, uploads are never scanned and end as `FAILED`.
 - The specs configure Redis through Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER`) and define no single-node setting.
 - Presigned URLs must use a hostname the browser can reach: set `S3_PUBLIC_ENDPOINT` apart from `S3_ENDPOINT`.
 - Object storage is Garage, SeaweedFS or Ceph (not chosen yet). The architecture doc rules out MinIO. The local stack uses SeaweedFS as a stand-in, which is not a decision.

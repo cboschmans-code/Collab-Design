@@ -55,7 +55,11 @@ public interface CanvasSnapshots {                                    // for the
 public record SnapshotData(UUID documentId, long snapshotVersion, byte[] yjsState,
                            String projectionJson, int schemaVersion) {}
 
-public interface CanvasRetention { List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces); }
+// deleteObjects removes objects from storage; call it before the rows go. Both return how many documents were purged.
+public interface CanvasRetention {
+    Map<UUID, Integer> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces, Consumer<List<String>> deleteObjects);
+    int purgeWorkspace(UUID workspaceId, Consumer<List<String>> deleteObjects);
+}
 
 // Integration events, @Externalized to collab.canvas.v1 keyed by documentId
 public record CanvasUpdated(UUID workspaceId, UUID documentId, String title, long snapshotVersion,

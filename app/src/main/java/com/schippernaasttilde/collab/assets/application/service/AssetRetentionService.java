@@ -2,16 +2,18 @@ package com.schippernaasttilde.collab.assets.application.service;
 
 import com.schippernaasttilde.collab.assets.application.port.in.RetainAssets;
 import com.schippernaasttilde.collab.assets.application.port.out.AssetQueries;
+import com.schippernaasttilde.collab.assets.domain.model.Asset;
 import com.schippernaasttilde.collab.assets.domain.model.AssetId;
-import com.schippernaasttilde.collab.assets.domain.repository.AssetRepository;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class AssetRetentionService implements RetainAssets {
@@ -19,23 +21,37 @@ class AssetRetentionService implements RetainAssets {
   private static final Logger LOG = LoggerFactory.getLogger(AssetRetentionService.class);
   private static final int BATCH = 1_000;
 
-  private final AssetRepository assets;
+  private final AssetPurge purge;
   private final AssetQueries queries;
   private final AssetTransitions transitions;
 
-  AssetRetentionService(
-      AssetRepository assets, AssetQueries queries, AssetTransitions transitions) {
-    this.assets = assets;
+  AssetRetentionService(AssetPurge purge, AssetQueries queries, AssetTransitions transitions) {
+    this.purge = purge;
     this.queries = queries;
     this.transitions = transitions;
   }
 
   @Override
-  @Transactional
-  public List<String> purgeDeletedBefore(Instant cutoff, Set<UUID> skipWorkspaces) {
-    var deleted = assets.findDeletedBefore(cutoff, skipWorkspaces, BATCH);
-    assets.deleteAll(deleted);
-    return deleted.stream().flatMap(it -> it.allObjectKeys().stream()).toList();
+  public Map<UUID, Integer> purgeDeletedBefore(
+      Instant cutoff, Set<UUID> skipWorkspaces, Consumer<List<String>> deleteObjects) {
+    var purged = new HashMap<UUID, Integer>();
+    List<Asset> batch;
+    do {
+      batch = purge.deletedBefore(cutoff, skipWorkspaces, BATCH, deleteObjects);
+      batch.forEach(it -> purged.merge(it.workspaceId().value(), 1, Integer::sum));
+    } while (batch.size() == BATCH);
+    return purged;
+  }
+
+  @Override
+  public int purgeWorkspace(UUID workspaceId, Consumer<List<String>> deleteObjects) {
+    var total = 0;
+    int purged;
+    do {
+      purged = purge.ofWorkspace(workspaceId, BATCH, deleteObjects).size();
+      total += purged;
+    } while (purged == BATCH);
+    return total;
   }
 
   /** At most one batch. The next run does the rest. */

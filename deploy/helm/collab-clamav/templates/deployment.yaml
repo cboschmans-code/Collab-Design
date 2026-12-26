@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clamav
+  labels: { app.kubernetes.io/name: clamav, app.kubernetes.io/part-of: collab }
+spec:
+  # While it restarts, uploads wait: the worker keeps trying for a few minutes.
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: clamav }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: clamav, app.kubernetes.io/part-of: collab }
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The clamav user of the image.
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: clamav
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Runs clamd, and freshclam for new signatures, which come from the internet.
+          command: [/init-unprivileged]
+          ports:
+            - { name: clamd, containerPort: 3310 }
+          # Loading the signatures takes a while.
+          startupProbe:
+            tcpSocket: { port: clamd }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: { port: clamd }
+          livenessProbe:
+            tcpSocket: { port: clamd }
+            periodSeconds: 30
+            failureThreshold: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/clamav/clamd.conf, subPath: clamd.conf }
+      volumes:
+        - name: config
+          configMap: { name: clamav }

@@ -60,3 +60,31 @@ tests:
             value: 1
           - labels: '{alertname="CollabDependencyMetricsMissing",dependency="kafka"}'
             value: 1
+
+  - name: a scan that failed for good, and a purge that failed
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x120" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x120" }
+      - series: 'worker_dlt_messages_total{topic="collab.assets.v1",instance="a"}'
+        values: "0x10 1x110"
+      - series: 'worker_dlt_messages_total{topic="collab.messages.v1",instance="a"}'
+        values: "0x120"
+      - series: 'worker_job_failures_total{task="retention-files",instance="a"}'
+        values: "0x10 1x110"
+      - series: 'worker_job_failures_total{task="assets",instance="a"}'
+        values: "0+1x120"
+    promql_expr_test:
+      - expr: 'count by (alertname, topic, task) (ALERTS{alertstate="firing"})'
+        eval_time: 9m
+        exp_samples: []
+      - expr: 'count by (alertname, topic, task) (ALERTS{alertstate="firing"})'
+        eval_time: 20m
+        exp_samples:
+          - labels: '{alertname="CollabDeadLetters",topic="collab.assets.v1"}'
+            value: 1
+          - labels: '{alertname="CollabRetentionFailing",task="retention-files"}'
+            value: 1
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 100m
+        exp_samples: [{ labels: '{alertname="CollabRetentionFailing"}', value: 1 }]

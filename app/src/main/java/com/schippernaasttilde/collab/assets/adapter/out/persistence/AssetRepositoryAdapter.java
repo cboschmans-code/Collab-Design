@@ -2,6 +2,8 @@ package com.schippernaasttilde.collab.assets.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.assets.domain.model.Asset;
 import com.schippernaasttilde.collab.assets.domain.model.AssetId;
+import com.schippernaasttilde.collab.assets.domain.model.OwnerKind;
+import com.schippernaasttilde.collab.assets.domain.model.WorkspaceId;
 import com.schippernaasttilde.collab.assets.domain.repository.AssetRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -42,6 +44,15 @@ class AssetRepositoryAdapter implements AssetRepository {
     var skip = new LinkedHashSet<>(skipWorkspaces);
     skip.add(NONE);
     return assets.findDeletedBefore(cutoff, skip, Limit.of(limit)).stream()
+        .map(this::toDomain)
+        .toList();
+  }
+
+  @Override
+  public List<Asset> findSharedIn(WorkspaceId workspaceId, int limit) {
+    return assets
+        .findByWorkspaceIdAndOwnerTypeNot(workspaceId.value(), OwnerKind.USER, Limit.of(limit))
+        .stream()
         .map(this::toDomain)
         .toList();
   }

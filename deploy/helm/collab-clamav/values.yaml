@@ -1,0 +1,10 @@
+image:
+  repository: clamav/clamav
+  # Take it from docs/platform/versions.md.
+  tag: 1.5.5
+  pullPolicy: IfNotPresent
+
+# The signatures are in memory, about 1.2 GB.
+resources:
+  requests: { cpu: 500m, memory: 2Gi }
+  limits: { memory: 2Gi }

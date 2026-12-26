@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clamav
+  labels: { app.kubernetes.io/name: clamav, app.kubernetes.io/part-of: collab }
+data:
+  clamd.conf: |
+    LocalSocket /tmp/clamd.sock
+    TCPSocket 3310
+    # The largest upload the app accepts. Anything larger would not be scanned completely.
+    StreamMaxLength 100M
+    MaxFileSize 100M
+    MaxScanSize 400M
+    # New signatures replace the old ones instead of being loaded next to them, which would take
+    # twice the memory. Scans wait in the meantime.
+    ConcurrentDatabaseReload no

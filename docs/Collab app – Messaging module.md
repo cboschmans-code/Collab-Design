@@ -290,6 +290,7 @@ create table messages (
 );
 create index on messages (channel_id, id desc) where thread_root_id is null;
 create index on messages (thread_root_id, id) where thread_root_id is not null;
+create index on messages (deleted_at) where deleted_at is not null;
 
 create table reactions (
   message_id  uuid not null references messages(id),

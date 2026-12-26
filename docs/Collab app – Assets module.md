@@ -205,6 +205,7 @@ create table assets (
 );
 create index on assets (workspace_id, owner_type, owner_id);
 create index on assets (status, created_at) where status in ('PENDING_UPLOAD','SCANNING');
+create index on assets (deleted_at) where deleted_at is not null;
 ```
 
 File names are stored as given (after stripping path separators and control characters) and used only in `Content-Disposition`; object keys never contain them.
@@ -217,7 +218,7 @@ File names are stored as given (after stripping path separators and control char
 | `PENDING_UPLOAD` | `SCANNING` | `POST /{id}/complete` with a matching object |
 | `PENDING_UPLOAD` | `DELETED` | Not completed within 24 h (Worker clean-up) |
 | `SCANNING` | `READY` | `AssetProcessed` with `scanStatus = CLEAN` |
-| `SCANNING` | `QUARANTINED` | `AssetProcessed` with `INFECTED`; the Worker has already deleted the object |
+| `SCANNING` | `QUARANTINED` | `AssetProcessed` with `INFECTED`; the Worker deletes the object |
 | `SCANNING` | `FAILED` | `AssetProcessed` with `FAILED`, or no result within 15 min |
 | `READY` | `DELETED` | `DELETE /{id}`; the object is purged after 30 days unless under legal hold |
 
@@ -264,7 +265,7 @@ A scheduled job in Assets (every 5 minutes, ShedLock) marks assets `FAILED` that
 ### Delete
 
 1. `DELETE /api/v1/assets/{id}` sets `deleted_at` and `status = DELETED`, and publishes `AssetDeleted`.
-2. The Worker deletes the objects after 30 days, unless the workspace is under legal hold. `AssetRetention.purgeDeletedBefore` removes at most 1,000 rows per call and returns their object keys, so the Worker repeats it until the list is empty. Keys ending in `.webp` are in the thumbnails bucket.
+2. The Worker deletes the objects after 30 days, unless the workspace is under legal hold. `AssetRetention.purgeDeletedBefore` works in batches of 1,000 rows and has the Worker delete the objects of a batch before the rows go. Keys ending in `.webp` are in the thumbnails bucket.
 
 ## Configuration
 
