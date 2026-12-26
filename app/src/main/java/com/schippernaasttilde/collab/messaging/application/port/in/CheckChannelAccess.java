@@ -20,6 +20,7 @@ public interface CheckChannelAccess {
   Optional<ChannelName> nameOf(UUID channelId);
 
   /** The channels and DMs someone is in, in all their workspaces. */
+  /** Without those of deleted workspaces. */
   Set<UUID> joinedChannelIds(UUID userId);
 
   boolean isInWorkspace(UUID userId, UUID workspaceId);

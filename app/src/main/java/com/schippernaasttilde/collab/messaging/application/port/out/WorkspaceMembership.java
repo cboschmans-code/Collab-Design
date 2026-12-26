@@ -13,5 +13,11 @@ public interface WorkspaceMembership {
 
   List<WorkspaceId> workspacesOf(UserId userId);
 
+  /** False for a deleted workspace. */
+  boolean exists(WorkspaceId workspaceId);
+
+  /** Also of a deleted workspace. */
+  List<UserId> everyoneIn(WorkspaceId workspaceId);
+
   boolean areMembers(Collection<UserId> userIds, WorkspaceId workspaceId);
 }

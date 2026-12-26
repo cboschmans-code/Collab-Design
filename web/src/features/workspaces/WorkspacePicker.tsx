@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import { remembered } from "@/shared/lib";
 import { Button, Notice } from "@/shared/ui";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
+import { DeletedWorkspaces } from "./DeletedWorkspaces";
 import { useWorkspaces } from "./queries";
 
 /** Goes to the last workspace, unless the user came to choose one: `/?choose`. */
@@ -54,6 +55,7 @@ export function WorkspacePicker() {
       >
         Create a workspace
       </Button>
+      <DeletedWorkspaces />
       {creating && <CreateWorkspaceDialog onClose={() => setCreating(false)} />}
     </div>
   );

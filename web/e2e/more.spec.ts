@@ -311,6 +311,38 @@ test("admins manage a workspace", async ({ browser }) => {
   });
 });
 
+test("a deleted workspace is gone for everyone at once, and can come back", async ({ browser }) => {
+  const [ada, grace] = await Promise.all([signIn(browser, "ada"), signIn(browser, "grace")]);
+  const name = await together(ada, grace);
+  const word = unique("treasure");
+  await say(ada, word);
+  await expect(messageOf(grace, word)).toBeVisible();
+
+  await test.step("everyone is out", async () => {
+    await ada.getByRole("button", { name }).click();
+    await ada.getByRole("menuitem", { name: "Manage workspace" }).click();
+    await ada.getByRole("link", { name: "General" }).click();
+    await ada.getByRole("button", { name: "Delete workspace" }).click();
+    await ada.getByLabel(/to confirm/).fill(name);
+    await ada.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(ada.getByRole("heading", { name: "Deleted workspaces" })).toBeVisible();
+    await expect(grace.getByRole("heading", { name: "This workspace was deleted" })).toBeVisible();
+  });
+
+  await test.step("and back, with what was said and found", async () => {
+    await ada.getByRole("button", { name: `Restore ${name}` }).click();
+    await expect(messageOf(grace, word)).toBeVisible();
+    await ada.getByRole("link", { name, exact: true }).click();
+    await ada.getByRole("link", { name: /design/ }).click();
+    await say(ada, "we are back");
+    await expect(messageOf(grace, "we are back")).toBeVisible();
+    await expect(async () => {
+      await grace.goto(`/w/${name}/search?q=${word}`);
+      await expect(grace.getByRole("main").getByText(word).first()).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+  });
+});
+
 test("reports how it goes, without what people write", async ({ browser }) => {
   const [ada, grace] = await Promise.all([signIn(browser, "ada"), signIn(browser, "grace")]);
   const told = reportsOf(ada);

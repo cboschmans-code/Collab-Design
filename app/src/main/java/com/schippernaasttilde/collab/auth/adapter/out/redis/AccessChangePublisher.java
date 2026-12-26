@@ -2,6 +2,7 @@ package com.schippernaasttilde.collab.auth.adapter.out.redis;
 
 import com.schippernaasttilde.collab.auth.MemberRemoved;
 import com.schippernaasttilde.collab.auth.RoleChanged;
+import com.schippernaasttilde.collab.auth.WorkspaceDeleted;
 import java.util.UUID;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -17,6 +18,9 @@ class AccessChangePublisher {
 
   private static final String CHANNEL = "collab:auth:access-changed";
 
+  /**
+   * @param userId null for everyone in the workspace
+   */
   private record AccessChange(UUID userId, UUID workspaceId) {}
 
   private final StringRedisTemplate redis;
@@ -35,6 +39,11 @@ class AccessChangePublisher {
   @TransactionalEventListener
   void on(RoleChanged event) {
     publish(new AccessChange(event.userId(), event.workspaceId()));
+  }
+
+  @TransactionalEventListener
+  void on(WorkspaceDeleted event) {
+    publish(new AccessChange(null, event.workspaceId()));
   }
 
   private void publish(AccessChange change) {

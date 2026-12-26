@@ -235,6 +235,8 @@ The banner also tells when the connection is gone. Editing goes on then: the edi
 | Members | `GET /workspaces/{id}/members`, role change, remove (with “last owner” errors shown inline) |
 | Invitations | Invite by email list, pending list, revoke |
 | Canvas settings | `canvas-settings` toggle for collaboration, with a confirmation explaining that open canvases will reload |
+| General | Name. Owners delete the workspace here, by typing its name; not during a legal hold |
+| Deleted workspaces | On the page to choose a workspace (`/?choose`): what an owner can still restore |
 | Legal hold | Owner only; reason required |
 | Audit log | `GET /workspaces/{id}/audit?action=` |
 | Profile | Display name, avatar (asset upload with owner `USER`), time zone |

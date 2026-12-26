@@ -133,6 +133,15 @@ public final class Workspace extends DomainEvents<WorkspaceEvent> {
     return Either.right(null);
   }
 
+  /** Whether it is still in time is up to the {@code RestorePolicy}. */
+  public void restore(UserId actor, Instant now) {
+    if (deletedAt != null) {
+      deletedAt = null;
+      updatedAt = now;
+      registerEvent(new WorkspaceEvent.Restored(id, actor));
+    }
+  }
+
   /**
    * Raises the version, so that of two changes to the members at the same moment only one succeeds.
    * Otherwise two owners could demote each other.

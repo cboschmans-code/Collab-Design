@@ -61,6 +61,11 @@ class WorkspaceDirectoryService implements QueryWorkspaceDirectory {
   }
 
   @Override
+  public List<UUID> memberIdsEvenIfDeleted(UUID workspaceId) {
+    return members.memberIdsEvenIfDeleted(workspaceId);
+  }
+
+  @Override
   public List<UUID> workspaceIds(UUID userId) {
     return workspaces.workspacesOf(userId).stream().map(WorkspaceView::id).toList();
   }

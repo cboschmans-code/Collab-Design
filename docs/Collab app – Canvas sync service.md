@@ -219,7 +219,7 @@ All prefixed `collab:` like the rest of the system. These replace the `canvas:*`
 | Message | Action |
 | --- | --- |
 | `canvas:permissions-changed` `{ documentId, userIds }` | For connected users of that document (all when `userIds` is `null`), call `access-batch`. `NONE` → close `4403`. `VIEW` → set read-only, send `access.changed`. `EDIT` on a read-only connection → make writable (if under the editor limit), send `access.changed`. Target: within 5 s of the change. When Canvas does not answer, it is asked again every 5 s; until then everyone stays. |
-| `auth:access-changed` `{ userId, workspaceId }` | Re-check that user’s connections to documents of that workspace, as above. |
+| `auth:access-changed` `{ userId, workspaceId }` | Re-check that user’s connections to documents of that workspace, as above. Without a user (null), everyone’s: the workspace was deleted. |
 | `canvas:document-events` `document.deleted` | Close all connections to the document with `4404`; drop the stream. |
 | `canvas:document-events` other types | Forward as stateless messages to the document’s clients. |
 | `canvas:collab-flag-changed` `{ workspaceId, enabled: false }` | Make its connections read-only, force snapshots of that workspace’s documents, then close their connections with `4409`. |

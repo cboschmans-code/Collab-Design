@@ -3,7 +3,9 @@ package com.schippernaasttilde.collab.auth.config;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.convert.DurationUnit;
 
 /** See "Configuration" in the Auth module doc. */
 @ConfigurationProperties("collab.auth")
@@ -15,6 +17,7 @@ public record AuthProperties(
     String sessionEncryptionKey,
     Duration keycloakRefreshInterval,
     Duration invitationTtl,
+    @DurationUnit(ChronoUnit.DAYS) Duration restoreWindow,
     Oidc oidc,
     SyncClient syncClient) {
 

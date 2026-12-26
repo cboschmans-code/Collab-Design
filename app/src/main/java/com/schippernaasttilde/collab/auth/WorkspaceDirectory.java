@@ -28,6 +28,9 @@ public interface WorkspaceDirectory {
 
   List<UUID> memberIds(UUID workspaceId);
 
+  /** Also of a deleted workspace: to tell them about it, never to let them in. */
+  List<UUID> memberIdsEvenIfDeleted(UUID workspaceId);
+
   /** The workspaces someone is a member of now, which their token may not list yet. */
   List<UUID> workspaceIds(UUID userId);
 }

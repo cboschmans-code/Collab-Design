@@ -25,5 +25,7 @@ public interface QueryWorkspaceDirectory {
 
   List<UUID> memberIds(UUID workspaceId);
 
+  List<UUID> memberIdsEvenIfDeleted(UUID workspaceId);
+
   List<UUID> workspaceIds(UUID userId);
 }

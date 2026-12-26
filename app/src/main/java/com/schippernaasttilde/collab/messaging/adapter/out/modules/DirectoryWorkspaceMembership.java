@@ -33,6 +33,16 @@ class DirectoryWorkspaceMembership implements WorkspaceMembership {
   }
 
   @Override
+  public boolean exists(WorkspaceId workspaceId) {
+    return directory.slugOf(workspaceId.value()).isPresent();
+  }
+
+  @Override
+  public List<UserId> everyoneIn(WorkspaceId workspaceId) {
+    return directory.memberIdsEvenIfDeleted(workspaceId.value()).stream().map(UserId::new).toList();
+  }
+
+  @Override
   public boolean areMembers(Collection<UserId> userIds, WorkspaceId workspaceId) {
     return userIds.isEmpty()
         || Set.copyOf(directory.memberIds(workspaceId.value()))

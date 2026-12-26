@@ -241,6 +241,35 @@ paths:
           $ref: "./common.yaml#/components/responses/Unauthorized"
         "409":
           $ref: "./common.yaml#/components/responses/Conflict"
+  /api/v1/workspaces/deleted:
+    get:
+      tags: [Workspaces]
+      operationId: listDeletedWorkspaces
+      summary: Deleted workspaces that the caller owns and can still restore, the last deleted first.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletedWorkspaceList" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+  /api/v1/workspaces/{id}/restore:
+    post:
+      tags: [Workspaces]
+      operationId: restoreWorkspace
+      summary: Brings a deleted workspace back, within 30 days. For owners.
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
   /api/v1/workspaces/{id}:
     patch:
       tags: [Workspaces]
@@ -566,6 +595,23 @@ components:
         slug: { type: string }
         role: { $ref: "#/components/schemas/WorkspaceRole" }
         legalHold: { type: boolean }
+    DeletedWorkspaceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DeletedWorkspace" }
+    DeletedWorkspace:
+      type: object
+      required: [id, name, slug, deletedAt, restorableUntil]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        deletedAt: { type: string, format: date-time }
+        deletedBy: { type: string, nullable: true, description: The name of who deleted it. }
+        restorableUntil: { type: string, format: date-time, description: After this it is erased. }
     WorkspaceRole:
       type: string
       enum: [OWNER, ADMIN, MEMBER, GUEST]

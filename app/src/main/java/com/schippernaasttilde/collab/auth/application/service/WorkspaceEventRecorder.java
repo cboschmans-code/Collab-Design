@@ -4,6 +4,7 @@ import com.schippernaasttilde.collab.auth.MemberAdded;
 import com.schippernaasttilde.collab.auth.MemberRemoved;
 import com.schippernaasttilde.collab.auth.RoleChanged;
 import com.schippernaasttilde.collab.auth.WorkspaceDeleted;
+import com.schippernaasttilde.collab.auth.WorkspaceRestored;
 import com.schippernaasttilde.collab.auth.application.port.out.AuditLog;
 import com.schippernaasttilde.collab.auth.application.port.out.IntegrationEventPublisher;
 import com.schippernaasttilde.collab.auth.application.view.AuditEntryView;
@@ -18,6 +19,7 @@ import com.schippernaasttilde.collab.auth.domain.model.WorkspaceEvent.MemberJoin
 import com.schippernaasttilde.collab.auth.domain.model.WorkspaceEvent.MemberLeft;
 import com.schippernaasttilde.collab.auth.domain.model.WorkspaceEvent.MemberRoleChanged;
 import com.schippernaasttilde.collab.auth.domain.model.WorkspaceEvent.Renamed;
+import com.schippernaasttilde.collab.auth.domain.model.WorkspaceEvent.Restored;
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import java.time.Clock;
 import java.util.List;
@@ -57,6 +59,7 @@ public class WorkspaceEventRecorder {
               null,
               Map.of("from", it.from().value(), "to", it.to().value()));
       case Deleted it -> audit(it, "WORKSPACE_DELETED", null, Map.of());
+      case Restored it -> audit(it, "WORKSPACE_RESTORED", null, Map.of());
       case LegalHoldChanged it ->
           it.reason()
               .ifPresentOrElse(
@@ -128,6 +131,8 @@ public class WorkspaceEventRecorder {
                   actor));
       case Deleted it ->
           publisher.publish(new WorkspaceDeleted(ids.next(), clock.instant(), workspaceId, actor));
+      case Restored it ->
+          publisher.publish(new WorkspaceRestored(ids.next(), clock.instant(), workspaceId, actor));
       case Created it -> {}
       case Renamed it -> {}
       case LegalHoldChanged it -> {}

@@ -22,6 +22,8 @@ public interface MemberQueries {
 
   List<UUID> memberIds(UUID workspaceId);
 
+  List<UUID> memberIdsEvenIfDeleted(UUID workspaceId);
+
   /** See ManageMembers. */
   List<MemberView> members(UUID workspaceId, String query, UUID after, int limit);
 

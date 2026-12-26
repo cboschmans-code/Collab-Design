@@ -32,7 +32,7 @@ The Messaging module runs chat: channels, DMs, threads, messages, reactions, rea
 | Calls | PostgreSQL `messaging` schema | JPA, `JdbcClient` for reads | All chat data |
 | Calls | Redis | Lettuce | Fan-out, presence, permission cache, rate limits |
 | Publishes | Kafka `collab.messages.v1` | Modulith externalization | Message and channel events |
-| Listens | `auth` events | `@ApplicationModuleListener` | `MemberRemoved`, `WorkspaceDeleted` |
+| Listens | `auth` events | `@ApplicationModuleListener` | `MemberRemoved`, `WorkspaceDeleted`, `WorkspaceRestored` |
 | Called by | Web app | REST, STOMP | Everything chat |
 | Called by | `worker module` | `ChannelAccess` API | Can a user read this channel? Who are its members? |
 
@@ -131,7 +131,7 @@ public sealed interface MessagingError {
 | Port | Use cases | Service |
 | --- | --- | --- |
 | `ManageChannels` | `create`, `createOrGetDm`, `update` (name, topic, archived) | `ChannelService` |
-| `ManageChannelMembers` | `add` (also to join), `changeRole`, `mute`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)` | `ChannelMembershipService` |
+| `ManageChannelMembers` | `add` (also to join), `changeRole`, `mute`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)`, `tellWorkspaceChanged(wsId)` | `ChannelMembershipService` |
 | `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `MessageService` |
 | `React` | `addReaction`, `removeReaction` | `ReactionService` |
 | `TrackReading` | `markRead` | `ReadStateService` |
@@ -238,6 +238,7 @@ Endpoint `wss://.../ws/chat`, plain WebSocket (no SockJS). Spring’s simple in-
 | `presence.changed` | `{ changes: [{ userId, status }] }`: everything that changed in the last second |
 | `notification.created` | Notification DTO of the Worker’s API, on `/user/queue/events`. Published by the Worker |
 | `resync` | `{}` on /user/queue/events: the instance was cut off from Redis and may have missed events. Fetch again what is open, as after a reconnect |
+| `workspace.deleted`, `workspace.restored` | `{ workspaceId }` on /user/queue/events, for every member |
 | `access.revoked` | `{ channelId? , workspaceId? }`; the client drops that channel or workspace |
 | channel.activity | { channelId, messageId, threadRootId?, authorId, mentionsYou, mentionsEveryone } on /user/queue/events, for every new message in the caller’s channels by someone else. Clients ignore it for the channel they are viewing. It has its own `id` |
 
@@ -336,7 +337,8 @@ Edits keep no history in v1 (Proposed – confirm; legal hold may require histor
 Messaging listens to:
 
 - `auth.MemberRemoved` → remove the user from all channels in that workspace, publish `access.revoked` to them.
-- `auth.WorkspaceDeleted` → nothing immediately; the Worker purges after 30 days.
+- `auth.WorkspaceDeleted` → send `workspace.deleted` to everyone who was in it, and end their subscriptions. The channels stay as they are; the Worker purges after 30 days.
+- `auth.WorkspaceRestored` → send `workspace.restored`. Both look at what the workspace is by then, so a late event does no harm.
 
 ## Security
 

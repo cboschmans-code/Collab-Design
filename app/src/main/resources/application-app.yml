@@ -73,6 +73,7 @@ collab:
     session-encryption-key: ${SESSION_ENCRYPTION_KEY}
     keycloak-refresh-interval: ${KEYCLOAK_REFRESH_INTERVAL:PT15M}
     invitation-ttl: ${INVITATION_TTL:P30D}
+    restore-window: ${RETENTION_SOFT_DELETE_DAYS:30}  # days; the worker erases after the same time
     oidc:
       issuer: ${OIDC_ISSUER}
       client-id: ${OIDC_CLIENT_ID}

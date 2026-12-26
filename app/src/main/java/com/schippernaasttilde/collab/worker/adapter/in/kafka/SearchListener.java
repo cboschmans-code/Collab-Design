@@ -58,10 +58,9 @@ class SearchListener {
           index.onRemoved(it.getDocumentId(), it.getHeader().getOccurredAt());
       case com.schippernaasttilde.collab.events.AssetDeleted it ->
           index.onRemoved(it.getAssetId(), it.getHeader().getOccurredAt());
-      case com.schippernaasttilde.collab.events.WorkspaceDeleted it ->
-          index.onRemoved(it.getHeader().getWorkspaceId(), it.getHeader().getOccurredAt());
       default -> {
-        // Not about something that can be found.
+        // Not about something that can be found. A deleted workspace can come back, so its entries
+        // stay until it is erased. Until then, only members may search, and it has none.
       }
     }
   }

@@ -10,7 +10,7 @@ const CHANNELS: Record<string, z.ZodType<ControlMessage>> = {
     .object({ documentId: id, userIds: z.array(id).nullable() })
     .transform((it) => ({ type: "permissions-changed" as const, ...it })),
   "auth:access-changed": z
-    .object({ userId: id, workspaceId: id })
+    .object({ userId: id.nullable(), workspaceId: id })
     .transform((it) => ({ type: "access-changed" as const, ...it })),
   "canvas:document-events": z
     .object({ type: z.string(), documentId: id, data: z.record(z.string(), z.unknown()) })

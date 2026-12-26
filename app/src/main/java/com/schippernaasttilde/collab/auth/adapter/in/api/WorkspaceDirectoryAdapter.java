@@ -66,6 +66,11 @@ class WorkspaceDirectoryAdapter implements WorkspaceDirectory {
   }
 
   @Override
+  public List<UUID> memberIdsEvenIfDeleted(UUID workspaceId) {
+    return directory.memberIdsEvenIfDeleted(workspaceId);
+  }
+
+  @Override
   public List<UUID> workspaceIds(UUID userId) {
     return directory.workspaceIds(userId);
   }

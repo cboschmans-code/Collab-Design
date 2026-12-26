@@ -106,6 +106,8 @@ class RedisLiveEventBroadcaster implements LiveEventBroadcaster, DisposableBean 
       case LiveEvent.UnreadChanged it -> "unread.changed";
       case LiveEvent.MuteChanged it -> "channel.mute-changed";
       case LiveEvent.PresenceChanged it -> "presence.changed";
+      case LiveEvent.WorkspaceDeleted it -> "workspace.deleted";
+      case LiveEvent.WorkspaceRestored it -> "workspace.restored";
       case LiveEvent.AccessRevoked it -> "access.revoked";
     };
   }

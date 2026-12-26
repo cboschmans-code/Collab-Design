@@ -1,5 +1,5 @@
 import type { AuditEntry, Member } from "@collab/api-client";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
@@ -8,6 +8,7 @@ import { ACTIONS, auditText } from "@/features/admin/auditText";
 import { SearchPalette } from "@/features/search";
 import { Snippet } from "@/features/search/Snippet";
 import { SettingsScreen } from "@/features/settings";
+import { WorkspacePicker } from "@/features/workspaces";
 import { deviceName } from "@/features/settings/deviceName";
 import { problem, type Serve, show } from "./app";
 import { ADA, channel, GRACE, id } from "./chat/samples";
@@ -126,6 +127,47 @@ test("admins cannot touch owners, and members get no admin page", async () => {
   role = "MEMBER";
   show(routes, serve, "/w/acme/admin/members");
   expect(await screen.findByText("Only for admins of this workspace")).toBeTruthy();
+});
+
+test("an owner deletes a workspace by typing its name, and restores it", async () => {
+  let state = "there";
+  let legalHold = true;
+  const serve: Serve = (request, url) => {
+    if (request.method === "DELETE") state = "deleted";
+    if (url.pathname.endsWith("/restore")) state = "there";
+    if (request.method !== "GET") return null;
+    if (url.pathname === "/api/v1/workspaces/deleted") {
+      const deleted = { ...workspace, deletedBy: "Grace Hopper" };
+      const times = { deletedAt: "2026-12-01T12:00:00Z", restorableUntil: "2026-12-31T12:00:00Z" };
+      return { items: state === "deleted" ? [{ ...deleted, ...times }] : [] };
+    }
+    return { items: state === "there" ? [{ ...workspace, legalHold }] : [] };
+  };
+  const routes = (
+    <Routes>
+      <Route path="/" element={<WorkspacePicker />} />
+      <Route path="/w/:slug/admin/*" element={<AdminScreen />} />
+    </Routes>
+  );
+  show(routes, serve, "/w/acme/admin/general");
+  expect(await screen.findByText(/not possible during a legal hold/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();
+  cleanup();
+
+  legalHold = false;
+  show(routes, serve, "/w/acme/admin/general");
+  await userEvent.click(await screen.findByRole("button", { name: "Delete workspace" }));
+  const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "Delete" });
+  await userEvent.type(screen.getByLabelText(/to confirm/), "Acm");
+  expect(confirm.disabled).toBe(true);
+  await userEvent.type(screen.getByLabelText(/to confirm/), "e");
+  await userEvent.click(confirm);
+
+  expect(await screen.findByText(/Deleted by Grace Hopper. Erased after/)).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Acme" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Restore Acme" }));
+  expect(await screen.findByRole("link", { name: "Acme" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("Deleted workspaces")).toBeNull());
 });
 
 test("says in words what is in the audit log", () => {

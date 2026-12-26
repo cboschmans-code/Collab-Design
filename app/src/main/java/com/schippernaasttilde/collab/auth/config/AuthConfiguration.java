@@ -3,6 +3,7 @@ package com.schippernaasttilde.collab.auth.config;
 import com.schippernaasttilde.collab.auth.application.service.InvitationPolicy;
 import com.schippernaasttilde.collab.auth.application.service.InvitationService;
 import com.schippernaasttilde.collab.auth.application.service.MembershipService;
+import com.schippernaasttilde.collab.auth.application.service.RestorePolicy;
 import com.schippernaasttilde.collab.auth.application.service.ServiceTokenService;
 import com.schippernaasttilde.collab.auth.application.service.SessionService;
 import com.schippernaasttilde.collab.auth.application.service.SignInService;
@@ -52,6 +53,11 @@ class AuthConfiguration {
   @Bean
   InvitationPolicy invitationPolicy(AuthProperties properties) {
     return new InvitationPolicy(properties.invitationTtl());
+  }
+
+  @Bean
+  RestorePolicy restorePolicy(AuthProperties properties) {
+    return new RestorePolicy(properties.restoreWindow());
   }
 
   /** The endpoints that check something else than an access token. */

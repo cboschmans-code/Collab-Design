@@ -415,6 +415,7 @@ class WorkerFlowTests {
 
     worker.getBean(RunRetention.class).runDaily();
 
+    assertThat(count("select count(*) from worker.search_removals where id = ?", gone)).isOne();
     assertThat(exists("auth.workspaces", gone)).isFalse();
     assertThat(count("select count(*) from auth.workspace_members where user_id = ?", grace))
         .isZero();

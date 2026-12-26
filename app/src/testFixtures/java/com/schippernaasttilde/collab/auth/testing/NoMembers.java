@@ -35,6 +35,11 @@ public class NoMembers implements MemberQueries {
   }
 
   @Override
+  public List<UUID> memberIdsEvenIfDeleted(UUID workspaceId) {
+    return List.of();
+  }
+
+  @Override
   public List<MemberView> members(UUID workspaceId, String query, UUID after, int limit) {
     return List.of();
   }

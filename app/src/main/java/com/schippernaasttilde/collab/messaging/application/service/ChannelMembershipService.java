@@ -160,6 +160,21 @@ public class ChannelMembershipService implements ManageChannelMembers {
     return Either.right(null);
   }
 
+  @Override
+  @UseCaseTransaction
+  public Either<MessagingError, Void> tellWorkspaceChanged(UUID workspaceId) {
+    var workspace = new WorkspaceId(workspaceId);
+    var event =
+        workspaces.exists(workspace)
+            ? new LiveEvent.WorkspaceRestored(workspaceId)
+            : new LiveEvent.WorkspaceDeleted(workspaceId);
+    for (var it : workspaces.everyoneIn(workspace)) {
+      cache.evict(it.value(), workspaceId);
+      live.toUser(it.value(), event);
+    }
+    return Either.right(null);
+  }
+
   private void tellLeft(Channel channel, UserId user) {
     var id = channel.id().value();
     var event = new LiveEvent.MemberLeft(id, user.value());

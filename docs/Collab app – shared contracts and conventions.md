@@ -269,6 +269,8 @@ Document roles: `owner` (deletes, transfers ownership), `editor` (edits content,
 
 When a membership or role changes, Auth publishes on the Redis channel `auth:access-changed` and emits a `workspaces` event. App instances drop cached permission checks for that user, and Messaging and canvas sync re-check open connections within 5 seconds. The short access-token lifetime bounds anything an instance misses.
 
+A deleted workspace gives nobody access. An owner can restore it for 30 days (decided 26 Dec 2026); see the Auth doc. Until the Worker erases it, modules keep its data as it was.
+
 ## Kafka topics and events
 
 Kafka carries events from the app’s modules to the Worker deployment, durably and with replay. Inside the app, modules talk through Spring application events; only events listed here leave the JVM.
@@ -361,7 +363,7 @@ Deployment: one primary with two replicas behind Sentinel, AOF persistence on (s
 | `auth:idp-sessions:{sid}` | set of `sessionId` | 30 days, extended on refresh | Auth | The sessions that belong to one Keycloak session, for back-channel logout. |
 | `auth:active-sessions` | sorted set (`sessionId` → expiry in ms) | none; pruned every 5 min | Auth | Counts the active sessions. |
 | `auth:refresh:{sha256(token)}` | string → `sessionId` | 30 days | Auth | Refresh token lookup. Stays after rotation until its TTL ends, so that a reused token still leads to the session it has to revoke. |
-| `auth:access-changed` | pub/sub | – | Auth | `{userId, workspaceId}` when membership or role changes. |
+| `auth:access-changed` | pub/sub | – | Auth | `{userId, workspaceId}` when membership or role changes. `userId` is null when the workspace was deleted: then it is about everyone. |
 | `perm:{module}:{userId}:{resourceId}` | string | 60 s | Messaging, Canvas | Cached permission check results. Messaging keeps the readable channel ids per workspace here, for search. |
 | `ratelimit:{bucket}:{userId}` | Bucket4j state | per bucket | app | Rate limiting. |
 | `canvas-thumbnails:due` | sorted set (`{workspaceId}:{documentId}` → when it is due, ms) | none | Worker | Canvases that need a new thumbnail. |

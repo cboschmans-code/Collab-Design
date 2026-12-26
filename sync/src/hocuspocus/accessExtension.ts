@@ -167,7 +167,9 @@ export class AccessExtension implements Extension<Context> {
         for (const { name } of this.parts.rooms.all()) {
           this.recheck(
             name,
-            (it) => it.userId === message.userId && it.workspaceId === message.workspaceId,
+            (it) =>
+              it.workspaceId === message.workspaceId &&
+              (message.userId === null || it.userId === message.userId),
           );
         }
         break;

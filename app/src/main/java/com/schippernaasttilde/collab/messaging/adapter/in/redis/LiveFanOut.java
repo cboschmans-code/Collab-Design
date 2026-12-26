@@ -241,6 +241,9 @@ public class LiveFanOut implements RedisSubscription.Listener {
       }
     } else if (channel.equals(ACCESS_CHANGED)) {
       var change = json.readTree(message);
+      if (!change.path("userId").isString()) {
+        return; // a deleted workspace: each member hears of that with workspace.deleted
+      }
       var userId = uuid(change, "userId");
       access.forget(userId, uuid(change, "workspaceId"));
       events.publishEvent(new AccessChanged(userId));
@@ -293,7 +296,8 @@ public class LiveFanOut implements RedisSubscription.Listener {
         leave(userId, uuid(data, "channelId"));
         events.publishEvent(new AccessChanged(userId));
       }
-      case "access.revoked" -> {
+      case "workspace.restored" -> join(userId, access.joinedChannelIds(userId));
+      case "access.revoked", "workspace.deleted" -> {
         // Its channels are gone by now, when it is about a workspace.
         var joined = access.joinedChannelIds(userId);
         for (var it : channelsOf(userId)) {

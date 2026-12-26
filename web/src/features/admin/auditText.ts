@@ -11,6 +11,7 @@ export const ACTIONS: Record<string, string> = {
   WORKSPACE_CREATED: "Workspace created",
   WORKSPACE_RENAMED: "Workspace renamed",
   WORKSPACE_DELETED: "Workspace deleted",
+  WORKSPACE_RESTORED: "Workspace restored",
   LEGAL_HOLD_SET: "Legal hold set",
   LEGAL_HOLD_LIFTED: "Legal hold lifted",
   RETENTION_PURGED: "Old data removed",
@@ -43,6 +44,8 @@ export function auditText({ action, details }: AuditEntry, target: string): stri
       return `renamed the workspace from ${from} to ${to}`;
     case "WORKSPACE_DELETED":
       return "deleted the workspace";
+    case "WORKSPACE_RESTORED":
+      return "restored the workspace";
     case "LEGAL_HOLD_SET":
       return `set a legal hold: ${reason}`;
     case "LEGAL_HOLD_LIFTED":

@@ -81,7 +81,9 @@ class ChannelAccessService implements CheckChannelAccess {
 
   @Override
   public Set<UUID> joinedChannelIds(UUID userId) {
-    return queries.joinedChannelIds(userId);
+    return queries.joinedChannelIds(
+        userId,
+        workspaces.workspacesOf(new UserId(userId)).stream().map(WorkspaceId::value).toList());
   }
 
   @Override

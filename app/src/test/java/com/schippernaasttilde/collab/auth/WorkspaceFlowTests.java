@@ -10,6 +10,7 @@ import com.schippernaasttilde.collab.auth.domain.model.SessionId;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -134,11 +135,14 @@ class WorkspaceFlowTests {
       assertThat(remove(ada, ada)).hasStatus(409); // rolled back, so it tells nobody
       assertThat(remove(grace, grace)).hasStatus(204);
 
+      assertThat(call(ada, HttpMethod.DELETE, path(""), null)).hasStatus(204);
+
       var expected = "{\"userId\":\"%s\",\"workspaceId\":\"%s\"}".formatted(grace, workspace);
+      var everyone = "{\"userId\":null,\"workspaceId\":\"%s\"}".formatted(workspace);
       await()
           .untilAsserted(() ->
               assertThat(messages.stream().filter(it -> !it.isEmpty()))
-                  .containsExactly(expected, expected));
+                  .containsExactly(expected, expected, everyone));
       connection.getSubscription().unsubscribe();
     }
   }
@@ -293,6 +297,47 @@ class WorkspaceFlowTests {
     assertThat(call(ada, HttpMethod.DELETE, path(""), null)).hasStatus(204);
     assertThat(directory.isMember(ada, workspace)).isFalse();
     assertProblem(call(ada, HttpMethod.GET, path("/members"), null), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void restoresADeletedWorkspace() throws Exception {
+    invite(ada, "MEMBER", grace);
+    assertThat(deleted(ada)).isEmpty();
+    assertProblem(restore(ada), 404, "NOT_FOUND"); // it is not deleted
+    assertThat(call(ada, HttpMethod.DELETE, path(""), null)).hasStatus(204);
+
+    assertThat(deleted(ada)).containsExactly(workspace.toString());
+    assertThat(deleted(grace)).as("not an owner").isEmpty();
+    assertProblem(restore(grace), 404, "NOT_FOUND");
+    var list = json(call(ada, HttpMethod.GET, WORKSPACES + "/deleted", null));
+    assertThat((String) JsonPath.read(list, "$.items[0].deletedBy")).isEqualTo("Ada");
+    var deletedAt = Instant.parse(JsonPath.read(list, "$.items[0].deletedAt"));
+    assertThat(Instant.parse(JsonPath.read(list, "$.items[0].restorableUntil")))
+        .isEqualTo(deletedAt.plus(Duration.ofDays(30)));
+
+    assertThat(restore(ada)).hasStatus(204);
+    assertThat(deleted(ada)).isEmpty();
+    assertThat(directory.isMember(grace, workspace)).isTrue();
+    assertThat(audit(ada)).startsWith("WORKSPACE_RESTORED", "WORKSPACE_DELETED");
+  }
+
+  @Test
+  void doesNotRestoreWhatMayBeHalfErased() throws Exception {
+    assertThat(call(ada, HttpMethod.DELETE, path(""), null)).hasStatus(204);
+    jdbc.sql("update auth.workspaces set deleted_at = now() - interval '30 days' where id = ?")
+        .param(workspace)
+        .update();
+    assertThat(deleted(ada)).isEmpty();
+    assertProblem(restore(ada), 404, "NOT_FOUND");
+  }
+
+  private MvcTestResult restore(UUID user) {
+    return call(user, HttpMethod.POST, path("/restore"), null);
+  }
+
+  private List<String> deleted(UUID user) throws Exception {
+    return JsonPath.read(
+        json(call(user, HttpMethod.GET, WORKSPACES + "/deleted", null)), "$.items[*].id");
   }
 
   @Test

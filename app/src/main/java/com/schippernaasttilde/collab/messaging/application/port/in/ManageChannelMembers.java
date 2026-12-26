@@ -21,6 +21,12 @@ public interface ManageChannelMembers {
   /** With the caller's own id, they leave. */
   Either<MessagingError, Void> remove(UUID userId, UUID channelId, UUID memberId);
 
+  /**
+   * Tells everyone who was in a workspace that it was deleted or restored: whichever it is by now.
+   * Can be repeated.
+   */
+  Either<MessagingError, Void> tellWorkspaceChanged(UUID workspaceId);
+
   /** Takes someone who left the workspace out of its channels. Can be repeated. */
   Either<MessagingError, Void> removeFromWorkspace(UUID userId, UUID workspaceId, Instant leftAt);
 }

@@ -5,6 +5,7 @@ import com.schippernaasttilde.collab.messaging.application.view.ChannelMemberVie
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +23,7 @@ public interface ChatQueries {
 
   Set<UUID> channelIds(UUID viewer, UUID workspaceId, boolean includePublic);
 
-  Set<UUID> joinedChannelIds(UUID viewer);
+  Set<UUID> joinedChannelIds(UUID viewer, Collection<UUID> workspaceIds);
 
   /** Without an access check. */
   Optional<ChannelName> nameOf(UUID channelId);

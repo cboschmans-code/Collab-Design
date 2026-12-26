@@ -1,7 +1,7 @@
 import type { Channel } from "@collab/api-client";
 import type { QueryClient } from "@tanstack/react-query";
 import type { LiveEvent } from "@/shared/realtime";
-import { workspacesKeys } from "@/features/workspaces";
+import { workspaceDeleted, workspaceRestored, workspacesKeys } from "@/features/workspaces";
 import { addMessage, changeMessage, setReaction } from "./cache";
 import { chatKeys } from "./keys";
 import { changePresence, setTyping, stopTyping } from "./store";
@@ -134,6 +134,13 @@ function apply(
     }
     case "presence.changed":
       changePresence(event.data.changes);
+      break;
+    case "workspace.deleted":
+      workspaceDeleted(queryClient, event.data.workspaceId);
+      break;
+    case "workspace.restored":
+      void workspaceRestored(queryClient);
+      fetchAgain(queryClient);
       break;
     case "access.revoked":
       if (event.data.channelId) forgetChannel(queryClient, event.data.channelId);

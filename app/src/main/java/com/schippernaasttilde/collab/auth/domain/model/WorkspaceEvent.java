@@ -19,6 +19,8 @@ public sealed interface WorkspaceEvent {
 
   record Deleted(WorkspaceId workspaceId, UserId actor) implements WorkspaceEvent {}
 
+  record Restored(WorkspaceId workspaceId, UserId actor) implements WorkspaceEvent {}
+
   /** Without a reason when it was lifted. */
   record LegalHoldChanged(WorkspaceId workspaceId, Optional<String> reason, UserId actor)
       implements WorkspaceEvent {}

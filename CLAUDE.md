@@ -13,7 +13,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `worker` is built.
 - `canvas-render/` is built.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
-- `web/` is built. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
+- `web/` is built. Texts are inline English until the languages at launch are decided.
 - There is no CI, because no Git host is chosen.
 
 Update this file as parts are built.
@@ -188,6 +188,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Telemetry of `web/` goes only through `shared/telemetry`. Do not add instrumentations of OpenTelemetry or messages of errors: they contain texts of users and signed addresses. The same goes for spans of downloads in `canvas-render`.
 - A new name or outcome in `measure()` becomes a series in Prometheus, so keep them few.
 - Errors thrown from a Hocuspocus hook should be a `Refusal`: Hocuspocus prints every error that has a message.
+- A deleted workspace can be restored for `RETENTION_SOFT_DELETE_DAYS` days, so do not remove or change data on `WorkspaceDeleted`; the retention job erases. Both roles need the same value.
 - Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 
 ### Errors and transactions

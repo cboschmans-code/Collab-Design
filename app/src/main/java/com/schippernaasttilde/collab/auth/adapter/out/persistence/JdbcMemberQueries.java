@@ -93,6 +93,14 @@ class JdbcMemberQueries implements MemberQueries {
   }
 
   @Override
+  public List<UUID> memberIdsEvenIfDeleted(UUID workspaceId) {
+    return jdbc.sql("select user_id from auth.workspace_members where workspace_id = ?")
+        .param(workspaceId)
+        .query(UUID.class)
+        .list();
+  }
+
+  @Override
   public List<MemberView> members(UUID workspaceId, String query, UUID after, int limit) {
     var sql = new StringBuilder("select " + Rows.USER_COLUMNS);
     sql.append(

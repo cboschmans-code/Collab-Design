@@ -167,7 +167,7 @@ Results follow the shared contracts: commands return `Either<CanvasError, Void>`
 | `ObjectStore` (presign thumbnails and exports) | `adapter.out.s3` |
 | `IntegrationEventPublisher` | `adapter.out.events` |
 
-Inbound adapters: `adapter.in.web` (public REST), `adapter.in.internal` (REST for canvas sync, service token only), `adapter.in.kafka` (`ThumbnailCreated`, `ExportCompleted`), `adapter.in.events` (`auth.MemberRemoved`, `auth.WorkspaceDeleted`), `adapter.in.api` (`DocumentAccess`, `CanvasSnapshots`, `CanvasRetention`, the asset policy).
+Inbound adapters: `adapter.in.web` (public REST), `adapter.in.internal` (REST for canvas sync, service token only), `adapter.in.kafka` (`ThumbnailCreated`, `ExportCompleted`), `adapter.in.events` (`auth.MemberRemoved`), `adapter.in.api` (`DocumentAccess`, `CanvasSnapshots`, `CanvasRetention`, the asset policy).
 
 ## REST API
 

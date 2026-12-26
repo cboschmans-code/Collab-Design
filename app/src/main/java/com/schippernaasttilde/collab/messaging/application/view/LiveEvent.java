@@ -43,6 +43,10 @@ public sealed interface LiveEvent {
 
   record PresenceChanged(UUID userId, PresenceView.Status status) implements LiveEvent {}
 
+  record WorkspaceDeleted(UUID workspaceId) implements LiveEvent {}
+
+  record WorkspaceRestored(UUID workspaceId) implements LiveEvent {}
+
   /** One of the two is null. */
   record AccessRevoked(UUID channelId, UUID workspaceId) implements LiveEvent {}
 }

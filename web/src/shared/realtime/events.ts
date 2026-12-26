@@ -43,6 +43,8 @@ export type LiveEvent = { id: string; ts: string } & (
         mentionsEveryone: boolean;
       };
     }
+  | { type: "workspace.deleted"; data: { workspaceId: string } }
+  | { type: "workspace.restored"; data: { workspaceId: string } }
   | { type: "access.revoked"; data: { channelId?: string | null; workspaceId?: string | null } }
   | { type: "notification.created"; data: Notification }
   | { type: "resync"; data: object }

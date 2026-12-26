@@ -314,12 +314,25 @@ class NotificationFlowTests {
     assertThat(replay("other").statusCode()).isEqualTo(404);
   }
 
+  /** It can still be restored, and nothing can fill the index again. */
   @Test
-  void forgetsAWorkspace() {
+  void keepsWhatCanBeFoundInADeletedWorkspace() {
     var message = say("last words");
     await().until(() -> found(grace, "last words").equals(List.of(message.toString())));
     records.send("collab.workspaces.v1", workspace.toString(), new WorkspaceDeleted(header()));
-    await().until(() -> found(grace, "last words").isEmpty());
+    jdbc.sql("update auth.workspaces set deleted_at = now() where id = ?")
+        .param(workspace)
+        .update();
+    assertThat(
+            mvc.get()
+                .uri("/api/v1/workspaces/" + workspace + "/search?q=last")
+                .header(HttpHeaders.AUTHORIZATION, token(grace)))
+        .hasStatus(404);
+
+    jdbc.sql("update auth.workspaces set deleted_at = null where id = ?").param(workspace).update();
+    var later = say("later words"); // has been indexed after the event was handled, or beside it
+    await().until(() -> found(grace, "later words").equals(List.of(later.toString())));
+    assertThat(found(grace, "last words")).containsExactly(message.toString());
   }
 
   private static HttpResponse<String> replay(String topic) throws Exception {

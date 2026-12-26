@@ -4,6 +4,7 @@ import { type History, historyMessages, type Replies } from "@/features/chat/mod
 import { chatKeys } from "@/features/chat/model/keys";
 import { liveUpdates } from "@/features/chat/model/realtime";
 import { useChatStore } from "@/features/chat/model/store";
+import { useGone, workspacesKeys } from "@/features/workspaces";
 import type { LiveEvent } from "@/shared/realtime";
 import { ADA, CHANNEL, channel, GRACE, id, message, queryClient } from "./samples";
 
@@ -160,6 +161,16 @@ describe("unread", () => {
     activity({ channelId: id(78) });
     expect(asked).toHaveBeenCalledTimes(2);
   });
+});
+
+test("a deleted workspace disappears, and is remembered for who has it open", () => {
+  const acme = { id: id(1), name: "Acme", slug: "acme", role: "MEMBER", legalHold: false };
+  client.setQueryData(workspacesKeys.all, [acme, { ...acme, id: id(2), slug: "other" }]);
+  live("workspace.deleted", { workspaceId: id(1) });
+  expect(client.getQueryData(workspacesKeys.all)).toMatchObject([{ slug: "other" }]);
+  expect(useGone.getState().names).toEqual({ acme: "Acme" });
+  live("workspace.restored", { workspaceId: id(1) });
+  expect(client.getQueryState(workspacesKeys.all)?.isInvalidated).toBe(true);
 });
 
 test("lost access takes the channel away", () => {

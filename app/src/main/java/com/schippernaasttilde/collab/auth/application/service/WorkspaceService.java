@@ -8,6 +8,7 @@ import com.schippernaasttilde.collab.auth.application.view.AuditEntryView;
 import com.schippernaasttilde.collab.auth.application.view.WorkspaceView;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
+import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.SlugTaken;
 import com.schippernaasttilde.collab.auth.domain.model.Membership;
 import com.schippernaasttilde.collab.auth.domain.model.MembershipId;
@@ -32,6 +33,7 @@ public class WorkspaceService implements ManageWorkspaces {
   private final WorkspaceQueries queries;
   private final AuditQueries auditQueries;
   private final WorkspaceEventRecorder recorder;
+  private final RestorePolicy restoring;
   private final IdGenerator ids;
   private final Clock clock;
 
@@ -42,6 +44,7 @@ public class WorkspaceService implements ManageWorkspaces {
       WorkspaceQueries queries,
       AuditQueries auditQueries,
       WorkspaceEventRecorder recorder,
+      RestorePolicy restoring,
       IdGenerator ids,
       Clock clock) {
     this.workspaces = workspaces;
@@ -50,6 +53,7 @@ public class WorkspaceService implements ManageWorkspaces {
     this.queries = queries;
     this.auditQueries = auditQueries;
     this.recorder = recorder;
+    this.restoring = restoring;
     this.ids = ids;
     this.clock = clock;
   }
@@ -100,6 +104,34 @@ public class WorkspaceService implements ManageWorkspaces {
             it.workspace()
                 .delete(new UserId(actorId), clock.instant())
                 .flatMap(ok -> save(it.workspace())));
+  }
+
+  @Override
+  @UseCaseTransaction
+  public Either<AuthError, Void> restore(UUID actorId, UUID workspaceId) {
+    var id = new WorkspaceId(workspaceId);
+    var actor = new UserId(actorId);
+    var now = clock.instant();
+    return workspaces
+        .findById(id)
+        .filter(it -> it.isDeleted() && restoring.mayRestore(it.state().deletedAt(), now))
+        .filter(it ->
+            memberships
+                .findById(new MembershipId(id, actor))
+                .filter(member -> member.role() == Role.OWNER)
+                .isPresent())
+        .map(it -> {
+          it.restore(actor, now);
+          return save(it);
+        })
+        .orElseGet(() -> Either.left(new NotFound()));
+  }
+
+  @Override
+  public List<DeletedWorkspace> listDeleted(UUID userId) {
+    return queries.deletedWorkspacesOf(userId, restoring.deletedAfter(clock.instant())).stream()
+        .map(it -> new DeletedWorkspace(it, restoring.restorableUntil(it.deletedAt())))
+        .toList();
   }
 
   @Override

@@ -85,7 +85,7 @@ public sealed interface WorkerError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `IndexContent` | `onMessageCreated/Edited/Deleted`, `onCanvasUpdated`, `onDocumentDeleted`, `onFileReady`, `onAssetDeleted`, `onWorkspaceDeleted` | `SearchIndexingService` |
+| `IndexContent` | `onMessageCreated/Edited/Deleted`, `onCanvasUpdated`, `onDocumentDeleted`, `onFileReady`, `onAssetDeleted` | `SearchIndexingService` |
 | `SearchContent` | `search(user, workspace, query)` | `SearchQueryService` |
 | `Notify` | `onMessageCreated`, `onDocumentShared` | `NotifierService` |
 | `DeliverPush` | `deliver(NotificationRequested)` | `PushDeliveryService` |
@@ -175,7 +175,7 @@ The `simple` configuration (no stemming) is used because chat at the company mix
 | Asset processed clean (in the asset processor) | Upsert a `FILE` entry with the file name. Not for avatars (`ownerType = USER`): they belong to no channel or document |
 | `AssetDeleted` | Delete the entry. Files that the retention job purges were deleted before |
 | `ChannelChanged` (archived) | No change; archived channels stay searchable |
-| `WorkspaceDeleted` | Delete all entries of the workspace |
+| `WorkspaceDeleted` | No change: an owner can restore it, and nothing can fill the index again. Until then search answers 404, because nobody is a member. The retention job deletes the entries and records the removal |
 
 Upserts use `insert ... on conflict (id) do update ... where search_entries.source_version < excluded.source_version`, so replays and reordering are harmless.
 
@@ -396,7 +396,7 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | – | Web push keys (P-256, base64url: the uncompressed point and the 32-byte number); subject is a `mailto:` address. A new pair makes every subscription useless |
 | `PUSH_SERVICE_HOSTS` | `fcm.googleapis.com, *.push.services.mozilla.com, *.push.apple.com, *.notify.windows.com` | Push services that browsers may register |
 | `RETENTION_CRON` | `0 30 2 * * *` | Daily retention run (Europe/Brussels) |
-| `RETENTION_SOFT_DELETE_DAYS` | `30` | Purge delay |
+| `RETENTION_SOFT_DELETE_DAYS` | `30` | Purge delay. The app role uses it too, for how long a workspace can be restored |
 | `NOTIFICATIONS_KEEP_DAYS` | `90` | Notification history |
 | `WORKER_TMP_DIR` | `/tmp/worker` | Scratch space for files |
 

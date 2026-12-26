@@ -185,6 +185,27 @@ test("checks again when someone leaves a workspace, also after Canvas was away",
   await eventually(() => expect(ada.closes[0]).toBe(4403));
 });
 
+test("lets nobody stay when the workspace is deleted", async () => {
+  const id = world.canvas.add();
+  const other = world.canvas.add();
+  const [ada, grace, elsewhere] = await Promise.all([
+    world.open(first, id),
+    world.open(first, id),
+    world.open(first, other),
+  ]);
+  await synced(ada, grace, elsewhere);
+  const { access, workspaceId } = world.canvas.get(id);
+
+  access.clear();
+  await world.tell("auth:access-changed", { userId: null, workspaceId });
+
+  await eventually(() => {
+    expect(ada.closes[0]).toBe(4403);
+    expect(grace.closes[0]).toBe(4403);
+  });
+  expect(elsewhere.closes).toEqual([]);
+});
+
 test("stores and closes everything when collaboration is turned off", async () => {
   const pod = await world.pod({ config: { SNAPSHOT_DEBOUNCE_MS: "60000" } });
   const id = world.canvas.add();

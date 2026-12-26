@@ -1,21 +1,28 @@
 package com.schippernaasttilde.collab.worker.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.worker.application.port.out.retention.OwnRecords;
+import com.schippernaasttilde.collab.worker.application.port.out.search.SearchIndex;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @Profile("worker")
 class JdbcOwnRecords implements OwnRecords {
 
   private final JdbcClient jdbc;
+  private final SearchIndex search;
+  private final Clock clock;
 
-  JdbcOwnRecords(JdbcClient jdbc) {
+  JdbcOwnRecords(JdbcClient jdbc, SearchIndex search, Clock clock) {
     this.jdbc = jdbc;
+    this.search = search;
+    this.clock = clock;
   }
 
   @Override
@@ -40,10 +47,10 @@ class JdbcOwnRecords implements OwnRecords {
   }
 
   @Override
+  @Transactional
   public void deleteWorkspace(UUID workspaceId) {
-    jdbc.sql("delete from worker.search_entries where workspace_id = ?")
-        .param(workspaceId)
-        .update();
+    // Also remembers it, so that an old event that is replayed brings nothing back.
+    search.remove(workspaceId, clock.instant());
     jdbc.sql("delete from worker.notifications where workspace_id = ?").param(workspaceId).update();
   }
 }

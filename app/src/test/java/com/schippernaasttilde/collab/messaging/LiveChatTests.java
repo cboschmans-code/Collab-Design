@@ -433,6 +433,38 @@ class LiveChatTests {
     }
   }
 
+  @Test
+  void aDeletedWorkspaceIsQuietUntilItIsRestored() throws Exception {
+    var open = channel("general", "PUBLIC", grace);
+    jdbc.sql("update auth.workspace_members set role = 'OWNER' where user_id = ?")
+        .param(ada)
+        .update();
+    try (var client = connect(otherPort, grace)) {
+      client.subscribe("/topic/channels/" + open);
+      send(open, ada, "hi", null);
+      client.event("message.created");
+      client.event("channel.activity");
+
+      rest("DELETE", ada, "/workspaces/" + workspace, null);
+      assertThat(client.event("workspace.deleted").<String>read("$.data.workspaceId"))
+          .isEqualTo(workspace.toString());
+      client.event("access.revoked"); // the subscription has ended
+      try (var late = connect(otherPort, grace)) {
+        late.subscribe("/topic/channels/" + open);
+        assertThat(late.error()).isEqualTo("NOT_FOUND");
+      }
+
+      rest("POST", ada, "/workspaces/" + workspace + "/restore", null);
+      client.event("workspace.restored");
+      await()
+          .untilAsserted(() -> {
+            send(open, ada, "back", null);
+            assertThat(client.events("channel.activity")).hasSizeGreaterThan(1);
+          });
+      assertThat(client.events("message.created")).hasSize(1);
+    }
+  }
+
   /** Their token does not list the workspace yet, and their status stays the same. */
   @Test
   void showsWhoJoinedAWorkspaceWhileOnline() throws Exception {

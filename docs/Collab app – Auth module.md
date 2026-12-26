@@ -47,6 +47,7 @@ public interface WorkspaceDirectory {
     boolean shareWorkspace(UUID userId, UUID otherUserId);
     boolean isUnderLegalHold(UUID workspaceId);
     Optional<String> slugOf(UUID workspaceId);                  // empty for a deleted workspace
+    List<UUID> memberIdsEvenIfDeleted(UUID workspaceId);        // only to tell them about it
     List<UserSummary> users(Collection<UUID> userIds);          // max 500 ids
     List<UUID> memberIds(UUID workspaceId);
     List<UUID> workspaceIds(UUID userId);                       // from the database: a token may not list new ones yet
@@ -87,7 +88,7 @@ Value objects: `EmailAddress`, `DisplayName`, `WorkspaceSlug`, `WorkspaceName`, 
 
 `User`, `Workspace`, `Membership`, `Invitation` and the value objects are created through `validateThenCreate`. Methods that an invariant can refuse, such as `changeRole`, return `Either<AuthError, Void>`.
 
-Domain events are one sealed type, `WorkspaceEvent`: `Created`, `Renamed`, `Deleted`, `LegalHoldChanged`, `MemberJoined`, `MemberLeft`, `MemberRoleChanged`, `InvitationSent`, `InvitationRevoked`, `InvitationAccepted`. `WorkspaceEventRecorder` turns each into an audit entry and, where other modules need it, an integration event, so a change cannot miss its audit entry.
+Domain events are one sealed type, `WorkspaceEvent`: `Created`, `Renamed`, `Deleted`, `Restored`, `LegalHoldChanged`, `MemberJoined`, `MemberLeft`, `MemberRoleChanged`, `InvitationSent`, `InvitationRevoked`, `InvitationAccepted`. `WorkspaceEventRecorder` turns each into an audit entry and, where other modules need it, an integration event, so a change cannot miss its audit entry.
 
 ### Errors
 
@@ -139,7 +140,7 @@ public sealed interface AuthError {
 | `ManageSession` | `refresh(token)`, `logout(token)`, `backchannelLogout(logoutToken)`, `listSessions`, `revokeSession` | `SessionService` |
 | `IssueServiceToken` | `issue(clientId, secret)` | `ServiceTokenService` |
 | `ManageProfile` | `me`, `updateProfile`, `findUsers(ids)` | `UserProfileService` |
-| `ManageWorkspaces` | `create`, `rename`, `delete`, `setLegalHold`, `listMine` | `WorkspaceService` |
+| `ManageWorkspaces` | `create`, `rename`, `delete`, `restore`, `listDeleted`, `setLegalHold`, `listMine` | `WorkspaceService` |
 | `ManageMembers` | `listMembers`, `changeRole`, `remove`, `leave` | `MembershipService` |
 | `ManageInvitations` | `invite(emails, role)`, `list`, `revoke`, `acceptPendingFor(user)` | `InvitationService` |
 | `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `WorkspaceDirectoryService` |
@@ -201,7 +202,9 @@ Full request and response schemas live in `contracts/openapi/auth.yaml`. All end
 | `GET /api/v1/workspaces` | User | Workspaces the caller belongs to. |
 | `POST /api/v1/workspaces` | User | Creates a workspace; caller becomes `OWNER`. Any signed-in user may do this (decided 25 Dec 2026). Body: `name`, `slug`. |
 | `PATCH /api/v1/workspaces/{id}` | Owner, admin | Rename. |
-| `DELETE /api/v1/workspaces/{id}` | Owner | Soft-deletes; purged after 30 days. Refused with 409 `LEGAL_HOLD` under legal hold. |
+| `DELETE /api/v1/workspaces/{id}` | Owner | Soft-deletes; purged after 30 days. Refused with 409 `LEGAL_HOLD` under legal hold. One owner is enough. |
+| `GET /api/v1/workspaces/deleted` | User | The deleted workspaces that the caller owns and can still restore: `id`, `name`, `slug`, `deletedAt`, `deletedBy` (a name), `restorableUntil`. |
+| `POST /api/v1/workspaces/{id}/restore` | Owner | Brings it back. 404 for others, and after 30 days, also when it is not erased yet. |
 | `GET /api/v1/workspaces/{id}/members?query=&cursor=` | Member | Members with role; `query` matches name or email prefix. |
 | `POST /api/v1/workspaces/{id}/invitations` | Owner, admin | Body `{ emails[], role }`. At most 100. Users with that verified email are added at once; others get a pending invitation, accepted when they sign in with a matching verified email. Inviting someone again renews the invitation. Returns who was added and who was invited. No email is sent in v1. |
 | `GET /api/v1/workspaces/{id}/invitations` | Owner, admin | Pending invitations. |
@@ -296,7 +299,8 @@ Signing keys come from the `JWT_SIGNING_KEYS` Secret (a JWK set in which one key
 | `MemberAdded` | Member added, invitation accepted | In process; Kafka `collab.workspaces.v1` |
 | `MemberRemoved` | Member removed or left | In process; Kafka; Redis `auth:access-changed` |
 | `RoleChanged` | Role changed | In process; Kafka; Redis `auth:access-changed` |
-| `WorkspaceDeleted` | Workspace soft-deleted | In process; Kafka |
+| `WorkspaceDeleted` | Workspace soft-deleted | In process; Kafka; Redis `auth:access-changed` without a user |
+| `WorkspaceRestored` | An owner restored it | In process |
 
 The Redis publish runs in an `@TransactionalEventListener(phase = AFTER_COMMIT)` in `adapter.out.redis`, so it never fires for a rolled-back change. When Redis is down, Modulith’s registry keeps the event and it is sent later. Auth consumes no events.
 
@@ -345,6 +349,13 @@ Two browser tabs may refresh at once. A retired token presented within 10 second
 3. Messaging and canvas sync re-check that user’s open connections; Messaging also removes them from every channel in that workspace when the event is `MemberRemoved`.
 4. The user’s next refresh returns a token without that workspace or with the new role.
 
+### Deleting and restoring a workspace (decided 26 Dec 2026)
+
+1. An owner deletes the workspace. Only `deleted_at` changes: members, roles, invitations and all content stay, but nobody has access, and invitations cannot be accepted. The slug stays taken.
+2. After commit, Auth publishes `{userId: null, workspaceId}` on `auth:access-changed`, and canvas sync re-checks everyone in that workspace. Messaging sends `workspace.deleted` to each member and ends their subscriptions.
+3. Any owner can restore it for `RETENTION_SOFT_DELETE_DAYS`. Everything is as it was, and Messaging sends `workspace.restored`.
+4. After that, the Worker erases it a part at a time, with its audit log. No record remains but a line with its id in the log of the Worker. Restoring is refused from the same moment, because it may be half erased.
+
 ## Configuration
 
 Common variables are in the shared contracts doc. Auth adds:
@@ -360,6 +371,7 @@ Common variables are in the shared contracts doc. Auth adds:
 | `KEYCLOAK_REFRESH_INTERVAL` | `PT15M` | How often a refresh also refreshes against Keycloak |
 | `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET_HASH` | – | Canvas sync credentials |
 | `INVITATION_TTL` | `P30D` | Invitation expiry |
+| `RETENTION_SOFT_DELETE_DAYS` | `30` | How long a deleted workspace can be restored. The Worker erases after the same time, so give both roles the same value |
 
 ## Errors and resilience
 

@@ -1,7 +1,9 @@
 import type { Workspace, WorkspaceRole } from "@collab/api-client";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { workspacesKeys } from "@/features/workspaces";
+import { useNavigate } from "react-router";
+import { workspaceDeleted, workspacesKeys } from "@/features/workspaces";
 import { unwrap, useApi } from "@/shared/api";
+import { toast } from "@/shared/ui";
 import { rememberUsers } from "@/shared/users";
 
 const PAGE = 50;
@@ -140,6 +142,22 @@ export function useRenameWorkspace(id: string) {
         api.auth.PATCH("/api/v1/workspaces/{id}", { params: { path: { id } }, body: { name } }),
       ),
     onSuccess: (_, name) => changed(id, { name }),
+  });
+}
+
+export function useDeleteWorkspace({ id, name }: Workspace) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(api.auth.DELETE("/api/v1/workspaces/{id}", { params: { path: { id } } })),
+    // Here and not in the dialog, which is gone when the live event is first.
+    onSuccess: async () => {
+      await navigate("/?choose");
+      workspaceDeleted(queryClient, id);
+      toast(`${name} was deleted`);
+    },
   });
 }
 

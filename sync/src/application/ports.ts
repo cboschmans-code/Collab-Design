@@ -89,7 +89,8 @@ export interface Seats {
 /** What Canvas and Auth tell all sync pods. */
 export type ControlMessage =
   | { type: "permissions-changed"; documentId: string; userIds: string[] | null }
-  | { type: "access-changed"; userId: string; workspaceId: string }
+  /** Without a user: everyone, because the workspace was deleted. */
+  | { type: "access-changed"; userId: string | null; workspaceId: string }
   | { type: "document-event"; event: string; documentId: string; data: Record<string, unknown> }
   | { type: "collaboration-changed"; workspaceId: string; enabled: boolean };
 

@@ -11,6 +11,7 @@ import com.schippernaasttilde.collab.messaging.application.view.MessageView.Reac
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -142,10 +143,15 @@ class JdbcChatQueries implements ChatQueries {
   }
 
   @Override
-  public Set<UUID> joinedChannelIds(UUID viewer) {
+  public Set<UUID> joinedChannelIds(UUID viewer, Collection<UUID> workspaceIds) {
     return new LinkedHashSet<>(
-        jdbc.sql("select channel_id from messaging.channel_members where user_id = :viewer")
+        jdbc.sql(
+                """
+                select channel_id from messaging.channel_members
+                where user_id = :viewer and workspace_id = any(:workspaces)
+                """)
             .param("viewer", viewer)
+            .param("workspaces", workspaceIds.toArray(UUID[]::new))
             .query(UUID.class)
             .list());
   }

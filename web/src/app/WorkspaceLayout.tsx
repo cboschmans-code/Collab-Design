@@ -1,9 +1,9 @@
 import { Menu as MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation, useParams } from "react-router";
 import { Sidebar } from "@/features/chat";
 import { Bell } from "@/features/notifications";
-import { InviteDialog, useCurrentWorkspace } from "@/features/workspaces";
+import { InviteDialog, useCurrentWorkspace, useGone } from "@/features/workspaces";
 import { remember } from "@/shared/lib";
 import { useOnline } from "@/shared/realtime";
 import { IconButton, Notice } from "@/shared/ui";
@@ -15,6 +15,8 @@ export function WorkspaceLayout() {
   const workspace = useCurrentWorkspace();
   const [inviting, setInviting] = useState(false);
   const { pathname } = useLocation();
+  const params = useParams();
+  const gone = useGone((it) => it.names[params.slug ?? ""]);
   // On a small screen, the list covers the channel until something is chosen.
   const [openAt, setOpenAt] = useState<string | null>(null);
   const showList = openAt === pathname;
@@ -26,8 +28,12 @@ export function WorkspaceLayout() {
   if (workspace === undefined) return null;
   if (workspace === null) {
     return (
-      <Notice title="Workspace not found">
-        <p className="text-slate-600">It does not exist, or you are not a member.</p>
+      <Notice title={gone ? "This workspace was deleted" : "Workspace not found"}>
+        <p className="text-slate-600">
+          {gone
+            ? `An owner can still restore ${gone}.`
+            : "It does not exist, or you are not a member."}
+        </p>
         <Link to="/?choose" className="text-accent underline">
           Your workspaces
         </Link>
