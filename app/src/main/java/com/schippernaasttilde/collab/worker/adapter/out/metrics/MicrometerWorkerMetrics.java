@@ -23,6 +23,8 @@ class MicrometerWorkerMetrics implements WorkerMetrics {
           "search",
           "notify",
           "push",
+          "thumbnails",
+          "exports",
           "retention-messages",
           "retention-files",
           "retention-documents",

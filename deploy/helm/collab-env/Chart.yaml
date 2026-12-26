@@ -4,6 +4,7 @@ description: One Collab environment. Differences between environments are values
 type: application
 version: 0.1.0
 dependencies:
+  - { name: canvas-render, version: 0.1.0, repository: "file://../canvas-render" }
   - { name: collab-app, version: 0.1.0, repository: "file://../collab-app" }
   - { name: collab-clamav, version: 0.1.0, repository: "file://../collab-clamav" }
   - { name: collab-sync, version: 0.1.0, repository: "file://../collab-sync" }

@@ -1,4 +1,5 @@
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { createWorkspace, invite, signIn, unique } from "./people";
 
 const PATIENCE = { timeout: 30_000 }; // scans take a moment
@@ -188,6 +189,8 @@ test("work goes on without a connection, also after a reload", async ({ browser 
   await connection.cut();
   await expect(grace.getByText(/^No connection\. Your changes/)).toBeVisible();
   await draw(grace, "Rectangle", [300, 300], [350, 350]);
+  await expect(layers(grace)).toHaveCount(4);
+  await grace.waitForTimeout(300); // storing the copy takes the browser up to 40 ms
   await grace.reload();
   await expect(grace.getByText(/^This is the copy on this computer/)).toBeVisible();
   await expect(layers(grace)).toHaveCount(4);
@@ -466,10 +469,85 @@ test("versions: name, look at, and bring back for everyone", async ({ browser })
     await expect(layers(grace)).toHaveText(["Frame"]);
   });
 
-  await test.step("an export is asked for", async () => {
+  await test.step("an export has the last edits", async () => {
     await ada.getByRole("button", { name: "Export" }).click();
     const dialog = ada.getByRole("dialog", { name: "Export" });
     await dialog.getByRole("button", { name: "Export" }).click();
-    await expect(dialog.getByText(/Your file is being made/)).toBeVisible(PATIENCE);
+    await expect(dialog.getByText("Your file is ready.")).toBeVisible(PATIENCE);
+  });
+});
+
+/** A plain picture, as a file. */
+const picture = (page: Page, colour: string) =>
+  page.evaluate((fill) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 400, height: 300 });
+    const pen = canvas.getContext("2d");
+    if (!pen) throw new Error("No canvas");
+    pen.fillStyle = fill;
+    pen.fillRect(0, 0, 400, 300);
+    return canvas.toDataURL("image/png").split(",")[1] ?? "";
+  }, colour);
+
+/** The size of a picture, and the colour in the middle. */
+const look = (page: Page, base64: string) =>
+  page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const pen = new OffscreenCanvas(width, height).getContext("2d");
+    pen?.drawImage(image, 0, 0);
+    const [red, green, blue] = pen?.getImageData(width / 2, height / 2, 1, 1).data ?? [];
+    return { width, height, colour: [red, green, blue] };
+  }, base64);
+
+test("exports as a file, and a thumbnail in the list", async ({ browser }) => {
+  const page = await signIn(browser, "ada");
+  await createWorkspace(page, unique("draw"));
+  await createCanvas(page, "Poster");
+  const buffer = Buffer.from(await picture(page, "#ff0000"), "base64");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Picture (Shift+Ctrl+K)" }).click();
+  await (await chooser).setFiles({ name: "red.png", mimeType: "image/png", buffer });
+  await expect(field(page, "Width")).toHaveValue("400", PATIENCE);
+
+  await page.getByRole("button", { name: "Export" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  async function exported(kind: "png" | "pdf", size: string) {
+    await dialog.getByLabel("Kind of file").selectOption(kind);
+    await dialog.getByLabel("Size").selectOption(size);
+    await dialog.getByRole("button", { name: "Export" }).click();
+    await expect(dialog.getByText("Your file is ready.")).toBeVisible(PATIENCE);
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(`Poster.${kind}`);
+    await dialog.getByRole("button", { name: "Export something else" }).click();
+    return readFile(await file.path());
+  }
+
+  await test.step("a PNG, with the picture in it", async () => {
+    const png = await exported("png", "2");
+    expect(await look(page, png.toString("base64"))).toEqual({
+      width: 2 * 440, // with a margin
+      height: 2 * 340,
+      colour: [255, 0, 0],
+    });
+  });
+
+  await test.step("a PDF", async () => {
+    expect((await exported("pdf", "1")).subarray(0, 5).toString()).toBe("%PDF-");
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("the thumbnail", async () => {
+    await page.getByRole("link", { name: "All canvases" }).click();
+    const thumbnail = page.getByRole("listitem").filter({ hasText: "Poster" }).locator("img");
+    await expect(async () => {
+      await page.reload();
+      await expect(thumbnail).toBeVisible({ timeout: 3_000 });
+      const width = await thumbnail.evaluate((it: HTMLImageElement) => it.naturalWidth);
+      expect(width).toBe(1024);
+    }).toPass(PATIENCE);
   });
 });

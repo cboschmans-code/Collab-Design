@@ -1,0 +1,6 @@
+apiVersion: v2
+name: canvas-render
+description: "Draws thumbnails and exports of canvases in a browser without a window"
+type: application
+version: 0.1.0
+appVersion: "0.0.0"

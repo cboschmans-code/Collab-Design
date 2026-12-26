@@ -1,4 +1,7 @@
 dependencies:
+- name: canvas-render
+  repository: file://../canvas-render
+  version: 0.1.0
 - name: collab-app
   repository: file://../collab-app
   version: 0.1.0
@@ -11,5 +14,5 @@ dependencies:
 - name: collab-web
   repository: file://../collab-web
   version: 0.1.0
-digest: sha256:c6a2a6ba53b5adee281f4d5e26877588476f2d5d9f9af5079e5f4427c0305d65
-generated: "2026-12-26T10:03:07.08003168+01:00"
+digest: sha256:6b85ce77b4996d3a8cfe8e8ec693457a0fd7fe3c48a1ef1b56cc47f0c3cf0630
+generated: "2026-12-26T19:20:06.802022854+01:00"

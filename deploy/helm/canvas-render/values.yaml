@@ -1,0 +1,19 @@
+image:
+  repository: collab-canvas-render
+  # The git SHA of the build.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicas: 1
+
+# See "canvas-render" in the Worker doc. S3_ENDPOINT has to be the same as that of the worker.
+env: {}
+
+# It has no login, so only the worker may reach it. Needs a network plugin that enforces policies.
+networkPolicy:
+  enabled: true
+
+resources:
+  requests: { cpu: 500m, memory: 1Gi }
+  # Two canvases of 20,000 shapes at the same time take 4 GB.
+  limits: { memory: 5Gi }

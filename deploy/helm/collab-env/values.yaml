@@ -34,6 +34,10 @@ collab-app:
     COLLAB_OTLP_ENABLED: "true"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
 
+canvas-render:
+  # S3_ENDPOINT has to be the same as that of collab-app. It does not start without it.
+  env: {}
+
 collab-sync:
   # Holds SYNC_CLIENT_SECRET and REDIS_PASSWORD.
   existingSecret: collab-sync

@@ -46,7 +46,8 @@ export function useCanvasThumbnail(id: string, editedAt: string, exists: boolean
         }),
       ),
     enabled: exists,
-    staleTime: 50 * 60_000,
+    // A new one follows up to a minute after the edit, under the same time of editing.
+    staleTime: 60_000,
     select: (it) => it.url,
   });
 }

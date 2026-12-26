@@ -311,8 +311,8 @@ Base images are also rebuilt under the same tag for OS fixes. Once images are pi
   notes: "Tested on Kubernetes 1.34 to 1.36. Its images on Docker Hub stopped in 2022."
 
 - id: playwright
-  name: "Playwright image (Chromium)"
-  status: proposed
+  name: "Playwright (Chromium)"
+  status: decided
   role: "Thumbnails and exports in canvas-render"
   docs_pin: "none"
   track: "1.x"
@@ -322,10 +322,10 @@ Base images are also rebuilt under the same tag for OS fixes. Once images are pi
   newest_line: "1.66.1"
   notified_current: "1.66.1"
   notified_newest_line: "1.66.1"
-  image: "mcr.microsoft.com/playwright:v1.66.1-noble"
+  image: null
   check: ["https://registry.npmjs.org/playwright/latest", "https://mcr.microsoft.com/v2/playwright/tags/list"]
   docs: ["Worker module"]
-  notes: "Carries Chromium, so update it often. The image version must match the playwright npm package."
+  notes: "Carries Chromium, so update it often. In canvas-render it is the npm package playwright-core, which installs its Chromium on the Node image. Keep it equal to @playwright/test."
 
 - id: garage
   name: "Garage"

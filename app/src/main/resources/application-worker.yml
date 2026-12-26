@@ -21,6 +21,8 @@ collab:
       search: ${WORKER_CONCURRENCY_SEARCH:3}
       notify: ${WORKER_CONCURRENCY_NOTIFY:3}
       push: ${WORKER_CONCURRENCY_PUSH:3}
+      canvas: ${WORKER_CONCURRENCY_CANVAS:3}
+    canvas-render-url: ${CANVAS_RENDER_URL:http://canvas-render:8080}
     clamd:
       host: ${CLAMD_HOST:clamav}
       port: ${CLAMD_PORT:3310}
@@ -28,6 +30,7 @@ collab:
     storage:
       bucket-uploads: ${ASSETS_BUCKET_UPLOADS:collab-uploads}
       bucket-thumbnails: ${ASSETS_BUCKET_THUMBNAILS:collab-thumbnails}
+      bucket-exports: ${CANVAS_BUCKET_EXPORTS:collab-exports}
       endpoint: ${S3_ENDPOINT}
       region: ${S3_REGION}
       access-key: ${S3_ACCESS_KEY}

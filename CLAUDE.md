@@ -4,13 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules work, and so do `sync/`, and sign-in, chat and the canvas editor in `web/`. Exports of a canvas fail until `canvas-render` is built.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules, `sync/`, `canvas-render/` and `web/` work.
 
 - `auth` is built.
 - `assets` is built.
-- `canvas` is built. Thumbnails and exports wait for a renderer: without one, every export fails after 15 minutes.
+- `canvas` is built.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
-- `worker` is built, except canvas thumbnails and exports, which wait for `canvas-render`. It should answer with `ThumbnailCreated` and `ExportCompleted`, which `canvas` already handles.
+- `worker` is built.
+- `canvas-render/` is built, except telemetry. Text in thumbnails and exports is in its own fonts, so it can wrap differently than in an editor.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - `sync/` is built, except telemetry, the synthetic latency client, the load test, the contract test and the HPA. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except OpenTelemetry. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
@@ -56,12 +57,13 @@ Needs a JDK (25; Gradle downloads it when another version starts Gradle), Node 2
 ./gradlew :app:test --tests '*ModularityTests'    # one test class; add .methodName for one test
 ./gradlew spotlessApply
 
-# Node: sync/, web/, packages/
+# Node: sync/, canvas-render/, web/, packages/
 pnpm install
 pnpm build                                        # all packages, in dependency order; run once before the rest
 pnpm test && pnpm lint                            # pnpm format fixes formatting
 pnpm --filter @collab/sync exec vitest run <file> -t '<test name>'
 CRASH_ROUNDS=100 CONVERGE_ROUNDS=400 pnpm --filter @collab/sync test   # after changing how sync stores or relays; VERBOSE=1 shows the logs of the pods
+pnpm --filter @collab/canvas-render exec playwright-core install --only-shell chromium   # once, for its tests; they use the built web/render
 pnpm --filter @collab/web dev                     # http://localhost:5173, sends /api and /ws to the local stack
 pnpm --filter @collab/web e2e                     # Playwright, against the running local stack; first: pnpm --filter @collab/web exec playwright install chromium
 
@@ -82,13 +84,12 @@ JVM versions are in `gradle/libs.versions.toml`, Node versions in the catalog in
 
 ## Architecture
 
-Three deployables from one monorepo (target layout is in the shared contracts doc):
+Four deployables from one monorepo (target layout is in the shared contracts doc):
 
 - **`app/`**: one Spring Modulith application with modules `auth`, `messaging`, `canvas`, `assets`, `worker` and a `shared` kernel. One image runs in two roles, set by `COLLAB_ROLE`: `app` (REST, STOMP, event publication, Flyway migrations) and `worker` (Kafka consumers and scheduled jobs, no HTTP except actuator).
 - **`sync/`**: Node service that relays Yjs updates. It holds no business rules: it asks the Canvas module for access over `/internal/*` and hands snapshots back to it.
 - **`web/`**: React single-page app. It shares the Yjs schema with `sync/` through `packages/canvas-model`.
-
-A fourth, `canvas-render` (Playwright, thumbnails and exports), is approved but not built. It needs the canvas drawing code of `web/` first.
+- **`canvas-render/`**: Node service that draws canvases in headless Chromium, for the thumbnails and exports of the worker. It opens `web/render/`, a page that draws with the scene code of the editor. The API is in the Worker doc.
 
 ### How data moves
 
@@ -160,6 +161,11 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - `POST /versions` replaces a name that the newest version has already, and `PUT /grants` replaces the whole list. Look at what is there first, as in `versionQueries.ts` and `sharingQueries.ts`.
 - The bell of `ada` and `grace` has notifications of earlier Playwright runs: find one by a text that is unique to the test.
 - Playwright's `setOffline` leaves open WebSockets alone. Use `breakable` in `e2e/canvas.spec.ts` to cut a connection.
+- After a change in `web/render` or the scene code, run `pnpm --filter @collab/web build` before the tests of `canvas-render`: they open the build. `KEEP=<file>.png` saves a sample picture to look at.
+- What the page in `web/render` asks for is answered by `canvas-render/src/site.ts`; it has no network. A new kind of file or request has to be added there.
+- `playwright-core` and `@playwright/test` stay on one version, and Chromium in the image follows from it.
+- `canvas-render` must answer 422 only for what can never be drawn: the worker does not try those again, and no alert tells.
+- Only show files in a thumbnail that belong to the canvas itself. Editors can put the id of any file in a document.
 - `canvas` states are up to 20 MB, so they never go through JPA: `JdbcSnapshotRepository` writes them and `StoredState` reads them a piece at a time.
 - Every change to a document goes through `DocumentGate.lockFor...` or `findAndLock`. Read the clock after that, because the lock can take a while.
 - Canvas sync hears of changes only through `SyncNotifier`, after the commit. Its messages may get lost.
@@ -188,7 +194,7 @@ From the Vavr ADR; getting this wrong silently commits bad data:
 
 - **Local:** `compose.yaml` runs the whole stack; `deploy/local/` holds its configuration. A gateway stands in for the ingress. Keycloak is on port 8180 (`admin`/`admin`, users `ada`/`ada` and `grace`/`grace`).
 - **Kubernetes:** packaged with Helm under `deploy/helm/`: a chart per deployable (`collab-app` holds both the app and worker deployments) and the `collab-env` umbrella chart per environment. On-prem first, AKS later, with only values changing.
-- Images: Jib for the app, multi-stage Dockerfile for sync, nginx-unprivileged for web. The app image also needs `vips` and fonts, so Jib needs a base image that contains them.
+- Images: Jib for the app, multi-stage Dockerfile for sync and canvas-render, nginx-unprivileged for web. The app image also needs `vips` and fonts, so Jib needs a base image that contains them.
 
 What the local setup respects, and changes to it must too:
 

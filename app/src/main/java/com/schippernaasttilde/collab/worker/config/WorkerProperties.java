@@ -7,13 +7,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** See "Configuration" in the Worker module doc. */
 @ConfigurationProperties("collab.worker")
-public record WorkerProperties(Path tmpDir, Clamd clamd, Storage storage, Retention retention) {
+public record WorkerProperties(
+    Path tmpDir, Clamd clamd, URI canvasRenderUrl, Storage storage, Retention retention) {
 
   public record Clamd(String host, int port, Duration timeout) {}
 
   public record Storage(
       String bucketUploads,
       String bucketThumbnails,
+      String bucketExports,
       URI endpoint,
       String region,
       String accessKey,

@@ -36,7 +36,8 @@ Not in scope: email notifications, full-text search inside uploaded files (only 
 | Notifier | `collab-worker-notify` | `MessageCreated`, `DocumentShared` | `notifications` rows, Redis live event, `NotificationRequested` |
 | Push sender | `collab-worker-push` | `NotificationRequested` | Web push |
 | Asset processor | `collab-worker-assets` | `AssetUploaded` | Scan, metadata, thumbnails, `AssetProcessed`, file-name index entry |
-| Canvas renderer | `collab-worker-canvas` | `CanvasUpdated`, `ExportRequested` | Thumbnails, exports, `ThumbnailCreated`, `ExportCompleted` |
+| Canvas renderer | `collab-worker-canvas` | `ExportRequested` | The file, `ExportCompleted` |
+| Canvas thumbnails | Every 2 s, without a lock | `CanvasUpdated`, through a sorted set in Redis | `ThumbnailCreated` |
 | Retention | Daily 02:30 Europe/Brussels, ShedLock | Module retention APIs | Purged rows and objects |
 | Clean-up | Hourly, ShedLock | Stale uploads, old `processed_events` and `search_removals` | Deleted rows |
 
@@ -90,10 +91,10 @@ public sealed interface WorkerError {
 | `DeliverPush` | `deliver(NotificationRequested)` | `PushDeliveryService` |
 | `ManageNotifications` | List, mark read, settings, push subscriptions, VAPID key | `NotificationService` |
 | `ProcessAsset` | `process(AssetUploaded)` | `AssetProcessingService` |
-| `RenderCanvas` | `thumbnail(CanvasUpdated)`, `export(ExportRequested)` | `CanvasRenderService` |
+| `RenderCanvas` | `onCanvasChanged`, `makeNextThumbnail`, `export`, `giveUp` | `CanvasRenderService` |
 | `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
 
-Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, except retention, indexing, notifying and push delivery, which have no expected failures; `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
+Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, except retention, indexing, notifying, push delivery and rendering, which have no failures that their caller has to know; `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
 
 ### Outbound ports and adapters
 
@@ -101,7 +102,7 @@ Results follow the shared contracts: jobs and commands return `Either<WorkerErro
 | --- | --- |
 | `SearchIndex` (upsert, delete, query with ACL filter) | `adapter.out.persistence` (PostgreSQL full text); later an OpenSearch adapter behind the same port |
 | `NotificationRepository`, `PushSubscriptionRepository`, `NotificationSettingsRepository`, `ProcessedEvents` | `adapter.out.persistence` |
-| `PresenceLookup`, `PushThrottle`, `LiveNotifier`, `RenderThrottle` | `adapter.out.redis`. Without Redis everyone counts as away and nothing is throttled |
+| `PresenceLookup`, `PushThrottle`, `LiveNotifier`, `ThumbnailSchedule` | `adapter.out.redis`. Without Redis everyone counts as away, pushes are not throttled, and canvases get no new thumbnails |
 | `PushGateway` | `adapter.out.webpush` |
 | `VirusScanner` | `adapter.out.clamav` (clamd `INSTREAM`) |
 | `ContentTypeDetector` | `adapter.out.tika` |
@@ -111,9 +112,10 @@ Results follow the shared contracts: jobs and commands return `Either<WorkerErro
 | `ScratchSpace` (temp files) | `adapter.out.files` |
 | `WorkerMetrics` | `adapter.out.metrics` |
 | `OwnRecords` (clean-up of the `worker` schema) | `adapter.out.persistence` |
-| `JobResultPublisher`, `NotificationRequestPublisher` | `adapter.out.kafka` (Avro) |
+| `JobResultPublisher`, `RenderResultPublisher`, `NotificationRequestPublisher` | `adapter.out.kafka` (Avro) |
 | `ReadableContainers` | `adapter.out.modules` → `messaging.ChannelAccess`, `canvas.DocumentAccess` |
 | `ChannelNames` | `adapter.out.modules` → `messaging.ChannelDirectory` |
+| `Canvases` | `adapter.out.modules` → `canvas.CanvasSnapshots`, `assets.StoredFiles` |
 | `CanvasSnapshots` | `adapter.out.modules` → `canvas` module API |
 | `ModuleRetention` | `adapter.out.modules` → `MessagingRetention`, `CanvasRetention`, `AssetRetention` |
 | `Workspaces` (legal holds, deleted workspaces), `WorkspaceMembers` (membership and slug), `UserDirectory`, `AuditTrail` | `adapter.out.modules` → `auth` |
@@ -300,11 +302,53 @@ A thumbnail that cannot be made, for example of a damaged image or a PDF with a 
 
 RFC-0001 leaves thumbnails and exports open: rendering from the JSON projection would mean re-implementing the PixiJS renderer on the server. **Decided 26 Dec 2026:** render with the real frontend code in a headless browser, the first alternative the RFC lists.
 
-- `canvas-render` is a small internal Node service (in the `sync/` pnpm workspace, its own Deployment, not exposed by the ingress) running Playwright with Chromium.
-- It serves a render-only page built from `web/` (`/render.html`, the same PixiJS scene code, no editor UI). `POST /render` with `{ snapshot (base64 Yjs state), format: "png" | "pdf", pageId?, width?, scale?, assetUrls: { assetId: presignedUrl } }` loads the snapshot into the page, waits for the scene’s `rendered` signal, and returns a PNG (`canvas.toBlob`) or a PDF (`page.pdf` of the rendered image). SVG export is not offered in v1.
-- Chromium runs with `--use-gl=swiftshader` (software WebGL), a pool of 2 pages per pod, 30 s timeout per render.
-- `CanvasUpdated`: at most once per document per 60 s (Redis throttle key), the Worker fetches the snapshot through `CanvasSnapshots`, renders a 1024 px PNG, converts it to WebP, stores `collab-thumbnails/{workspaceId}/{documentId}/1024.webp`, and publishes `ThumbnailCreated`.
-- `ExportRequested`: fetch that `snapshotVersion`, render, store in `collab-exports`, publish `ExportCompleted` (with `objectKey` or `error`). Without `pageId`, render the first page. Canvas fails an export that takes longer than 15 minutes, so the retries must stay within that. It also deletes the files after 7 days.
+`canvas-render` is a small internal Node service (`canvas-render/` in the pnpm workspace, its own Deployment, not exposed by the ingress) that runs Chromium through Playwright. It draws with `web/render/`, a page of its own that uses the scene code of the editor, without any editor UI.
+
+- Chromium runs headless with WebGL in software (`--use-angle=swiftshader`). Each canvas gets a new page, so nothing of one can end up in the picture of another. Two are drawn at the same time per pod, 20 wait, and each may take 30 s.
+- The page cannot reach the network: the service answers every request it makes, with its own files, the snapshot, and the pictures in `assetUrls`. Those must be at `S3_ENDPOINT`.
+- It has no credentials and stores nothing, so it asks for no token. A NetworkPolicy lets only the Worker in. Chromium runs without its own sandbox, which containers do not allow.
+- The image is Node on Debian with only headless Chromium, instead of the image of Playwright, which has three browsers and is a few times larger. `canvas-render/fonts.conf` says which fonts the font names of the editor become.
+
+### API of canvas-render
+
+`POST /render`, with JSON:
+
+| Field | Meaning |
+| --- | --- |
+| `snapshot` | The Yjs state, base64 |
+| `format` | `png` or `pdf`. SVG is not offered in v1 |
+| `pageId` | Which page; the first one when it is not given |
+| `scale` | Pixels per canvas unit, 0.5–4, default 1 |
+| `frame` | `{ width, height }`: a PNG of exactly this size with the whole page in it, instead of `scale`. Enlarges at most 4 times |
+| `assetUrls` | `{ assetId: presigned URL }`. A picture that is not in here, gone or damaged is a grey area, as in the editor |
+
+A canvas of 2,000 shapes takes about 4 s and 1.3 GB, one of 20,000 about 10 s and 3.6 GB, on 2 CPUs. When memory runs out, the kernel stops the graphics process of Chromium. The page notices and the request fails with a 500, instead of answering with a picture that has parts missing.
+
+It answers with the file: everything on the page, with a margin of 20 units, on the colour of the page. A PNG has at most 16,384 pixels on a side and 50 million in all; a larger one gets a smaller scale. A PDF is one page with the picture on it, where a canvas unit is 1/96 inch and `scale` only makes it sharper. Its text cannot be selected.
+
+| Status and `code` | When | The Worker |
+| --- | --- | --- |
+| 400 `INVALID_REQUEST`, 413 `REQUEST_TOO_LARGE` | A fault of ours. At most 35 MB | Counts it as a failure, so that an alert tells |
+| 422 `UNREADABLE_SNAPSHOT`, `PAGE_NOT_FOUND` | It can never be drawn | Reports it, and does not try again |
+| 502 `PICTURE_UNAVAILABLE` | Storage did not answer | Tries again |
+| 503 `BUSY`, 504 `TIMEOUT`, 500 `INTERNAL_ERROR` | – | Tries again |
+
+`GET /healthz` and `GET /readyz` (is there a browser) are for Kubernetes.
+
+### Thumbnails
+
+1. A `CanvasUpdated` only puts the document in a sorted set in Redis, due right away or 60 s after its last thumbnail started. So the last edit always gets a thumbnail, there is at most one per document per minute, and thumbnails never hold up an export that someone waits for.
+2. Every worker looks each 2 s for what is due and takes one at a time. Whoever takes a document has 5 minutes; after a crash it is due again.
+3. It fetches the latest snapshot through `CanvasSnapshots`, has a picture of 2048 × 1280 drawn, makes that a WebP of 1024 × 640, stores it as `collab-thumbnails/{workspaceId}/{documentId}/1024.webp`, and publishes `ThumbnailCreated`.
+4. After a failure it tries again in 1, 2, 4, 8 and 16 minutes. Then the document waits for its next change.
+
+Everyone who can open a document sees its thumbnail, so that only shows files of the document itself. A picture that was pasted from another canvas is a grey area.
+
+### Exports
+
+1. `ExportRequested`: fetch that `snapshotVersion`, draw it, store it as `collab-exports/{workspaceId}/{exportId}.{png,pdf}`, publish `ExportCompleted` with `objectKey` or `error`.
+2. The export shows the pictures that whoever asked for it may see. Originals up to 20 MB are drawn as they are, larger ones from their 1024 px thumbnail.
+3. What fails is tried three more times, like every record. After that a listener on the dead-letter topic publishes `FAILED`. With 2 minutes per attempt this stays within the 15 minutes after which Canvas gives up. Canvas also deletes the files after 7 days.
 
 The other RFC-0001 alternative, clients uploading a thumbnail when they close a document, needs no extra service but leaves exports and documents edited in single-user mode without a server path; it stays the fallback if the headless browser proves too heavy.
 
@@ -347,6 +391,7 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 | `CLAMD_HOST`, `CLAMD_PORT` | `clamav`, `3310` | ClamAV daemon |
 | `CLAMD_TIMEOUT` | `PT60S` | Scan timeout, and how long each attempt waits for ClamAV to accept a connection. It takes longer to start than the retries last |
 | `ASSETS_BUCKET_UPLOADS`, `ASSETS_BUCKET_THUMBNAILS` | As in the Assets doc | Buckets |
+| `CANVAS_BUCKET_EXPORTS` | As in the Canvas doc | Bucket |
 | `CANVAS_RENDER_URL` | `http://canvas-render:8080` | Render service |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | – | Web push keys (P-256, base64url: the uncompressed point and the 32-byte number); subject is a `mailto:` address. A new pair makes every subscription useless |
 | `PUSH_SERVICE_HOSTS` | `fcm.googleapis.com, *.push.services.mozilla.com, *.push.apple.com, *.notify.windows.com` | Push services that browsers may register |
@@ -355,6 +400,17 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 | `NOTIFICATIONS_KEEP_DAYS` | `90` | Notification history |
 | `WORKER_TMP_DIR` | `/tmp/worker` | Scratch space for files |
 
+`canvas-render` has its own:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `S3_ENDPOINT` | – | The same as that of the Worker. Pictures only come from here |
+| `RENDER_PAGES`, `RENDER_QUEUE` | `2`, `20` | How many canvases it draws at the same time, and how many may wait |
+| `RENDER_TIMEOUT_MS` | `30000` | For one canvas |
+| `MAX_REQUEST_BYTES` | `36700160` | Largest request |
+| `PAGE_DIR` | `/app/page` in the image | The build of `web/render/` |
+| `PORT`, `LOG_LEVEL` | `8080`, `info` | – |
+
 ## Errors and resilience
 
 - Every consumer is idempotent (unique keys, `source_version` checks, or `processed_events`). Kafka offsets are committed after the job’s transaction commits; results published after commit can repeat on redelivery, and their consumers are idempotent too.
@@ -362,7 +418,7 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 - Poison input goes straight to the DLT, without retries. Bad Avro fails before the use case runs. For a missing asset object the use case returns `Left(SourceObjectMissing)`, and the listener turns that one into a non-retryable exception.
 - On the read APIs, `InvalidRequest` maps to 400 `INVALID_REQUEST` and `WorkspaceNotFound` to 404 `WORKSPACE_NOT_FOUND`.
 - Long jobs (scans, renders) run with `max.poll.interval.ms` = 10 minutes so Kafka does not rebalance mid-job.
-- If `canvas-render` is down, thumbnails lag and exports fail with `ExportCompleted { status: FAILED }` after retries; chat and editing are unaffected.
+- If `canvas-render` is down, thumbnails lag and exports fail with `ExportCompleted { status: FAILED }` after retries; chat and editing are unaffected. The alerts `CollabThumbnailsFailing` and `CollabDeadLetters` tell.
 
 ## Observability
 
@@ -374,18 +430,20 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 - **Unit:** notification kind rules, push throttling, quiet hours across time zones, search query building and snippet sanitising, retention cutoffs and legal-hold skipping, invalid quiet hours as a `Left`.
 - **Module:** `@ApplicationModuleTest` with PostgreSQL, Redis and Kafka Testcontainers plus Apicurio; publish Avro events and assert index rows, notifications and results. Replay the same events twice and assert no duplicates.
 - **Asset pipeline:** ClamAV Testcontainer with the EICAR test file (must be quarantined), sample PNG, JPEG, WebP and PDF thumbnails, a mislabelled file.
+- **Canvas rendering:** `CanvasRenderFlowTests` plays the part of `canvas-render`; the tests in `canvas-render/` draw documents in a real browser and look at the pixels.
 - **Search:** seed 100,000 entries; check ACL filtering (a user never sees a channel they cannot read), accents (`cafe` finds `café`), mixed languages, and p95 under 300 ms on CI hardware.
 
 ## Build and deploy
 
 - Code: `app/src/main/java/com/<company>/collab/worker/` `in the hexagonal layout from the shared contracts doc, with one sub-package per capability (search, notify, push, assetprocessing, canvasrender, retention) under domain.model, application.port and application.service`.
 - Runs in the `worker` deployment of the `collab-app` image (which also contains `vips` and fonts for PDF rendering). Scale with KEDA on Kafka consumer lag: 1–6 pods, target lag 100 per partition.
-- Additional deployments: `clamav` (the `collab-clamav` chart; 1 replica, 2 GB memory) and `canvas-render`.
+- Additional deployments: `clamav` (the `collab-clamav` chart; 1 replica, 2 GB memory) and `canvas-render` (the `canvas-render` chart; 1 replica, 5 GB memory).
 
 ## Open questions
 
 - [x] Thumbnails and exports are made by `canvas-render`, a new Node service (decided 26 Dec 2026), not in the browsers of users.
 - [x] Should push notifications include message text, or only “New message in #channel”? Only the latter (2026-12-26).
 - [ ] A notification keeps the first 200 characters of a message, also after that message was edited or deleted. Should it follow the message?
+- [ ] Text in exports is in the fonts of `canvas-render`. The editor uses those of each computer, so lines can break at another place. Should the web app bring its own fonts, so that everyone sees the same?
 - [ ] Is 90 days of notification history right?
 - [ ] Add `DocumentShared` to the canvas events in the shared contracts doc (needed for `DOC_SHARED` notifications).

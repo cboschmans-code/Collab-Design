@@ -108,6 +108,6 @@ class ClamdScannerTests {
 
   private static ClamdScanner scanner(int port, int seconds) {
     var clamd = new WorkerProperties.Clamd("localhost", port, Duration.ofSeconds(seconds));
-    return new ClamdScanner(new WorkerProperties(null, clamd, null, null));
+    return new ClamdScanner(new WorkerProperties(null, clamd, null, null, null));
   }
 }

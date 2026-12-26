@@ -61,6 +61,14 @@ public record AssetSummary(UUID id, UUID workspaceId, OwnerType ownerType, UUID 
         String fileName, String contentType, long sizeBytes, AssetStatus status,
         boolean hasThumbnail, Integer width, Integer height) {}
 
+/** Where files are in object storage, for the worker. Only files that are READY. */
+public interface StoredFiles {
+    List<StoredFile> findOwnedBy(OwnerType ownerType, UUID ownerId, Collection<UUID> assetIds);
+    List<StoredFile> findReadableBy(UUID userId, Collection<UUID> assetIds);
+}
+public record StoredFile(UUID id, String objectKey, String contentType, long sizeBytes,
+        String thumbnailKey) {}   // of 1024 px, or null
+
 /** Implemented by messaging (CHANNEL) and canvas (DOCUMENT). */
 public interface AssetAccessPolicy {
     OwnerType ownerType();

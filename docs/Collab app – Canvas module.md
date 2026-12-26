@@ -342,7 +342,7 @@ The latest snapshot and every named version are always kept. An hourly job in th
 | `DocumentDeleted` | Soft delete | Worker removes search entries and thumbnails |
 | `DocumentShared` | Grants add users (directly or via a channel) | Worker sends `DOC_SHARED` notifications. One event per role. Sharing with the whole workspace notifies nobody |
 | `CommentCreated` | A thread is started or gets a reply | Worker sends `MENTION` and `THREAD_REPLY` notifications to `notifyUserIds`: who is mentioned (`<@userId>`, as in chat) or takes part in the thread, except the author and who cannot open the document. An edit notifies nobody |
-| `ExportRequested` | Export requested | Worker renders. Without an answer within 15 minutes the export fails, which is what happens to all of them until `canvas-render` exists |
+| `ExportRequested` | Export requested | Worker renders. Without an answer within 15 minutes the export fails |
 
 Canvas consumes `ThumbnailCreated` (sets `thumbnail_key`) and `ExportCompleted` (updates the export) from `collab.jobs-results.v1`.
 

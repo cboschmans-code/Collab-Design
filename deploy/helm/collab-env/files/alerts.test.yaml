@@ -61,6 +61,23 @@ tests:
           - labels: '{alertname="CollabDependencyMetricsMissing",dependency="kafka"}'
             value: 1
 
+  - name: canvas-render is down for an hour, after which one canvas still fails
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x180" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x180" }
+      - series: 'worker_job_failures_total{task="thumbnails",instance="a"}'
+        values: "0+1x60 60+0.2x120"
+      - series: 'worker_job_duration_seconds_count{task="thumbnails",instance="a"}'
+        values: "0+1x60 60+2x120"
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 40m
+        exp_samples: [{ labels: '{alertname="CollabThumbnailsFailing"}', value: 1 }]
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 150m
+        exp_samples: []
+
   - name: a scan that failed for good, and a purge that failed
     interval: 1m
     input_series:

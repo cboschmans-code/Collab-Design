@@ -1,4 +1,5 @@
 packages:
+  - canvas-render
   - packages/*
   - sync
   - web
@@ -45,6 +46,8 @@ catalog:
   openapi-typescript: 7.13.0
   opossum: 10.0.0
   pino: 10.4.0
+  # The same version as @playwright/test, and as the base image of canvas-render.
+  playwright-core: 1.66.1
   pixi-viewport: 7.1.1
   pixi.js: 8.24.0
   prettier: 3.10.3

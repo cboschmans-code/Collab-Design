@@ -73,8 +73,22 @@ groups:
           summary: "Records of {{ $labels.topic }} went to its dead-letter topic"
           description: >-
             No retry helped, so this work was not done. For collab.assets.v1, uploads show as failed and
-            users have to upload again: check ClamAV and the object storage. The log of the app or the
+            users have to upload again: check ClamAV and the object storage. For collab.canvas.v1,
+            exports may have failed: check canvas-render. The log of the app or the
             worker says why, at "Gave up on a record".
+
+      - alert: CollabThumbnailsFailing
+        expr: |
+          sum(increase(worker_job_failures_total{task="thumbnails"}[30m])) > 5
+          and sum(increase(worker_job_failures_total{task="thumbnails"}[30m]))
+            > 0.5 * sum(increase(worker_job_duration_seconds_count{task="thumbnails"}[30m]))
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: Most thumbnails of canvases fail
+          description: >-
+            Exports probably fail too. Chat and editing are not affected. Check that canvas-render runs
+            and reaches the object storage. Its log and that of the worker say why.
 
       - alert: CollabRetentionFailing
         expr: sum by (task) (increase(worker_job_failures_total{task=~"retention-.*"}[25h])) > 0

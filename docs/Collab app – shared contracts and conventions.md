@@ -46,6 +46,7 @@ collab/
     src/test/java/.../ModularityTests.java
   contracts/                         # Avro schemas (.avsc), OpenAPI specs, generated Java classes
   sync/                              # Node canvas sync service (TypeScript)
+  canvas-render/                     # Node service that draws thumbnails and exports (TypeScript)
   web/                               # React + TypeScript frontend (Vite)
   packages/
     api-client/                      # TypeScript client generated from contracts/openapi
@@ -360,6 +361,9 @@ Deployment: one primary with two replicas behind Sentinel, AOF persistence on (s
 | `auth:access-changed` | pub/sub | – | Auth | `{userId, workspaceId}` when membership or role changes. |
 | `perm:{module}:{userId}:{resourceId}` | string | 60 s | Messaging, Canvas | Cached permission check results. Messaging keeps the readable channel ids per workspace here, for search. |
 | `ratelimit:{bucket}:{userId}` | Bucket4j state | per bucket | app | Rate limiting. |
+| `canvas-thumbnails:due` | sorted set (`{workspaceId}:{documentId}` → when it is due, ms) | none | Worker | Canvases that need a new thumbnail. |
+| `canvas-thumbnails:started:{workspaceId}:{documentId}` | string | 60 s | Worker | At most one thumbnail per minute. |
+| `canvas-thumbnails:failures:{workspaceId}:{documentId}` | counter | 1 h | Worker | When to stop trying. |
 | `canvas:*` | see the Canvas sync service doc | – | Canvas sync | Update streams, fan-out channels, editor counts, and the control channels canvas:permissions-changed, canvas:document-events and canvas:collab-flag-changed. Defined in the Canvas sync service and Canvas module docs. |
 
 Payloads on pub/sub channels are JSON envelopes: `{ "type": "message.created", "id": "<uuid>", "ts": "<iso>", "data": { ... } }`. Clients receive the same envelope over STOMP, so `type` names are part of the client contract and listed in the Messaging doc.

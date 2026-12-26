@@ -155,7 +155,7 @@ features/canvas/
   commands.ts               # thin wrappers over canvas-model helpers, each through CanvasSession.edit
 ```
 
-`CanvasSession` depends only on the `SyncTransport` port, so the same editor runs in collaboration mode, single-user mode, and the render-only page for `canvas-render` (a transport that just loads a snapshot).
+`CanvasSession` depends only on the `SyncTransport` port, so the same editor runs in collaboration mode and single-user mode, and shows older versions (a transport that just loads a snapshot). The render-only page for `canvas-render` needs no session: it draws a `DocumentView` with `SceneGraph`.
 
 ### Opening a canvas
 
@@ -205,7 +205,7 @@ The banner also tells when the connection is gone. Editing goes on then: the edi
 - **Share dialog:** people, channels and the whole workspace, each as viewer or editor; the owner can pass the canvas on. `PUT /grants` takes the whole list, so every change first loads the list again, or it would undo what someone else changed. Nobody can change their own access here. Who may not share sees who has access.
 - **Versions panel:** lists `GET /versions`. “Name this version” sends `flush`, waits for the answer, then `POST /versions`. That call gives the newest version another name when it has one already, so the panel asks first. Preview loads `GET /versions/{v}/state` into a separate read-only `Y.Doc`, in the place of the canvas. Restore: name the current state “Before restore”, unless it has a name, then make pages and nodes the same as in the version in one `local` transaction (`replaceContent` in `canvas-model`, which keeps the ids and leaves alone what does not differ). It syncs to everyone as an ordinary edit and can be undone by the restorer.
 - **Comments:** pins anchored to a node (following it when it moves) or a point; a side panel lists threads and is where one writes. Viewers can comment too. A comment on a connector stays on its spot of the page. When the node is gone there is no pin, but the thread stays in the panel. CRUD over REST; live updates arrive as `comment.changed` stateless messages and invalidate the comments query. With collaboration off there are no such messages, so the app looks every 30 s. The address has `?comment=` for as long as a thread is open.
-- **Export:** dialog for PNG or PDF, page and scale; sends `flush` first, then `POST /exports`, polls, downloads. One can close the dialog and come back. Until `canvas-render` exists, every export fails after 15 minutes.
+- **Export:** dialog for PNG or PDF, page and scale; sends `flush` first, then `POST /exports`, polls, downloads. One can close the dialog and come back.
 
 ## Search
 
@@ -270,7 +270,7 @@ The banner also tells when the connection is gone. Editing goes on then: the edi
 - **Component (Testing Library + MSW):** composer (mentions, attachments states), channel list badges, members admin, versions panel.
 - **Canvas scene:** `SceneGraph` tests with a headless Pixi renderer: Yjs changes create, update and remove the right display objects.
 - **E2E (Playwright):** sign-in against a Keycloak test realm; two browser contexts chatting live; two contexts editing one canvas (concurrent moves converge, cursors visible, undo only reverts own changes); permission revoked closes the other context’s editor; offline for 30 s then reconnect merges; collaboration flag off reopens in single-user mode.
-- **Visual:** Playwright screenshots of the `render/` entry for sample documents, so thumbnail and export output is checked too.
+- **Visual:** the tests in `canvas-render/` draw sample documents with the `render/` entry and check sizes and colours at points in the picture, so thumbnail and export output is checked too. There are no reference pictures, because text differs per machine.
 
 ## Build and deploy
 

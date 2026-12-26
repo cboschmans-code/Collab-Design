@@ -62,7 +62,7 @@ import org.testcontainers.kafka.KafkaContainer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 
-/** The test plays the part of the worker, which cannot render yet. */
+/** The test plays the part of the worker. */
 @SpringBootTest(properties = "namastack.outbox.polling.fixed.interval=100ms")
 @AutoConfigureMockMvc
 @PostgresTest

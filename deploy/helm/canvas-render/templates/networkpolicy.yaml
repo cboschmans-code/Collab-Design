@@ -1,0 +1,17 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: canvas-render
+  labels: { app.kubernetes.io/part-of: collab }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: canvas-render }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: collab-worker }
+      ports:
+        - { port: http }
+{{- end }}

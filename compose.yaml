@@ -80,6 +80,12 @@ services:
       app: { condition: service_healthy }
       clamav: { condition: service_healthy }
 
+  canvas-render:
+    image: collab-canvas-render:local
+    build: { context: ., dockerfile: canvas-render/Dockerfile }
+    environment:
+      S3_ENDPOINT: http://storage:8333
+
   sync:
     image: collab-sync:local
     build: { context: ., dockerfile: sync/Dockerfile }
