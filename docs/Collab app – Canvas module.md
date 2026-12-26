@@ -320,7 +320,7 @@ Keeping only the latest snapshot rules out restore and RFC-0001’s own rollback
 
 The latest snapshot and every named version are always kept. The Worker’s daily retention run calls `CanvasRetention`, which applies `SnapshotRetentionPolicy`.
 
-### Limits (Proposed – confirm in the spike)
+### Limits
 
 | Limit | Value | When exceeded |
 | --- | --- | --- |
@@ -454,5 +454,5 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 
 - [ ] Approve the snapshot retention tiers (resolves the RFC-0001 snapshot history question).
 - [ ] Approve 5 seconds as the permission revocation target (RFC-0001 open question).
-- [ ] RFC-0001 asks whether sync should write PostgreSQL directly; this doc keeps the internal API (the RFC’s default) until the spike measures the extra hop.
+- [x] RFC-0001 asks whether sync should write PostgreSQL directly: no, it keeps the internal API. The [co-editing trial](<Collab app – co-editing trial.md>) measured 7 ms for the extra hop of an 8 MB snapshot, against 384 ms to make it.
 - [ ] Should editors (not just owners) be able to share?

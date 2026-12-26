@@ -28,7 +28,7 @@ Canvas sync is the Node.js service from RFC-0001: it relays Yjs updates and awar
 | --- | --- | --- | --- |
 | Canvas module (`/internal/canvas/*`) | HTTP with a service token | Access, load state, store snapshots | No new connections; open sessions continue; snapshots retry |
 | Auth module | JWKS, client-credentials token | Verify user tokens, get the service token | Cached keys until they expire, then no new connections |
-| Redis | ioredis (Sentinel) | Update streams, cross-pod fan-out, locks, editor counts, control channels | Edits are refused; clients go read-only until Redis returns |
+| Redis | ioredis (Sentinel) | Update streams, cross-pod fan-out, editor counts, control channels | Edits are refused; clients go read-only until Redis returns |
 | OpenTelemetry Collector | OTLP | Traces, metrics, logs | Telemetry lost; service unaffected |
 
 ## Technology
@@ -36,8 +36,8 @@ Canvas sync is the Node.js service from RFC-0001: it relays Yjs updates and awar
 | Item | Choice |
 | --- | --- |
 | Runtime | Node 24 LTS, TypeScript (strict), ESM |
-| Yjs server framework | Hocuspocus 4.x (`@hocuspocus/server`), the RFC-0001 starting candidate, confirmed or replaced by the spike; used only through our own wrapper |
-| Fan-out | `@hocuspocus/extension-redis` (it syncs instances but does not persist; persistence is ours) |
+| Yjs server framework | Hocuspocus 4.x (`@hocuspocus/server`), confirmed by the trial ([ADR](adr/261226-keep-hocuspocus-with-our-own-relay.md)); used only through our own wrapper |
+| Fan-out | Our own relay over Redis pub/sub, not `@hocuspocus/extension-redis` |
 | Yjs | `yjs` 13.x, pinned to the same version as the web app through the pnpm catalog |
 | JWT | `jose` (remote JWK set) |
 | HTTP client | `undici` with timeouts and retries |
@@ -100,7 +100,7 @@ Clients use `@hocuspocus/provider` (same major as the server) over `wss://<host>
 
 ### Token refresh during a session
 
-The access token lives 10 minutes. Before it expires, the client fetches a new one and sends it on the open connection (Hocuspocus 4 `onTokenSync`; if the spike finds it unsuitable, a `token.refresh` stateless message instead). The server verifies it, re-checks access with Canvas, and updates `tokenExp`. A sweep every 15 s closes connections whose token expired more than 60 s ago (close code `4401`).
+The access token lives 10 minutes. Before it expires, the client fetches a new one and sends it on the open connection (Hocuspocus 4 `onTokenSync`). The server verifies it, re-checks access with Canvas, and updates `tokenExp`. A sweep every 15 s closes connections whose token expired more than 60 s ago (close code `4401`).
 
 ### Awareness
 
@@ -120,9 +120,10 @@ JSON, `{ "type": "...", "data": { ... } }`.
 | Server → client | `comment.changed`, `document.renamed`, `thumbnail.updated` | As in Canvas’s `canvas:document-events` | Forwarded from Canvas |
 | Server → client | `readonly.redis` | – | Redis unavailable; edits paused |
 | Client → server | `flush` | – | Store a snapshot now (used before naming a version and before export); answered with `saved` |
-| Client → server | `token.refresh` | `token` | Fallback if `onTokenSync` is not used |
 
 ### Close codes
+
+Close the WebSocket itself with these codes. `connection.close()` of Hocuspocus reaches the client as code 1000 with only the reason. A message over the size limit is refused by the WebSocket library, with `1009`.
 
 | Code | Meaning | Client behaviour |
 | --- | --- | --- |
@@ -131,35 +132,35 @@ JSON, `{ "type": "...", "data": { ... } }`.
 | `4403` | No access (any more) | Leave the canvas, show “You no longer have access” |
 | `4404` | Document deleted | Leave, show a message |
 | `4409` | Collaboration turned off for the workspace | Reload in single-user mode (Canvas doc) |
-| `4413` | Update too large | Reload the document |
+| `1009` | A message over the size limit, refused by the WebSocket library | Do not reconnect by itself: the same message would be sent again. Tell the user |
 | `4426` | Incompatible client version | Hard reload of the web app |
 
 ## Durability
 
 RFC-0001 makes the per-document Redis stream the durability point: an update is appended there before it is applied and relayed.
 
-1. `durabilityExtension.beforeHandleMessage` inspects each incoming Yjs sync message. For update messages (sync step 2 and updates) from a writable connection, it `XADD`s the raw update to `canvas:stream:{documentId}` and awaits the reply.
-2. Only then does Hocuspocus apply the update to the in-memory `Y.Doc` and relay it (locally and through the Redis extension to other pods).
-3. If `XADD` fails, the extension rejects the message: the update is neither applied nor relayed, the connection is sent `readonly.redis`, and the client keeps the update locally. Yjs resends it after reconnect through the normal state-vector handshake.
+1. `durabilityExtension.beforeSync` sees each incoming Yjs sync message before it is applied. For update messages (sync step 2 and updates) from a writable connection, it `XADD`s the raw update to `canvas:stream:{documentId}` and awaits the reply.
+2. Only then does Hocuspocus apply the update to the in-memory `Y.Doc` and relay it (locally; the relay published it to the other pods together with the `XADD`).
+3. If `XADD` fails, the extension rejects the message: the update is neither applied nor relayed, the connection is sent `readonly.redis`, and the client keeps the update locally. The pod closes the WebSocket itself with `1013`: after an error in a hook, Hocuspocus closes only the document, and the client would not send the update again. Yjs resends it after reconnect through the normal state-vector handshake.
 
 Redis must run with AOF `appendfsync everysec`, so at most about one second of acknowledged updates is at risk if Redis itself dies; clients still hold those updates and resend them on reconnect.
 
-**Spike item:** confirm `beforeHandleMessage` can await the write before Hocuspocus applies and relays the update. If not, implement the same logic in a small fork of Hocuspocus’s message handler behind our wrapper.
+The [co-editing trial](<Collab app – co-editing trial.md>) showed that this works without a fork. `beforeSync` also runs for read-only connections, so the extension must skip those itself.
 
 ## Snapshots
 
-| Setting | Value (RFC-0001 starting values) |
+| Setting | Value (from the trial) |
 | --- | --- |
-| Quiet period after the last update | 2 s (`debounce`) |
+| Quiet period after the last update | 10 s (`debounce`) |
 | Maximum time between snapshots while editing | 30 s (`maxDebounce`) |
 | On last client disconnect | Always, before the document is unloaded (`unloadImmediately: false`) |
 | Forced | On `flush`, on stream length over 5,000 entries or 5 MB, on shutdown, and when collaboration is turned off |
 
-`persistenceExtension.onStoreDocument` (the Redis extension’s lock means only one pod stores a document at a time; RFC-0001 “short-lived Redis lock”):
+`persistenceExtension.onStoreDocument` (no lock: only the pod that received an edit schedules a snapshot, and the `409` of step 6 settles it when two pods store at once):
 
 1. `Read the stream (XRANGE from the last trimmed id) and apply every entry to the in-memory document, so updates written by other pods but not yet relayed are included. The last entry read is streamId; everything up to it is now in the document`.
 2. Encode the state: `Y.encodeStateAsUpdate(doc)`.
-3. Validate it: apply it to a fresh `Y.Doc` and check the state vectors match (RFC-0001 rollout mitigation). On mismatch: do not store, alert, keep the stream.
+3. Validate it: read the state vector from the encoded bytes (`Y.encodeStateVectorFromUpdate`) and check that it matches the document. Loading the bytes into a fresh `Y.Doc` finds more kinds of damage, but costs about a third of the CPU of a snapshot. On mismatch: do not store, alert, keep the stream.
 4. Build the projection with `buildProjection(doc)` from `packages/canvas-model`, validated against `contracts/canvas-projection/v1.json`. A failure sends `projection: null` and increments a metric; it never blocks storing.
 5. `POST /internal/canvas/documents/{id}/snapshots` with `baseVersion` = the last stored version this pod knows.
 6. On `409 { currentVersion }`: fetch the stored state, `Y.applyUpdate(doc, stored)` (Yjs merges; nothing is lost), and retry once with the new base.
@@ -170,14 +171,18 @@ Redis must run with AOF `appendfsync everysec`, so at most about one second of a
 
 `persistenceExtension.onLoadDocument`, run when the first client on a pod opens a document:
 
-1. `GET /internal/canvas/documents/{id}/state` → apply to a new `Y.Doc`; remember `X-Snapshot-Version`.
-2. `XRANGE canvas:stream:{id} - +` → apply every entry in order (entries already in the snapshot are harmless: Yjs ignores duplicates).
-3. The document is ready for the sync handshake.
+1. Subscribe to the updates of other pods for this document.
+2. `XRANGE canvas:stream:{id} - +`. This must come before step 3: an entry leaves the stream only after it is in a snapshot. The other way round, an update that is stored and trimmed in between would be in neither.
+3. `GET /internal/canvas/documents/{id}/state` → apply to a new `Y.Doc`; remember `X-Snapshot-Version`.
+4. Apply every entry of step 2 in order (entries already in the snapshot are harmless: Yjs ignores duplicates).
+5. The document is ready for the sync handshake. If the stream was not empty, schedule a snapshot: a pod that crashed may have left the entries.
+
+Each pod also checks the streams of its open documents every 30 s, and stores a document whose oldest entry is older than 60 s. Otherwise nobody stores what a crashed pod left in a document that is open elsewhere.
 
 ## Several sync pods
 
-- Any client can land on any pod; there is no sticky routing (RFC-0001 open question, deferred until the spike measures Redis fan-out). The ingress just load-balances WebSocket upgrades.
-- The Hocuspocus Redis extension relays updates and awareness between pods that have the document open.
+- Any client can land on any pod; there is no sticky routing (RFC-0001 open question; the [co-editing trial](<Collab app – co-editing trial.md>) met the latency target without it). The ingress just load-balances WebSocket upgrades.
+- Our own relay passes updates and awareness between pods that have the document open. An update is published together with its `XADD`; the stream decides whether it succeeded. A pod whose Redis connection was lost subscribes again and then replays the stream, because pub/sub keeps nothing. A pod that opens a document asks the others for their awareness.
 - A pod keeps a `Y.Doc` only while it has clients for it, and unloads it after the final snapshot is confirmed.
 - On `SIGTERM`: stop accepting connections, force snapshots of every loaded document, close connections with `1012`, exit within 30 s (`terminationGracePeriodSeconds: 45`).
 
@@ -188,7 +193,7 @@ All prefixed `collab:` like the rest of the system. These replace the `canvas:*`
 | Key or channel | Type | TTL | Purpose |
 | --- | --- | --- | --- |
 | `canvas:stream:{documentId}` | Stream; fields `u` (update bytes), `c` (connection id), `t` (ms) | 7 days after last write (safety net) | Durability buffer, trimmed after each snapshot |
-| `canvas:hp:*` | Hocuspocus Redis extension channels and locks (`prefix: "collab:canvas:hp"`) | Managed by the extension | Cross-pod fan-out, store lock |
+| `canvas:fan:{documentId}` | Pub/sub channel | – | Updates and awareness between pods |
 | `canvas:editors:{documentId}` | Sorted set (connection id → expiry ms) | Entries refreshed every 20 s, expire after 60 s | Count of `EDIT` connections across pods |
 | `canvas:permissions-changed` | Pub/sub | – | From Canvas |
 | `canvas:document-events` | Pub/sub | – | From Canvas |
@@ -207,16 +212,18 @@ All prefixed `collab:` like the rest of the system. These replace the `canvas:*`
 | `canvas:document-events` other types | Forward as stateless messages to the document’s clients. |
 | `canvas:collab-flag-changed` `{ workspaceId, enabled: false }` | Force snapshots of that workspace’s documents, then close their connections with `4409`. |
 
-## Limits (Proposed – confirm in the spike)
+## Limits
+
+Confirmed or changed after the [co-editing trial](<Collab app – co-editing trial.md>).
 
 | Limit | Value | Behaviour |
 | --- | --- | --- |
 | Editors per document | 25 (`canvas:editors` count across pods) | Further connections open read-only with `limit.editors` |
 | Viewers per document | 100 | Further connections are refused with `4403` and a `limit.viewers` reason |
-| Single message size | 1 MB (`websocketOptions.maxPayload`) | Connection closed with `4413` |
+| Single message size | 10 MB (`websocketOptions.maxPayload`): everything someone did offline comes in one message | Connection closed with `1009` |
 | Document state | Warn at 8 MB (`size.warning`); Canvas soft limit 10 MB, hard limit 20 MB | Over the hard limit: alert; edits still buffered in Redis |
 | Stream backlog | 5,000 entries or 5 MB | Forced snapshot |
-| Documents per pod | Soft cap 2,000 loaded; readiness fails above it so new connections go elsewhere | – |
+| Documents per pod | Soft cap 400 loaded; readiness fails above it so new connections go elsewhere | – |
 
 ## Canvas data model (`packages/canvas-model`)
 
@@ -286,12 +293,12 @@ Layers are listed in stacking order. Unknown node types or malformed fields are 
 | `AUTH_JWKS_URL`, `AUTH_TOKEN_URL` | – | Key set and client-credentials endpoint |
 | `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | – | Service credentials (Secret) |
 | `REDIS_SENTINELS`, `REDIS_MASTER`, `REDIS_PASSWORD` | – | Same Redis as the app |
-| `SNAPSHOT_DEBOUNCE_MS` | `2000` | Quiet period |
+| `SNAPSHOT_DEBOUNCE_MS` | `10000` | Quiet period |
 | `SNAPSHOT_MAX_DEBOUNCE_MS` | `30000` | Maximum interval |
 | `STREAM_FORCE_ENTRIES`, `STREAM_FORCE_BYTES` | `5000`, `5242880` | Forced snapshot thresholds |
 | `MAX_EDITORS`, `MAX_VIEWERS` | `25`, `100` | Per document |
-| `MAX_MESSAGE_BYTES` | `1048576` | 1 MB |
-| `MAX_LOADED_DOCUMENTS` | `2000` | Readiness threshold |
+| `MAX_MESSAGE_BYTES` | `10485760` | 10 MB |
+| `MAX_LOADED_DOCUMENTS` | `400` | Readiness threshold |
 | `CANVAS_API_TIMEOUT_MS` | `3000` | Per call; snapshots `10000` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | –, `canvas-sync` | Telemetry |
 
@@ -335,8 +342,4 @@ From the RFC-0001 test plan, made concrete:
 
 ## Open questions
 
-- [ ] Spike: does Hocuspocus 4 let `beforeHandleMessage` await the stream write before relay, and does `onTokenSync` cover token refresh?
-- [ ] Spike: Hocuspocus vs y-sweet vs yhub (RFC-0001 alternatives); this doc assumes Hocuspocus.
-- [ ] Sticky routing by document id: deferred until the spike measures fan-out cost.
 - [ ] Name the team that owns and is on call for this service (RFC-0001 approval checklist).
-- [ ] Confirm the limits table after the spike.

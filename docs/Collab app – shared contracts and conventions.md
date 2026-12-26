@@ -359,7 +359,7 @@ Deployment: one primary with two replicas behind Sentinel, AOF persistence on (s
 | `auth:access-changed` | pub/sub | – | Auth | `{userId, workspaceId}` when membership or role changes. |
 | `perm:{module}:{userId}:{resourceId}` | string | 60 s | Messaging, Canvas | Cached permission check results. Messaging keeps the readable channel ids per workspace here, for search. |
 | `ratelimit:{bucket}:{userId}` | Bucket4j state | per bucket | app | Rate limiting. |
-| `canvas:*` | see the Canvas sync service doc | – | Canvas sync | Update streams, Hocuspocus fan-out channels and locks, editor counts, and the control channels canvas:permissions-changed, canvas:document-events and canvas:collab-flag-changed. Defined in the Canvas sync service and Canvas module docs. |
+| `canvas:*` | see the Canvas sync service doc | – | Canvas sync | Update streams, fan-out channels, editor counts, and the control channels canvas:permissions-changed, canvas:document-events and canvas:collab-flag-changed. Defined in the Canvas sync service and Canvas module docs. |
 
 Payloads on pub/sub channels are JSON envelopes: `{ "type": "message.created", "id": "<uuid>", "ts": "<iso>", "data": { ... } }`. Clients receive the same envelope over STOMP, so `type` names are part of the client contract and listed in the Messaging doc.
 
@@ -433,6 +433,6 @@ Retention: messages, documents and files are kept until a user or admin deletes 
 
 - [ ] Keycloak: do we use the company’s existing Keycloak (which realm, who registers the client) or run our own on the cluster?
 - [ ] Confirm the planning assumptions and retention rules above with product and legal.
-- [ ] Canvas sync framework: Hocuspocus assumed (RFC-0001); confirm after the spike.
+- [x] Canvas sync framework: Hocuspocus, confirmed by the trial ([ADR](adr/261226-keep-hocuspocus-with-our-own-relay.md)).
 - [ ] Update the system architecture doc to show one Spring Modulith app (app and worker deployments) instead of five services.
 - [ ] Email notifications: in scope for a later release only, or never?

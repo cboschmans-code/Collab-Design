@@ -11,7 +11,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "trial": "tsx trial/main.ts"
   },
   "dependencies": {
     "@hocuspocus/server": "catalog:",
@@ -21,8 +22,10 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@hocuspocus/extension-redis": "catalog:",
     "@hocuspocus/provider": "catalog:",
     "@types/node": "catalog:",
+    "ioredis": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

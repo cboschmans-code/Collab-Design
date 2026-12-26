@@ -12,7 +12,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `worker` is built, except canvas thumbnails and exports, which wait for `canvas` and the decision on `canvas-render`. Search finds documents once `canvas` supplies `DocumentAccess` and publishes its events.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
-- `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
+- `sync/` refuses every connection until it can authenticate one. It stays on Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except the canvas and OpenTelemetry. Its admin screens have no canvas settings and cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - The OpenAPI specs of the other modules have one endpoint each, to prove code generation. Add the others as you build them.
 - Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
@@ -30,6 +30,7 @@ Read the shared contracts doc first, then the doc of the component you are worki
 | `Collab app – {Auth,Messaging,Canvas,Assets,Worker} module.md` | Each Spring module: API, domain model, endpoints, tables, flows, config, required tests |
 | `Collab app – Canvas sync service.md` | The Node service, its protocol and close codes, and the Yjs document schema |
 | `Collab app – Web frontend.md` | The React app |
+| `Collab app – co-editing trial.md` | What the trial of the Canvas sync design measured and recommends |
 | `Collab app system architecture.md` | Background and reasons for the stack |
 | `adr/` | Decisions, as `{yymmdd}-{title}.md`; new ones are written with the `adr-writer` skill |
 | `platform/versions.md` | Tracked versions and images of runtimes, servers and operators |
@@ -43,7 +44,7 @@ Where the docs disagree or are out of date:
 
 - The architecture doc describes five Spring Boot services. They are now modules of **one** Spring Modulith application.
 - Avro schemas go in `contracts/avro/`; the `libs/contracts/avro/` path in the shared contracts doc does not match its own repo layout.
-- The specs cite RFC-0001 (canvas co-editing), which is not in this repo.
+- The specs cite RFC-0001 (canvas co-editing), approved on 2026-12-26, which is not in this repo.
 - `docs/summary.md` is a snapshot of the folder from 2026-12-22, not an index.
 - `<company>` in package names is `schippernaasttilde`, so the Java root package is `com.schippernaasttilde.collab`. In hostnames (`collab.<company>`) it is still a placeholder: the domain is not decided.
 

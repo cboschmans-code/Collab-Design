@@ -7,6 +7,7 @@ packages:
 catalog:
   "@eslint/js": 10.0.1
   # Client and server speak the same protocol: keep them on one version.
+  "@hocuspocus/extension-redis": 4.11.0
   "@hocuspocus/provider": 4.11.0
   "@hocuspocus/server": 4.11.0
   "@hookform/resolvers": 7.0.22
@@ -30,6 +31,8 @@ catalog:
   fake-indexeddb: 6.2.9
   globals: 17.15.1
   idb-keyval: 6.3.0
+  # The version that the Hocuspocus Redis extension uses.
+  ioredis: 5.6.1
   jsdom: 31.3.0
   lucide-react: 1.94.0
   mdast-util-find-and-replace: 3.0.5
