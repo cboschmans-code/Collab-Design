@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules work, and so do sign-in and chat in `web/`. `sync/` is a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules work, and so do `sync/`, and sign-in and chat in `web/`. The canvas editor in `web/` is still missing.
 
 - `auth` is built.
 - `assets` is built.
@@ -12,7 +12,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
 - `worker` is built, except canvas thumbnails and exports, which wait for `canvas-render`. It should answer with `ThumbnailCreated` and `ExportCompleted`, which `canvas` already handles.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
-- `sync/` refuses every connection until it can authenticate one. It stays on Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
+- `sync/` is built, except telemetry, the synthetic latency client, the load test, the contract test and the HPA. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except the canvas and OpenTelemetry. Its admin screens have no canvas settings and cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
 - There is no CI, because no Git host is chosen.
@@ -49,7 +49,7 @@ Where the docs disagree or are out of date:
 
 ## Commands
 
-Needs a JDK (25; Gradle downloads it when another version starts Gradle), Node 24, pnpm 12 and Docker. Integration tests start PostgreSQL through Testcontainers and fail without Docker.
+Needs a JDK (25; Gradle downloads it when another version starts Gradle), Node 24, pnpm 12 and Docker. Integration tests, also those of `sync/`, use Testcontainers and fail without Docker.
 
 ```bash
 # JVM: app/, contracts/
@@ -62,6 +62,7 @@ pnpm install
 pnpm build                                        # all packages, in dependency order; run once before the rest
 pnpm test && pnpm lint                            # pnpm format fixes formatting
 pnpm --filter @collab/sync exec vitest run <file> -t '<test name>'
+CRASH_ROUNDS=100 CONVERGE_ROUNDS=400 pnpm --filter @collab/sync test   # after changing how sync stores or relays; VERBOSE=1 shows the logs of the pods
 pnpm --filter @collab/web dev                     # http://localhost:5173, sends /api and /ws to the local stack
 pnpm --filter @collab/web e2e                     # Playwright, against the running local stack; first: pnpm --filter @collab/web exec playwright install chromium
 
@@ -158,6 +159,10 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - The projection of a canvas comes from a browser. Only what `ProjectionInspector` returns may be stored or indexed. It uses the schema in `contracts/canvas-projection`, which `packages/canvas-model` tests against too.
 - Deleted comments keep their text until retention erases it, because of legal holds. Every query on `canvas.comments` must leave them out.
 - `CanvasUpdated` is also sent for a rename, so consumers order by `occurredAt`, not by `snapshotVersion`.
+- In `sync/`, end a connection only with `end` in `rooms.ts`. It closes the socket first, or the client sees code 1000 instead of ours.
+- In `sync/`, load a document from the log first and the snapshot second. The other way round, an edit that is stored in between is in neither.
+- `sync/test/support/canvas.ts` stands in for the app. Change it together with `canvas-internal.yaml`.
+- Errors thrown from a Hocuspocus hook should be a `Refusal`: Hocuspocus prints every error that has a message.
 - Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 
 ### Errors and transactions

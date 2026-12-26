@@ -410,7 +410,7 @@ Configuration comes from environment variables, set by Helm values, ConfigMaps a
 | `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `http://garage:3900` | app |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Keycloak realm URL | app (Auth) |
 | `JWT_SIGNING_KEYS` | mounted JWK set (Secret) | app (Auth) |
-| `AUTH_JWKS_URL`, `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | `http://collab-app:8080/api/v1/auth/.well-known/jwks.json` | sync |
+| `AUTH_JWKS_URL`, `AUTH_TOKEN_URL`, `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | `http://collab-app:8080/api/v1/auth/.well-known/jwks.json` | sync |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4317` | app, sync |
 
 ## Planning assumptions (Proposed – confirm)

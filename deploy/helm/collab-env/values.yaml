@@ -33,3 +33,15 @@ collab-app:
     # The alerts need these metrics.
     COLLAB_OTLP_ENABLED: "true"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+
+collab-sync:
+  # Holds SYNC_CLIENT_SECRET and REDIS_PASSWORD.
+  existingSecret: collab-sync
+  env:
+    # COLLAB_PUBLIC_URL has to be the same as that of the app: it is in every access token.
+    CANVAS_API_URL: http://collab-app:8080
+    AUTH_JWKS_URL: http://collab-app:8080/api/v1/auth/.well-known/jwks.json
+    AUTH_TOKEN_URL: http://collab-app:8080/api/v1/auth/token
+    SYNC_CLIENT_ID: canvas-sync
+    REDIS_SENTINELS: collab-redis-sentinel:26379
+    REDIS_MASTER: collab

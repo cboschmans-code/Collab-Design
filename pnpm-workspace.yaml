@@ -20,8 +20,10 @@ catalog:
   "@testing-library/react": 16.3.3
   "@testing-library/user-event": 14.6.15
   "@types/node": 24.10.1
+  "@types/opossum": 8.1.9
   "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
+  "@types/ws": 8.18.2
   "@vitejs/plugin-react": 6.4.0
   ajv: 8.20.0
   eslint: 10.17.0
@@ -33,11 +35,13 @@ catalog:
   idb-keyval: 6.3.0
   # The version that the Hocuspocus Redis extension uses.
   ioredis: 5.6.1
+  jose: 6.3.1
   jsdom: 31.3.0
   lucide-react: 1.94.0
   mdast-util-find-and-replace: 3.0.5
   openapi-fetch: 0.17.0
   openapi-typescript: 7.13.0
+  opossum: 10.0.0
   pino: 10.4.0
   prettier: 3.10.3
   radix-ui: 1.9.1
@@ -48,6 +52,7 @@ catalog:
   react-router: 7.18.8
   remark-gfm: 4.0.1
   tailwindcss: 4.3.5
+  testcontainers: 12.2.4
   tsx: 4.23.16
   # typescript-eslint and openapi-typescript do not support TypeScript 7 yet.
   typescript: 5.9.3
@@ -56,11 +61,18 @@ catalog:
   vite-plugin-pwa: 2.0.0
   vitest: 5.1.2
   workbox-precaching: 7.4.1
+  ws: 8.23.4
   y-protocols: 1.0.7
   yjs: 13.6.33
   zod: 4.6.7
   zustand: 5.1.1
 
-# esbuild ships its binary as a package; the install script is not needed.
+# esbuild ships its binary as a package; the others are optional parts of Testcontainers.
 allowBuilds:
+  cpu-features: false
   esbuild: false
+  protobufjs: false
+  ssh2: false
+
+minimumReleaseAgeExclude:
+  - testcontainers@12.2.4

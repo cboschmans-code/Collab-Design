@@ -83,6 +83,18 @@ services:
   sync:
     image: collab-sync:local
     build: { context: ., dockerfile: sync/Dockerfile }
+    environment:
+      COLLAB_PUBLIC_URL: http://localhost:8000
+      CANVAS_API_URL: http://app:8080
+      AUTH_JWKS_URL: http://app:8080/api/v1/auth/.well-known/jwks.json
+      AUTH_TOKEN_URL: http://app:8080/api/v1/auth/token
+      SYNC_CLIENT_ID: canvas-sync
+      SYNC_CLIENT_SECRET: collab-dev-secret
+      REDIS_SENTINELS: redis-sentinel:26379
+      REDIS_MASTER: collab
+      REDIS_PASSWORD: collab
+    depends_on:
+      redis-sentinel: { condition: service_healthy }
 
   web:
     image: collab-web:local
