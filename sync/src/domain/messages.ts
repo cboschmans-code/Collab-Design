@@ -19,9 +19,6 @@ export const DOCUMENT_EVENTS = [
 ] as const;
 export type DocumentEventType = (typeof DOCUMENT_EVENTS)[number];
 
-/** Raise it when old clients can no longer talk to this server. They then reload. */
-export const PROTOCOL_VERSION = 1;
-
 export function isFlush(payload: string): boolean {
   try {
     const message: unknown = JSON.parse(payload);

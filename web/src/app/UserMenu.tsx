@@ -4,6 +4,7 @@ import { useOutbox } from "@/features/chat";
 import { disablePush } from "@/features/notifications";
 import { errorText, useApi } from "@/shared/api";
 import { useMe, useSession } from "@/shared/auth";
+import { clearCanvasCopies } from "@/shared/lib";
 import { useSocket } from "@/shared/realtime";
 import { Menu, MenuItem, toast } from "@/shared/ui";
 import { UserAvatar } from "@/shared/users";
@@ -50,6 +51,7 @@ function useSignOut() {
     }
     socket.stop();
     await outbox.clear();
+    await clearCanvasCopies().catch(() => undefined);
     queryClient.clear();
     window.location.assign(next);
   };

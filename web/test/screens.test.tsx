@@ -198,3 +198,28 @@ test("recognises browsers and devices", () => {
   expect(deviceName("curl/8")).toBe("Unknown device");
   expect(deviceName(null)).toBe("Unknown device");
 });
+
+test("an admin turns working together on, after a warning", async () => {
+  let isOn = false;
+  const serve: Serve = async (request, url) => {
+    if (url.pathname === "/api/v1/workspaces") return { items: [{ ...workspace, role: "ADMIN" }] };
+    if (request.method === "PUT") {
+      isOn = ((await request.json()) as { collaborationEnabled: boolean }).collaborationEnabled;
+      return null;
+    }
+    return { collaborationEnabled: isOn };
+  };
+  show(
+    <Routes>
+      <Route path="/w/:slug/admin/*" element={<AdminScreen />} />
+    </Routes>,
+    serve,
+    "/w/acme/admin/canvas",
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Turn working together on" }));
+  expect(screen.getByText(/Canvases that are open now reload/)).toBeTruthy();
+  expect(isOn).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+  expect(await screen.findByText("People can work on a canvas together.")).toBeTruthy();
+  expect(isOn).toBe(true);
+});

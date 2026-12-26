@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules work, and so do `sync/`, and sign-in and chat in `web/`. The canvas editor in `web/` is still missing.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. All modules work, and so do `sync/`, and sign-in, chat and the canvas editor in `web/`. Sharing, versions, comments and exports of a canvas have no screens yet.
 
 - `auth` is built.
 - `assets` is built.
@@ -13,8 +13,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `worker` is built, except canvas thumbnails and exports, which wait for `canvas-render`. It should answer with `ThumbnailCreated` and `ExportCompleted`, which `canvas` already handles.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - `sync/` is built, except telemetry, the synthetic latency client, the load test, the contract test and the HPA. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
-- `web/` is built, except the canvas and OpenTelemetry. Its admin screens have no canvas settings and cannot delete a workspace. Texts are inline English until the languages at launch are decided.
-- Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
+- `web/` is built, except OpenTelemetry and, for a canvas: the share dialog, versions, comments (also the `?comment=` links of notifications) and exports. Until there is a share dialog, grants can only be set over the API. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - There is no CI, because no Git host is chosen.
 
 Update this file as parts are built.
@@ -153,6 +152,11 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Search, settings and admin are separate bundles, loaded on demand. Import them only with `import()`, because the first load has to stay below 300 KB.
 - `web/src/shared/assets` reads files, `web/src/features/assets` uploads and shows them. Look up single users and files only with the hooks there and in `shared/users`: they put many ids in one request.
 - Links from pushes come from outside the page: open them only after `isAppPath`.
+- In `web/src/features/canvas`, change the document only through `CanvasSession.edit` (one step to undo) or `type` (typing, undone together). They refuse edits of who may only look. Write nodes with the helpers of `packages/canvas-model`, never as raw maps.
+- Everything in a canvas document and in awareness comes from other people's browsers. Read nodes through `DocumentView` or `readNode`, and others' presence through `peersOf`.
+- Pixi must be imported after `pixi.js/unsafe-eval`, or our Content Security Policy stops it. `features/canvas/index.ts` may not import the editor itself, or the list of canvases loads Pixi too.
+- `CanvasStage` draws only when something changed. New state that shows on the canvas has to set `#needsDrawing`.
+- Playwright's `setOffline` leaves open WebSockets alone. Use `breakable` in `e2e/canvas.spec.ts` to cut a connection.
 - `canvas` states are up to 20 MB, so they never go through JPA: `JdbcSnapshotRepository` writes them and `StoredState` reads them a piece at a time.
 - Every change to a document goes through `DocumentGate.lockFor...` or `findAndLock`. Read the clock after that, because the lock can take a while.
 - Canvas sync hears of changes only through `SyncNotifier`, after the commit. Its messages may get lost.

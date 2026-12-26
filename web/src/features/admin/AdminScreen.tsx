@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { useCurrentWorkspace } from "@/features/workspaces";
 import { Notice, TabbedPage } from "@/shared/ui";
 import { AuditTab } from "./AuditTab";
+import { CanvasTab } from "./CanvasTab";
 import { GeneralTab } from "./GeneralTab";
 import { InvitationsTab } from "./InvitationsTab";
 import { LegalHoldTab } from "./LegalHoldTab";
@@ -29,6 +30,7 @@ function Tabs({ workspace }: { workspace: Workspace }) {
         { to: `${base}/members`, label: "Members" },
         { to: `${base}/invitations`, label: "Invitations" },
         { to: `${base}/general`, label: "General" },
+        { to: `${base}/canvas`, label: "Canvases" },
         ...(isOwner ? [{ to: `${base}/legal-hold`, label: "Legal hold" }] : []),
         { to: `${base}/audit`, label: "Audit log" },
       ]}
@@ -37,6 +39,7 @@ function Tabs({ workspace }: { workspace: Workspace }) {
         <Route path="members" element={<MembersTab workspace={workspace} />} />
         <Route path="invitations" element={<InvitationsTab workspace={workspace} />} />
         <Route path="general" element={<GeneralTab workspace={workspace} />} />
+        <Route path="canvas" element={<CanvasTab workspace={workspace} />} />
         {isOwner && <Route path="legal-hold" element={<LegalHoldTab workspace={workspace} />} />}
         <Route path="audit" element={<AuditTab workspace={workspace} />} />
         <Route path="*" element={<Navigate to={`${base}/members`} replace />} />

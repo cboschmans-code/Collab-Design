@@ -1,5 +1,5 @@
 import type { Channel, Workspace } from "@collab/api-client";
-import { MessageSquarePlus, Plus } from "lucide-react";
+import { MessageSquarePlus, Plus, Shapes } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NavLink } from "react-router";
 import { useMe } from "@/shared/auth";
@@ -26,7 +26,15 @@ export function Sidebar({ workspace }: { workspace: Workspace }) {
     .sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""));
 
   return (
-    <nav aria-label="Channels" className="flex flex-col gap-5 overflow-y-auto px-2 py-3">
+    <nav aria-label="Workspace" className="flex flex-col gap-5 overflow-y-auto px-2 py-3">
+      <NavLink
+        to={`/w/${workspace.slug}/canvas`}
+        className={({ isActive }) =>
+          `flex items-center gap-2 rounded px-2 py-1 text-sm ${isActive ? "bg-accent text-white" : "text-slate-700 hover:bg-slate-200"}`
+        }
+      >
+        <Shapes size={16} /> Canvases
+      </NavLink>
       {isError && <p className="px-2 text-sm text-red-700">The channels did not load.</p>}
       <Section
         title="Channels"

@@ -11,6 +11,7 @@ const FIRST = undefined as string | undefined;
 const keys = {
   members: (id: string) => ["admin", id, "members"] as const,
   invitations: (id: string) => ["admin", id, "invitations"] as const,
+  canvas: (id: string) => ["admin", id, "canvas"] as const,
   audit: (id: string) => ["admin", id, "audit"] as const,
 };
 
@@ -151,6 +152,35 @@ export function useSetLegalHold(id: string) {
         api.auth.PUT("/api/v1/workspaces/{id}/legal-hold", { params: { path: { id } }, body }),
       ),
     onSuccess: (_, { enabled }) => changed(id, { legalHold: enabled }),
+  });
+}
+
+export function useCanvasSettings(workspaceId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.canvas(workspaceId),
+    queryFn: () =>
+      unwrap(
+        api.canvas.GET("/api/v1/workspaces/{workspaceId}/canvas-settings", {
+          params: { path: { workspaceId } },
+        }),
+      ),
+    staleTime: 0,
+  });
+}
+
+export function useSetCanvasSettings(workspaceId: string) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { collaborationEnabled: boolean }) =>
+      unwrap(
+        api.canvas.PUT("/api/v1/workspaces/{workspaceId}/canvas-settings", {
+          params: { path: { workspaceId } },
+          body,
+        }),
+      ),
+    onSuccess: (_, body) => queryClient.setQueryData(keys.canvas(workspaceId), body),
   });
 }
 

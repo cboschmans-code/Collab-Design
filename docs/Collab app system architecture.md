@@ -148,5 +148,5 @@ Every service and every infrastructure component ships as a container image, dep
 - [ ] Which identity provider do we sign in with?
 - [ ] What retention, export and legal-hold rules apply to internal chat?
 - [ ] Is mobile needed at launch, or is a PWA enough for now?
-- [ ] Do we build the canvas editor on Konva or PixiJS, or license one?
+- [x] Do we build the canvas editor on Konva or PixiJS, or license one? → PixiJS 8, our own editor (see the Web frontend doc)
 - [ ] Why build instead of integrating Slack and Figma? Write down the reason, because it sets the priorities.

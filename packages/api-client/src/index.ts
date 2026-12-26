@@ -1,7 +1,7 @@
 import createClient, { type ClientOptions, type Middleware } from "openapi-fetch";
 import type { components as Assets, paths as AssetsPaths } from "./generated/assets.js";
 import type { components as Auth, paths as AuthPaths } from "./generated/auth.js";
-import type { paths as CanvasPaths } from "./generated/canvas.js";
+import type { components as Canvas, paths as CanvasPaths } from "./generated/canvas.js";
 import type { components as Messaging, paths as MessagingPaths } from "./generated/messaging.js";
 import type { components as Worker, paths as WorkerPaths } from "./generated/worker.js";
 
@@ -18,6 +18,8 @@ export type Invitation = Auth["schemas"]["Invitation"];
 export type AuditEntry = Auth["schemas"]["AuditEntry"];
 export type Asset = Assets["schemas"]["Asset"];
 export type AssetOwnerType = Assets["schemas"]["OwnerType"];
+export type CanvasDocument = Canvas["schemas"]["Document"];
+export type CanvasSummary = Canvas["schemas"]["DocumentSummary"];
 export type SearchHit = Worker["schemas"]["SearchHit"];
 export type SearchKind = Worker["schemas"]["SearchKind"];
 export type Notification = Worker["schemas"]["Notification"];

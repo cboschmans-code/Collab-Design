@@ -132,7 +132,7 @@ Socket events update the Query cache with `setQueryData`; a single `chat/realtim
 
 ## Canvas editor
 
-The editor renders a Yjs document (schema in `packages/canvas-model`, described in the canvas sync doc) with PixiJS, and every user action becomes a Yjs transaction. It never keeps a second copy of the document: Yjs is the model, PixiJS is a view of it.
+The editor renders a Yjs document (schema in `packages/canvas-model`, described in the canvas sync doc) with PixiJS, and every user action becomes a Yjs transaction. Yjs is the only model: `DocumentView` and PixiJS follow it, and are never changed themselves.
 
 ### Structure
 
@@ -140,18 +140,19 @@ The editor renders a Yjs document (schema in `packages/canvas-model`, described 
 features/canvas/
   session/
     CanvasSession.ts        # owns Y.Doc, UndoManager, awareness, transport; one per open document
-    transport.ts            # port: SyncTransport { connect, disconnect, status$, stateless$, flush, setToken }
+    DocumentView.ts         # follows the Y.Doc: checked nodes, layer order; what the scene, panels and tools read
+    transport.ts            # port: SyncTransport { status, connect, disconnect } and the events it reports
     hocuspocusTransport.ts  # adapter: collaboration on (HocuspocusProvider + y-indexeddb)
     restTransport.ts        # adapter: collaboration off (GET/PUT /documents/{id}/state)
   scene/
-    SceneGraph.ts           # observes Y.Map 'nodes' and 'pages', keeps Pixi display objects in sync
+    CanvasStage.ts          # owns the Pixi application, and draws a frame only when something changed
+    SceneGraph.ts           # keeps Pixi display objects like the nodes of one page
     renderers/              # rect, ellipse, text, image, frame, connector -> Pixi objects
     Viewport.ts             # pixi-viewport: pan, zoom (10%–3200%), culling
-  tools/                    # select, hand, rect, ellipse, text, image, frame, connector
-  interaction/              # pointer and keyboard -> commands; selection; transform handles; snapping
+  interaction/              # pointer and keyboard -> commands, for every tool; hit testing, handles, snapping. No DOM or Pixi, so it can be tested alone
   overlay/                  # React layers above the canvas: text editing, cursors, comments, context menus
   panels/                   # layers, properties, pages, versions, comments, share, export
-  commands.ts               # thin wrappers over canvas-model helpers, each in doc.transact(fn, 'local')
+  commands.ts               # thin wrappers over canvas-model helpers, each through CanvasSession.edit
 ```
 
 `CanvasSession` depends only on the `SyncTransport` port, so the same editor runs in collaboration mode, single-user mode, and the render-only page for `canvas-render` (a transport that just loads a snapshot).
@@ -159,8 +160,8 @@ features/canvas/
 ### Opening a canvas
 
 1. `GET /api/v1/documents/{id}` → `myAccess`, `collaborationEnabled`, `syncUrl`.
-2. Collaboration on: create `HocuspocusProvider({ url: syncUrl, name: documentId, token, document: ydoc })` plus `IndexeddbPersistence("canvas:" + documentId, ydoc)` so unsynced edits survive a reload or a short offline period (RFC-0001 story 2).
-3. Collaboration off: `GET /documents/{id}/state`, apply to the doc; save with `PUT /state` 5 s after the last change and on leave, merging on 409.
+2. Collaboration on: create `HocuspocusProvider({ url: syncUrl, name: documentId, token, document: ydoc })` plus `IndexeddbPersistence("canvas:" + userId + ":" + documentId, ydoc)` so unsynced edits survive a reload or a short offline period (RFC-0001 story 2). The copy is per user, because someone else on the same computer must not send those edits under their own name. Who can only view gets no copy. It is deleted on `4403`, `4404` and signing out.
+3. Collaboration off: `GET /documents/{id}/state`, apply to the doc; save with `PUT /state` 5 s after the last change (30 s at most while someone goes on editing), when the tab is hidden and on leave, merging on 409.
 4. Wait for `synced`, then render the first page (or `?page=`). Show a skeleton until then; a cached IndexedDB copy can render first, read-only, while syncing.
 5. Handle `server.info`: reload the app if the Yjs major or protocol version differs.
 6. Handle close codes as listed in the canvas sync doc (`4403` leave with a message, `4409` reopen in single-user mode, `4426` hard reload).
@@ -169,7 +170,7 @@ features/canvas/
 
 - `SceneGraph` uses `observeDeep` on `nodes` and batches changes per animation frame: create, update or destroy only the affected Pixi objects; re-sort a parent’s children only when a `z` changed.
 - Frames are Pixi containers with an optional mask (`clipContent`); children are placed in their frame’s container by `parentId`.
-- Text uses Pixi `Text` (bitmap fonts later if needed); while being edited it is hidden and an HTML `contenteditable` overlay bound to the node’s `Y.Text` (via a small binding in `overlay/TextEditor.tsx`) takes its place, so IME, selection and accessibility work.
+- Text uses Pixi `Text` (bitmap fonts later if needed); while being edited it is hidden and a `textarea` bound to the node’s `Y.Text` (`overlay/textBinding.ts`) takes its place, so IME, selection and accessibility work. The fonts are those of the computer (`Sans`, `Serif`, `Mono`), so a text can wrap differently on another one.
 - Images load through `/api/v1/assets/{id}/thumbnail?size=1024&redirect=false` at normal zoom and the original over 200% zoom, cached as Pixi textures.
 - Connectors recompute their path when either end’s node moves (an orthogonal router in `canvas-model`, shared with the render page).
 - Culling: only objects intersecting the viewport (plus a margin) are visible. Target: 60 fps panning with 2,000 nodes on a page on a 2022 office laptop.
@@ -183,10 +184,10 @@ features/canvas/
 | Rectangle, Ellipse | `R`, `O` | Drag to draw; click for 100 × 100 |
 | Text | `T` | Click to create and start editing |
 | Frame | `F` | Drag to draw; nodes drawn inside become children |
-| Connector | `C` | Drag from a node’s anchor to another node or a point |
+| Connector | `C` | Drag from a node to another node or a point; it hangs on the nearest side. An end can be dragged elsewhere later |
 | Image | `Shift+Ctrl+K` or drop a file | Upload (owner = the document), then place when `READY` |
 
-Every gesture produces one transaction with origin `local` (a drag commits once on pointer up; while dragging, positions update in Pixi only and are broadcast through awareness as a preview). `Y.UndoManager` tracks origin `local` only, so undo never reverts other people’s edits; `Ctrl+Z`, `Ctrl+Shift+Z`. Copy and paste use the clipboard with a `application/x-collab-nodes+json` payload; pasted nodes get new ids. Locked nodes cannot be selected on canvas (only in the layers panel).
+Every gesture produces one transaction with origin `local` (a drag commits once on pointer up; while dragging, positions update in Pixi only and are broadcast through awareness as a preview). `Y.UndoManager` tracks origin `local` only, so undo never reverts other people’s edits; `Ctrl+Z`, `Ctrl+Shift+Z`. Copy and paste use the clipboard with a `application/x-collab-nodes+json` payload; pasted nodes get new ids. Locked nodes cannot be selected on canvas (only in the layers panel). Nodes that are dropped on a frame go into it. Pictures are left out when pasting into another canvas: who can open that one may not see them.
 
 ### Presence
 
@@ -196,7 +197,11 @@ Awareness carries the user’s cursor, selection and viewport (shape in the canv
 
 `VIEW` access, `limit.editors`, `readonly.redis` and an `access.changed` downgrade all switch the editor to read-only: tools other than Select and Hand are disabled, commands are blocked in `commands.ts`, and a banner says why.
 
+The banner also tells when the connection is gone. Editing goes on then: the edits wait in the browser. When someone is downgraded while edits are still on their way, the canvas opens again without them, because the server refuses them.
+
 ### Versions, comments and export
+
+Not built yet, like the share dialog.
 
 - **Versions panel:** lists `GET /versions`. “Name this version” sends `flush`, waits for `saved`, then `POST /versions`. Preview loads `GET /versions/{v}/state` into a separate read-only `Y.Doc`. Restore: name the current state “Before restore”, then in one `local` transaction delete all current pages and nodes and recreate those of the version (via `canvas-model` `replaceContent`). It syncs to everyone as an ordinary edit and can be undone by the restorer.
 - **Comments:** pins anchored to a node (following it when it moves) or a point; a side panel lists threads. CRUD over REST; live updates arrive as `comment.changed` stateless messages and invalidate the comments query.

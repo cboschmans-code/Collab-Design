@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "@collab/canvas-model";
 import type {
   Connection,
   connectedPayload,
@@ -13,7 +14,7 @@ import type { CanvasApi, ControlMessage, Logger, Seats } from "../application/po
 import type { Snapshots } from "../application/snapshots.js";
 import type { AccessLevel } from "../domain/access.js";
 import { CloseCode } from "../domain/closeCodes.js";
-import { DOCUMENT_EVENTS, type DocumentEventType, PROTOCOL_VERSION } from "../domain/messages.js";
+import { DOCUMENT_EVENTS, type DocumentEventType } from "../domain/messages.js";
 import { Refusal } from "../domain/refusal.js";
 import type { Session } from "../domain/session.js";
 import type { PersistenceExtension } from "./persistenceExtension.js";

@@ -18,6 +18,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "fractional-indexing": "catalog:",
+    "nanoid": "catalog:",
     "yjs": "catalog:"
   },
   "devDependencies": {

@@ -266,6 +266,8 @@ type ConnectorNode = NodeBase & { type: 'connector';
   arrowStart: boolean; arrowEnd: boolean };
 ```
 
+`style` is a `Y.Map`, so two people can change the fill and the border at the same moment. Positions are relative to the frame that a node is in. A node turns around its centre. Connectors are never in a frame, their loose ends are points on the page, and their own `x`, `y`, `width` and `height` mean nothing: `connectorPath` works out where the line is. The first page always has the id `page-1`, or two people who open a new canvas would each make one. The fields come from browsers, so read nodes only with `readNode`, which checks them.
+
 Rules: all nodes in one flat map (moving a node between frames only changes `parentId`, so concurrent moves cannot duplicate it); ordering by fractional index strings instead of arrays (concurrent reorders never conflict); every edit made by a user runs in one `doc.transact` with origin `local`; deleting a node also deletes its children and connectors attached to it, in the same transaction. The package exports typed helpers (`createNode`, `moveNodes`, `deleteNodes`, `setText`, ...) so neither side writes raw maps.
 
 ## Projection (`schemaVersion: 1`)

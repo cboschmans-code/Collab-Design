@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@collab/api-client": "workspace:*",
+    "@collab/canvas-model": "workspace:*",
+    "@hocuspocus/provider": "catalog:",
     "@hookform/resolvers": "catalog:",
     "@stomp/stompjs": "catalog:",
     "@tanstack/react-query": "catalog:",
@@ -19,6 +21,8 @@
     "idb-keyval": "catalog:",
     "lucide-react": "catalog:",
     "mdast-util-find-and-replace": "catalog:",
+    "pixi-viewport": "catalog:",
+    "pixi.js": "catalog:",
     "radix-ui": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -27,6 +31,9 @@
     "react-router": "catalog:",
     "remark-gfm": "catalog:",
     "workbox-precaching": "catalog:",
+    "y-indexeddb": "catalog:",
+    "y-protocols": "catalog:",
+    "yjs": "catalog:",
     "zod": "catalog:",
     "zustand": "catalog:"
   },

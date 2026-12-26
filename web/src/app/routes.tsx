@@ -27,7 +27,10 @@ export const routes: RouteObject[] = [
           },
           {
             path: "canvas/:documentId",
-            lazy: async () => ({ Component: (await import("@/features/canvas")).CanvasEditor }),
+            lazy: async () => {
+              const { loadCanvasEditor } = await import("@/features/canvas");
+              return { Component: (await loadCanvasEditor()).CanvasEditor };
+            },
           },
           {
             path: "search",

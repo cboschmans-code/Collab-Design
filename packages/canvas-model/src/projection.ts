@@ -1,6 +1,11 @@
 import * as Y from "yjs";
+import { connectorPath } from "./connectors.js";
 import { canvasRoots } from "./document.js";
+import { readNodes } from "./edits.js";
+import { boxAround } from "./geometry.js";
+import { isNodeType } from "./read.js";
 import { type NodeType, SCHEMA_VERSION } from "./schema.js";
+import { buildTree, type Layer } from "./tree.js";
 
 /** The JSON form of a canvas, as described by contracts/canvas-projection/v1.json. */
 export interface CanvasProjection {
@@ -26,19 +31,9 @@ export interface ProjectedLayer {
   assetId?: string;
 }
 
-const NODE_TYPES: ReadonlySet<unknown> = new Set<NodeType>([
-  "rect",
-  "ellipse",
-  "text",
-  "image",
-  "frame",
-  "connector",
-]);
-
-interface Candidate {
+interface Candidate extends Layer {
   layer: ProjectedLayer;
   pageId: string;
-  z: string;
 }
 
 /**
@@ -53,7 +48,7 @@ export function buildProjection(
   let skipped = 0;
   const byPage = new Map<string, Candidate[]>();
   for (const [id, node] of nodes) {
-    const candidate = readNode(id, node);
+    const candidate = toCandidate(id, node);
     if (!candidate || !pages.has(candidate.pageId)) {
       skipped++;
       continue;
@@ -65,6 +60,7 @@ export function buildProjection(
 
   // Two people can add the same page to the order, or remove a page that another one still edits.
   const ids = new Set([...pageOrder, ...[...pages.keys()].sort()].filter((id) => pages.has(id)));
+  const lines = connectorBounds(doc);
   const projected: ProjectedPage[] = [];
   for (const id of ids) {
     const page = pages.get(id);
@@ -72,7 +68,12 @@ export function buildProjection(
       skipped++;
       continue;
     }
-    const layers = inStackingOrder(byPage.get(id) ?? []);
+    const tree = buildTree(byPage.get(id) ?? []);
+    const layers = tree.all.map(({ layer }) => ({
+      ...layer,
+      parentId: tree.parents.get(layer.id) ?? null,
+      bounds: lines.get(layer.id) ?? layer.bounds,
+    }));
     projected.push({ id, name: stringOr(page.get("name"), ""), layers });
   }
   return {
@@ -81,20 +82,34 @@ export function buildProjection(
   };
 }
 
-function readNode(id: string, node: unknown): Candidate | null {
+/** Where the lines are now. They follow their nodes, so the document does not say. */
+function connectorBounds(doc: Y.Doc): Map<string, ProjectedLayer["bounds"]> {
+  const nodes = readNodes(doc);
+  const bounds = new Map<string, ProjectedLayer["bounds"]>();
+  for (const node of nodes.values()) {
+    const path = node.type === "connector" && connectorPath(node, (id) => nodes.get(id));
+    if (!path) continue;
+    const { x, y, width, height } = boxAround(path);
+    bounds.set(node.id, [x, y, width, height]);
+  }
+  return bounds;
+}
+
+function toCandidate(id: string, node: unknown): Candidate | null {
   if (!(node instanceof Y.Map)) return null;
   const type: unknown = node.get("type");
   const pageId: unknown = node.get("pageId");
   const bounds = ["x", "y", "width", "height"].map((key): unknown => node.get(key));
-  if (!NODE_TYPES.has(type) || typeof pageId !== "string" || !bounds.every(Number.isFinite)) {
+  if (!isNodeType(type) || typeof pageId !== "string" || !bounds.every(Number.isFinite)) {
     return null;
   }
-  const parentId: unknown = node.get("parentId");
+  const parent: unknown = node.get("parentId");
+  const parentId = typeof parent === "string" && type !== "connector" ? parent : null;
   const layer: ProjectedLayer = {
     id,
-    type: type as NodeType,
+    type,
     name: stringOr(node.get("name"), ""),
-    parentId: typeof parentId === "string" ? parentId : null,
+    parentId,
     bounds: bounds as ProjectedLayer["bounds"],
   };
   if (type === "text") {
@@ -104,44 +119,8 @@ function readNode(id: string, node: unknown): Candidate | null {
   }
   const assetId: unknown = node.get("assetId");
   if (type === "image" && typeof assetId === "string") layer.assetId = assetId;
-  return { layer, pageId, z: stringOr(node.get("z"), "") };
+  return { id, layer, pageId, parentId, z: stringOr(node.get("z"), "") };
 }
-
-/** From back to front: a frame, then what is in it, then what is in front of the frame. */
-function inStackingOrder(candidates: Candidate[]): ProjectedLayer[] {
-  candidates.sort((a, b) => compare(a.z, b.z) || compare(a.layer.id, b.layer.id));
-  const known = new Set(candidates.map((it) => it.layer.id));
-  const children = new Map<string | null, ProjectedLayer[]>();
-  for (const { layer } of candidates) {
-    // Its frame may be gone, or on another page.
-    if (layer.parentId !== null && !known.has(layer.parentId)) layer.parentId = null;
-    const siblings = children.get(layer.parentId) ?? [];
-    siblings.push(layer);
-    children.set(layer.parentId, siblings);
-  }
-
-  const ordered = new Set<ProjectedLayer>();
-  const add = (first: ProjectedLayer) => {
-    // Not recursive: nesting has no limit.
-    const stack = [first];
-    for (let layer = stack.pop(); layer; layer = stack.pop()) {
-      if (ordered.has(layer)) continue;
-      ordered.add(layer);
-      stack.push(...(children.get(layer.id) ?? []).toReversed());
-    }
-  };
-  children.get(null)?.forEach(add);
-  // Two people who move two frames into each other at the same moment leave a loop without a top.
-  for (const { layer } of candidates) {
-    if (ordered.has(layer)) continue;
-    layer.parentId = null;
-    add(layer);
-  }
-  return [...ordered];
-}
-
-/** Not localeCompare: fractional indexes sort by character code. */
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const stringOr = (value: unknown, fallback: string) =>
   typeof value === "string" ? value : fallback;
