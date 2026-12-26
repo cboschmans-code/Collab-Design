@@ -4,6 +4,7 @@ import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +12,8 @@ import java.util.UUID;
 public interface QueryWorkspaceDirectory {
 
   Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
+
+  Map<UUID, WorkspaceRole> rolesOf(Collection<UUID> userIds, UUID workspaceId);
 
   boolean shareWorkspace(UUID userId, UUID otherUserId);
 

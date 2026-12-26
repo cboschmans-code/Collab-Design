@@ -3,7 +3,7 @@ info:
   title: Collab Canvas internal API
   version: 1.0.0
   description: >-
-    Called only by canvas sync, with its service token. Blocked at the ingress. First endpoints only. Add the rest from the module doc as they are built.
+    Called only by canvas sync, with its service token. Blocked at the ingress.
 servers:
   - url: /
 security:
@@ -18,26 +18,109 @@ paths:
         - name: id
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/AccessRequest"
+            schema: { $ref: "#/components/schemas/AccessRequest" }
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AccessDecision"
+              schema: { $ref: "#/components/schemas/AccessDecision" }
         "401":
           $ref: "./common.yaml#/components/responses/Unauthorized"
         "403":
           $ref: "./common.yaml#/components/responses/Forbidden"
+  /internal/canvas/documents/access-batch:
+    post:
+      tags: [CanvasInternal]
+      operationId: resolveAccessOfUsers
+      summary: For checking the connected users again after a change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessBatchRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessByUser" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+  /internal/canvas/documents/{id}/state:
+    get:
+      tags: [CanvasInternal]
+      operationId: loadState
+      summary: The latest Yjs state, as one update. Empty with version 0 for a new document.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Snapshot-Version:
+              description: 0 for a document without content.
+              schema: { type: integer, format: int64 }
+            X-Workspace-Id:
+              schema: { type: string, format: uuid }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /internal/canvas/documents/{id}/snapshots:
+    post:
+      tags: [CanvasInternal]
+      operationId: storeSnapshot
+      summary: Stores a state. Repeating it with the same streamId changes nothing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SnapshotUpload" }
+      responses:
+        "201":
+          description: Stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoredSnapshot" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+        "413":
+          description: >-
+            STATE_OVER_SOFT_LIMIT: stored, with the new snapshotVersion. STATE_TOO_LARGE: not stored.
+          content:
+            application/problem+json:
+              schema: { $ref: "./common.yaml#/components/schemas/Problem" }
 components:
   securitySchemes:
     bearer:
@@ -47,21 +130,45 @@ components:
       type: object
       required: [userId]
       properties:
-        userId:
-          type: string
-          format: uuid
+        userId: { type: string, format: uuid }
+    AccessLevel:
+      type: string
+      enum: [EDIT, VIEW, NONE]
     AccessDecision:
       type: object
       required: [access, collaborationEnabled, deleted]
       properties:
-        access:
-          type: string
-          enum: [EDIT, VIEW, NONE]
-        workspaceId:
-          type: string
-          format: uuid
-          nullable: true
-        collaborationEnabled:
-          type: boolean
-        deleted:
-          type: boolean
+        access: { $ref: "#/components/schemas/AccessLevel" }
+        workspaceId: { type: string, format: uuid, nullable: true, description: Null for an unknown document. }
+        collaborationEnabled: { type: boolean }
+        deleted: { type: boolean }
+    AccessBatchRequest:
+      type: object
+      required: [documentId, userIds]
+      properties:
+        documentId: { type: string, format: uuid }
+        userIds: { type: array, maxItems: 500, items: { type: string, format: uuid } }
+    AccessByUser:
+      description: By user id.
+      type: object
+      additionalProperties: { $ref: "#/components/schemas/AccessLevel" }
+    SnapshotUpload:
+      type: object
+      required: [state, meta]
+      properties:
+        state: { type: string, format: binary, description: The whole state as one Yjs update. }
+        projection: { type: string, format: binary, description: "JSON, see contracts/canvas-projection. Left out when it could not be built." }
+        meta: { $ref: "#/components/schemas/SnapshotMeta" }
+    SnapshotMeta:
+      type: object
+      required: [baseVersion, editorIds, yjsVersion, streamId]
+      properties:
+        baseVersion: { type: integer, format: int64, description: The last stored version that the state contains. }
+        editorIds: { type: array, items: { type: string, format: uuid } }
+        yjsVersion: { type: string, maxLength: 40 }
+        streamId: { type: string, maxLength: 64, description: The last entry of the Redis stream that the state contains. }
+    StoredSnapshot:
+      type: object
+      required: [snapshotVersion]
+      properties:
+        snapshotVersion: { type: integer, format: int64 }

@@ -1,5 +1,10 @@
 # REST, STOMP, event publication and schema migrations.
 spring:
+  servlet:
+    multipart:
+      # A state of 20 MB and a projection of 5 MB, with room for the canvas module to refuse more.
+      max-file-size: 25MB
+      max-request-size: 35MB
   flyway:
     enabled: true
   task:
@@ -36,6 +41,15 @@ collab:
       allowed-origin: ${COLLAB_PUBLIC_URL}
       heartbeat-ms: ${CHAT_WS_HEARTBEAT_MS:10000}
       max-sessions-per-user: ${CHAT_WS_MAX_SESSIONS_PER_USER:10}
+  canvas:
+    public-url: ${COLLAB_PUBLIC_URL}
+    sync-public-url: ${CANVAS_SYNC_PUBLIC_URL:}
+    state-soft-limit-bytes: ${CANVAS_STATE_SOFT_LIMIT_BYTES:10485760}
+    state-hard-limit-bytes: ${CANVAS_STATE_HARD_LIMIT_BYTES:20971520}
+    projection-limit-bytes: ${CANVAS_PROJECTION_LIMIT_BYTES:5242880}
+    max-grants: ${CANVAS_MAX_GRANTS:200}
+    supported-schema-versions: ${CANVAS_SUPPORTED_SCHEMA_VERSIONS:1}
+    collaboration-by-default: ${CANVAS_COLLAB_DEFAULT:false}
   auth:
     public-url: ${COLLAB_PUBLIC_URL}
     signing-keys: ${JWT_SIGNING_KEYS}

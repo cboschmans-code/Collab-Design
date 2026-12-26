@@ -81,6 +81,11 @@ sourceSets.main {
     }
 }
 
+// The app validates projections against the schema that packages/canvas-model tests against.
+tasks.processResources {
+    from("canvas-projection") { into("canvas-projection") }
+}
+
 // Generated code is not held to our warnings.
 tasks.compileJava {
     options.compilerArgs = listOf("-parameters", "-Xlint:none")

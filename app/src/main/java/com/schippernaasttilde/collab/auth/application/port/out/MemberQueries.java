@@ -17,6 +17,9 @@ public interface MemberQueries {
 
   Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
 
+  /** Leaves out who is not a member. */
+  Map<UUID, WorkspaceRole> rolesOf(Collection<UUID> userIds, UUID workspaceId);
+
   List<UUID> memberIds(UUID workspaceId);
 
   /** See ManageMembers. */

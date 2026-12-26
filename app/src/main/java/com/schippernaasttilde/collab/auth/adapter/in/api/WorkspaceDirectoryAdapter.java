@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.port.in.QueryWorkspaceDirectory;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,11 @@ class WorkspaceDirectoryAdapter implements WorkspaceDirectory {
   @Override
   public Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId) {
     return directory.roleOf(userId, workspaceId);
+  }
+
+  @Override
+  public Map<UUID, WorkspaceRole> rolesOf(Collection<UUID> userIds, UUID workspaceId) {
+    return directory.rolesOf(userIds, workspaceId);
   }
 
   @Override

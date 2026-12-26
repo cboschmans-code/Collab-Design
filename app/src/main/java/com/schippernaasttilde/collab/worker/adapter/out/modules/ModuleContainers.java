@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** In both roles. */
@@ -20,11 +19,9 @@ class ModuleContainers implements ReadableContainers, ChannelNames {
   private final ChannelAccess channels;
   private final ChannelDirectory names;
 
-  /** Missing until the canvas module is built. */
-  private final ObjectProvider<DocumentAccess> documents;
+  private final DocumentAccess documents;
 
-  ModuleContainers(
-      ChannelAccess channels, ChannelDirectory names, ObjectProvider<DocumentAccess> documents) {
+  ModuleContainers(ChannelAccess channels, ChannelDirectory names, DocumentAccess documents) {
     this.channels = channels;
     this.names = names;
     this.documents = documents;
@@ -33,7 +30,7 @@ class ModuleContainers implements ReadableContainers, ChannelNames {
   @Override
   public Set<UUID> of(UUID userId, UUID workspaceId) {
     var readable = new HashSet<>(channels.readableChannelIds(userId, workspaceId));
-    documents.ifAvailable(it -> readable.addAll(it.readableDocumentIds(userId, workspaceId)));
+    readable.addAll(documents.readableDocumentIds(userId, workspaceId));
     return readable;
   }
 

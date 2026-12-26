@@ -50,8 +50,9 @@ class WorkspaceRetentionService implements RetainWorkspaces, RecordAudit {
 
   @Override
   @Transactional
-  public void record(UUID workspaceId, String action, Map<String, String> details) {
+  public void record(UUID workspaceId, UUID actorId, String action, Map<String, String> details) {
     audit.record(
-        workspaceId, new AuditEntryView(ids.next(), action, null, null, details, clock.instant()));
+        workspaceId,
+        new AuditEntryView(ids.next(), action, actorId, null, details, clock.instant()));
   }
 }

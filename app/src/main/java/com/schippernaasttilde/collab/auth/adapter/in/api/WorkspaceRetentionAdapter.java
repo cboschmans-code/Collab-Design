@@ -39,6 +39,11 @@ class WorkspaceRetentionAdapter implements WorkspaceRetention, AuditApi {
 
   @Override
   public void record(UUID workspaceId, String action, Map<String, String> details) {
-    audit.record(workspaceId, action, details);
+    audit.record(workspaceId, null, action, details);
+  }
+
+  @Override
+  public void record(UUID workspaceId, UUID actorId, String action, Map<String, String> details) {
+    audit.record(workspaceId, actorId, action, details);
   }
 }

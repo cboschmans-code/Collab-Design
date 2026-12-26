@@ -12,7 +12,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 
 /** A worker next to the app of a test, with the same database, Redis, Kafka and storage. */
-final class WorkerInstance {
+public final class WorkerInstance {
 
   private static final List<String> SHARED =
       List.of(
@@ -34,7 +34,7 @@ final class WorkerInstance {
   /**
    * @param more arguments, which win from the shared ones
    */
-  static ConfigurableApplicationContext start(
+  public static ConfigurableApplicationContext start(
       ApplicationContext app, List<String> more, Consumer<GenericApplicationContext> beans) {
     var arguments = new ArrayList<String>();
     for (var it : SHARED) {

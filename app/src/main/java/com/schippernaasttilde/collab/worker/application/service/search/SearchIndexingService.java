@@ -76,7 +76,8 @@ public class SearchIndexingService implements IndexContent {
                   null,
                   SearchTextBuilder.build(it.title()),
                   SearchTextBuilder.build(it.text()),
-                  it.version(),
+                  // Not the snapshot version: a rename changes the title, but not the content.
+                  it.at().toEpochMilli(),
                   it.at()),
               it.at());
         });

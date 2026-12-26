@@ -44,6 +44,9 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
     }
     implementation(libs.aws.url.connection.client)
+    implementation(libs.json.schema.validator) {
+        exclude(group = "tools.jackson.dataformat", module = "jackson-dataformat-yaml")
+    }
     implementation(libs.pdfbox)
     implementation(libs.tika.core)
     // Argon2, for the secret of canvas sync.

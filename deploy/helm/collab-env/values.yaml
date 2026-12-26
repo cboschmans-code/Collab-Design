@@ -2,6 +2,8 @@ ingress:
   # The domain is not decided yet, so there is no default.
   host: ""
   className: ""
+  # Saving a canvas sends up to 25 MB. Many controllers allow less: ingress-nginx, for example,
+  # stops at 1 MB without nginx.ingress.kubernetes.io/proxy-body-size.
   annotations: {}
   tlsSecretName: ""
 

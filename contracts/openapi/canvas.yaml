@@ -3,33 +3,427 @@ info:
   title: Collab Canvas API
   version: 1.0.0
   description: >-
-    First endpoints only. Add the rest from the module doc as they are built.
+    Canvas documents, sharing, stored states and versions. Comments and exports follow. Live editing goes through canvas sync, see the module docs.
 servers:
   - url: /
 security:
   - bearer: []
 paths:
-  /api/v1/documents/{id}:
+  /api/v1/workspaces/{workspaceId}/documents:
     get:
       tags: [Documents]
-      operationId: getDocument
-      summary: Metadata and the caller's access.
+      operationId: listDocuments
+      summary: The documents that the caller can open, last edited first.
       parameters:
-        - name: id
+        - name: workspaceId
           in: path
           required: true
-          schema:
-            type: string
-            format: uuid
+          schema: { type: string, format: uuid }
+        - name: query
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: ownedByMe
+          in: query
+          schema: { type: boolean, default: false }
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Document"
+              schema: { $ref: "#/components/schemas/DocumentPage" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
         "401":
           $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    post:
+      tags: [Documents]
+      operationId: createDocument
+      summary: Creates an empty document that the caller owns. Not for guests.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewDocument" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}:
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: What the editor needs to open a document.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    patch:
+      tags: [Documents]
+      operationId: renameDocument
+      summary: For editors.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentRename" }
+      responses:
+        "204":
+          description: Renamed.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    delete:
+      tags: [Documents]
+      operationId: deleteDocument
+      summary: For the owner and workspace admins.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}/duplicate:
+    post:
+      tags: [Documents]
+      operationId: duplicateDocument
+      summary: Copies the latest state into a new document that the caller owns. Not for guests.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}/transfer-ownership:
+    post:
+      tags: [Documents]
+      operationId: transferOwnership
+      summary: For the owner, who becomes an editor. Also for workspace admins when the owner has left the workspace.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOwner" }
+      responses:
+        "204":
+          description: Transferred.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+        "422":
+          description: More people or channels than allowed.
+          content:
+            application/problem+json:
+              schema: { $ref: "./common.yaml#/components/schemas/Problem" }
+  /api/v1/documents/{id}/grants:
+    get:
+      tags: [Sharing]
+      operationId: listGrants
+      summary: Who has access besides the owner.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantList" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    put:
+      tags: [Sharing]
+      operationId: replaceGrants
+      summary: Replaces all grants. For the owner, editors who are not guests, and workspace admins.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewGrants" }
+      responses:
+        "204":
+          description: Replaced.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+        "422":
+          description: More people or channels than allowed.
+          content:
+            application/problem+json:
+              schema: { $ref: "./common.yaml#/components/schemas/Problem" }
+  /api/v1/documents/{id}/state:
+    get:
+      tags: [States]
+      operationId: getState
+      summary: The latest Yjs state, as one update.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Snapshot-Version:
+              description: 0 for a document without content.
+              schema: { type: integer, format: int64 }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    put:
+      tags: [States]
+      operationId: saveState
+      summary: Saves the whole state when collaboration is off. For editors.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/StateUpload" }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedState" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+        "409":
+          $ref: "./common.yaml#/components/responses/Conflict"
+        "413":
+          description: The state is too large.
+          content:
+            application/problem+json:
+              schema: { $ref: "./common.yaml#/components/schemas/Problem" }
+        "423":
+          description: Collaboration is on, so canvas sync does the saving.
+          content:
+            application/problem+json:
+              schema: { $ref: "./common.yaml#/components/schemas/Problem" }
+  /api/v1/documents/{id}/versions:
+    get:
+      tags: [Versions]
+      operationId: listVersions
+      summary: The versions that are kept, newest first.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "./common.yaml#/components/parameters/Cursor"
+        - $ref: "./common.yaml#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VersionPage" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    post:
+      tags: [Versions]
+      operationId: nameVersion
+      summary: Names the latest stored version, or gives it another name. For editors.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewVersionName" }
+      responses:
+        "201":
+          description: Named.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/documents/{id}/versions/{version}/state:
+    get:
+      tags: [Versions]
+      operationId: getVersionState
+      summary: The Yjs state of one version, as one update.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: version
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Snapshot-Version:
+              description: 0 for a document without content.
+              schema: { type: integer, format: int64 }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+  /api/v1/workspaces/{workspaceId}/canvas-settings:
+    get:
+      tags: [CanvasSettings]
+      operationId: getCanvasSettings
+      summary: For members.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CanvasSettings" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
+    put:
+      tags: [CanvasSettings]
+      operationId: updateCanvasSettings
+      summary: For workspace owners and admins.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CanvasSettings" }
+      responses:
+        "204":
+          description: Changed.
+        "400":
+          $ref: "./common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "./common.yaml#/components/responses/Forbidden"
         "404":
           $ref: "./common.yaml#/components/responses/NotFound"
 components:
@@ -39,29 +433,134 @@ components:
   schemas:
     Document:
       type: object
-      required: [id, workspaceId, title, ownerId, myAccess, collaborationEnabled, syncUrl, snapshotVersion, sizeBytes]
+      required: [id, workspaceId, title, ownerId, myAccess, canShare, canManage, collaborationEnabled, snapshotVersion, sizeBytes, lastEditedAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        workspaceId:
-          type: string
-          format: uuid
-        title:
-          type: string
-        ownerId:
-          type: string
-          format: uuid
-        myAccess:
-          type: string
-          enum: [EDIT, VIEW]
-        collaborationEnabled:
-          type: boolean
-        syncUrl:
-          type: string
-        snapshotVersion:
-          type: integer
-          format: int64
-        sizeBytes:
-          type: integer
-          format: int64
+        id: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        title: { type: string }
+        ownerId: { type: string, format: uuid }
+        myAccess: { $ref: "#/components/schemas/DocumentAccess" }
+        canShare: { type: boolean, description: Whether the caller may change who can open it. }
+        canManage: { type: boolean, description: Whether the caller may delete it. }
+        collaborationEnabled: { type: boolean, description: "When false, load and save the state over REST." }
+        syncUrl: { type: string, nullable: true, description: Where canvas sync listens. Null when collaboration is off. }
+        snapshotVersion: { type: integer, format: int64 }
+        sizeBytes: { type: integer, format: int64 }
+        lastEditedAt: { type: string, format: date-time }
+    DocumentAccess:
+      type: string
+      enum: [EDIT, VIEW]
+    DocumentSummary:
+      type: object
+      required: [id, title, ownerId, lastEditedAt, hasThumbnail]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        ownerId: { type: string, format: uuid }
+        lastEditedAt: { type: string, format: date-time }
+        hasThumbnail: { type: boolean }
+    DocumentPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/DocumentSummary" }
+        nextCursor: { type: string, nullable: true }
+    NewDocument:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+    DocumentRename:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+    NewOwner:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+    GrantSubjectType:
+      type: string
+      enum: [USER, CHANNEL, WORKSPACE]
+    GrantRole:
+      type: string
+      enum: [EDITOR, VIEWER]
+    Grant:
+      type: object
+      required: [subjectType, subjectId, role, grantedAt]
+      properties:
+        subjectType: { $ref: "#/components/schemas/GrantSubjectType" }
+        subjectId: { type: string, format: uuid }
+        name: { type: string, nullable: true, description: "Null for the workspace, for a DM, and for a channel that the caller cannot read." }
+        role: { $ref: "#/components/schemas/GrantRole" }
+        grantedAt: { type: string, format: date-time }
+    GrantList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Grant" }
+    NewGrant:
+      type: object
+      required: [subjectType, role]
+      properties:
+        subjectType: { $ref: "#/components/schemas/GrantSubjectType" }
+        subjectId: { type: string, format: uuid, nullable: true, description: Not needed for the workspace. }
+        role: { $ref: "#/components/schemas/GrantRole" }
+    NewGrants:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/NewGrant" }
+    StateUpload:
+      type: object
+      required: [state, baseVersion, yjsVersion]
+      properties:
+        state: { type: string, format: binary, description: The whole state as one Yjs update. }
+        projection: { type: string, format: binary, description: "JSON, see contracts/canvas-projection. Without a valid one, the document cannot be found by its text." }
+        baseVersion: { type: integer, format: int64 }
+        yjsVersion: { type: string, maxLength: 40 }
+    SavedState:
+      type: object
+      required: [snapshotVersion, overSoftLimit]
+      properties:
+        snapshotVersion: { type: integer, format: int64 }
+        overSoftLimit: { type: boolean, description: "Saved, but the document is getting too large." }
+    VersionKind:
+      type: string
+      enum: [AUTO, NAMED]
+    Version:
+      type: object
+      required: [version, kind, editorIds, sizeBytes, createdAt]
+      properties:
+        version: { type: integer, format: int64 }
+        kind: { $ref: "#/components/schemas/VersionKind" }
+        name: { type: string, nullable: true }
+        namedBy: { type: string, format: uuid, nullable: true }
+        editorIds: { type: array, items: { type: string, format: uuid } }
+        sizeBytes: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+    VersionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Version" }
+        nextCursor: { type: string, nullable: true }
+    NewVersionName:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    CanvasSettings:
+      type: object
+      required: [collaborationEnabled]
+      properties:
+        collaborationEnabled: { type: boolean }

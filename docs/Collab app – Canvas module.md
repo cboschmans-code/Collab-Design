@@ -28,7 +28,7 @@ The Canvas module owns canvas documents: metadata, sharing, stored Yjs state, th
 | --- | --- | --- | --- |
 | Calls | PostgreSQL `canvas` schema | JPA, `JdbcClient` | Documents, grants, snapshots, comments, exports |
 | Calls | `auth` (`WorkspaceDirectory`) | Port + module adapter | Roles, members, legal hold |
-| Calls | `messaging` (`ChannelAccess`) | Port + module adapter | Channel-wide shares |
+| Calls | `messaging` (`ChannelAccess`, `ChannelDirectory`) | Port + module adapter | Channel-wide shares |
 | Calls | `assets` (`AssetsApi`) | Port + module adapter | Image elements’ asset ids |
 | Calls | Redis | Lettuce | `canvas:permissions-changed`, `canvas:collab-flag-changed`, permission cache |
 | Calls | Object storage | AWS SDK v2 | Presigned URLs for thumbnails and exports |
@@ -62,11 +62,12 @@ public interface CanvasRetention {
 }
 
 // Integration events, @Externalized to collab.canvas.v1 keyed by documentId
+// Each also starts with eventId and occurredAt, as every integration event does.
 public record CanvasUpdated(UUID workspaceId, UUID documentId, String title, long snapshotVersion,
                             String plainText, List<UUID> editorIds) {}
 public record DocumentDeleted(UUID workspaceId, UUID documentId, UUID actorId) {}
 public record DocumentShared(UUID workspaceId, UUID documentId, String title, UUID sharedBy,
-                             List<UUID> newUserIds, String role) {}
+                             List<UUID> newUserIds, Role role) {}   // EDITOR or VIEWER
 public record ExportRequested(UUID workspaceId, UUID exportId, UUID documentId,
                               long snapshotVersion, String format, UUID requestedBy) {}
 ```
@@ -176,10 +177,10 @@ Schemas in `contracts/openapi/canvas.yaml`. “Viewer” and “editor” mean `
 | `GET /api/v1/documents/{id}` | Viewer | Metadata, `myAccess`, `collaborationEnabled`, `syncUrl`, current snapshot version, size. |
 | `PATCH /api/v1/documents/{id}` | Editor | Rename. |
 | `DELETE /api/v1/documents/{id}` | Owner, workspace admin | Soft delete; publishes `DocumentDeleted`; sync closes connections. |
-| `POST /api/v1/documents/{id}/duplicate` | Viewer (and member of the workspace) | Copies the latest snapshot into a new document owned by the caller. |
-| `POST /api/v1/documents/{id}/transfer-ownership` | Owner | Body `{ userId }`; the old owner becomes editor. |
+| `POST /api/v1/documents/{id}/duplicate` | Viewer (not guest) | Copies the latest snapshot into a new document owned by the caller. Only the caller can open the copy. |
+| `POST /api/v1/documents/{id}/transfer-ownership` | Owner; a workspace admin when the owner has left | Body `{ userId }`, a member who is not a guest; the old owner becomes editor. |
 | `GET /api/v1/documents/{id}/grants` | Viewer | Current grants with names. |
-| `PUT /api/v1/documents/{id}/grants` | Owner, workspace admin | Replace all grants. Publishes `DocumentShared` for new users and `canvas:permissions-changed` for users who lost or changed access. |
+| `PUT /api/v1/documents/{id}/grants` | Editor (not guest), workspace admin | Replace all grants. New ones can only go to members, and to channels that the caller can read. Publishes `DocumentShared` for new users and `canvas:permissions-changed` for users who lost or changed access. |
 | `GET /api/v1/documents/{id}/state` | Viewer | Latest Yjs state (`application/octet-stream`) with header `X-Snapshot-Version`. Used in single-user mode and for read-only previews. |
 | `PUT /api/v1/documents/{id}/state` | Editor, flag off only | Multipart: `state` (Yjs update), `projection` (JSON), `baseVersion`. 409 if `baseVersion` is not current. 423 `COLLABORATION_ON` if the flag is on. |
 | `GET /api/v1/documents/{id}/versions?cursor=` | Viewer | Snapshots kept by retention, newest first, with kind and name. |
@@ -205,8 +206,8 @@ Only the canvas sync service calls these, with its service token (`sub = svc:can
 | --- | --- | --- |
 | `POST /internal/canvas/documents/{id}/access` | `{ userId }` | `{ access: "EDIT" \| "VIEW" \| "NONE", workspaceId, collaborationEnabled, deleted }`. Never cached by Canvas for this call (RFC-0001: checked on every connection). |
 | `GET /internal/canvas/documents/{id}/state` | – | `application/octet-stream` Yjs state; headers `X-Snapshot-Version`, `X-Workspace-Id`. Empty body with version `0` for a new document. |
-| `POST /internal/canvas/documents/{id}/snapshots` | Multipart: `state` (octet-stream), `projection` (JSON), `meta` (JSON: `baseVersion`, `editorIds[]`, `yjsVersion`, `stateBytes`, `streamId`) | `201 { snapshotVersion }`. `409 { currentVersion }` if `baseVersion` is stale. `413` if over the size limit (stored anyway up to the hard limit, see Limits). |
-| `POST /internal/canvas/documents/access-batch` | `{ documentId, userIds[] }` | `{ userId: access }`, used when re-checking after a permission change. |
+| `POST /internal/canvas/documents/{id}/snapshots` | Multipart: `state` (octet-stream), `projection` (JSON), `meta` (JSON: `baseVersion`, `editorIds[]`, `yjsVersion`, `streamId`) | `201 { snapshotVersion }`. `409 { currentVersion }` if `baseVersion` is stale. `413 STATE_OVER_SOFT_LIMIT { snapshotVersion }` when it is stored but getting too large, `413 STATE_TOO_LARGE` when it is not stored (see Limits). |
+| `POST /internal/canvas/documents/access-batch` | `{ documentId, userIds[] }`, at most 500 | `{ userId: access }`, used when re-checking after a permission change. |
 
 Snapshot storing is idempotent on `(documentId, streamId)`: a retry after a timeout returns the version already stored.
 
@@ -318,13 +319,13 @@ Keeping only the latest snapshot rules out restore and RFC-0001’s own rollback
 | 7 to 90 days | The last one of each day |
 | Over 90 days | None (only the latest and named versions) |
 
-The latest snapshot and every named version are always kept. The Worker’s daily retention run calls `CanvasRetention`, which applies `SnapshotRetentionPolicy`.
+The latest snapshot and every named version are always kept. An hourly job in the worker role applies `SnapshotRetentionPolicy`, and skips workspaces under legal hold. The Worker’s daily retention run removes deleted documents through `CanvasRetention`.
 
 ### Limits
 
 | Limit | Value | When exceeded |
 | --- | --- | --- |
-| Stored state size | 10 MB soft, 20 MB hard | Over 8 MB: warning metric and banner. Over 10 MB: stored, `413` returned so sync alerts. Over 20 MB: refused; sync keeps buffering in Redis and alerts |
+| Stored state size | 10 MB soft, 20 MB hard | Over 8 MB: banner in the editor. Over 10 MB: stored; sync gets a `413` so that it alerts, and `PUT /state` answers `overSoftLimit: true`. Over 20 MB: refused; sync keeps buffering in Redis and alerts |
 | Projection size | 5 MB | Projection dropped, `projection_status = INVALID`, indexing skipped |
 | Editors at once | 25 | Enforced by sync (view-only beyond) |
 | Grants per document | 200 | 422 `TOO_MANY_GRANTS` |
@@ -333,9 +334,9 @@ The latest snapshot and every named version are always kept. The Worker’s dail
 
 | Event | Published when | Notes |
 | --- | --- | --- |
-| `CanvasUpdated` | A snapshot is stored (sync or single-user save) | Carries `plainText` from the projection, so the search indexer needs no further call |
+| `CanvasUpdated` | A snapshot is stored (sync or single-user save), or a document is created, renamed or duplicated | Carries `plainText` from the projection, so the search indexer needs no further call |
 | `DocumentDeleted` | Soft delete | Worker removes search entries and thumbnails |
-| `DocumentShared` | Grants add users (directly or via a channel) | Worker sends `DOC_SHARED` notifications. New: add it to the canvas topic in the shared contracts doc |
+| `DocumentShared` | Grants add users (directly or via a channel) | Worker sends `DOC_SHARED` notifications. One event per role. Sharing with the whole workspace notifies nobody |
 | `ExportRequested` | Export requested | Worker renders |
 
 Canvas consumes `ThumbnailCreated` (sets `thumbnail_key`) and `ExportCompleted` (updates the export) from `collab.jobs-results.v1`.
@@ -356,7 +357,7 @@ Canvas consumes `ThumbnailCreated` (sets `thumbnail_key`) and `ExportCompleted` 
 | `canvas:document-events` | `{ type, documentId, data }`, types `comment.changed`, `document.renamed`, `document.deleted`, `thumbnail.updated` | After the matching commit |
 | `canvas:collab-flag-changed` | `{ workspaceId, enabled }` | Workspace setting changes |
 
-Canvas sync also listens to `auth:access-changed` for workspace-level removals. All are published from `@TransactionalEventListener(phase = AFTER_COMMIT)`.
+Canvas sync also listens to `auth:access-changed` for workspace-level removals. All are published after the commit.
 
 ## Key flows
 
@@ -377,7 +378,7 @@ Canvas sync also listens to `auth:access-changed` for workspace-level removals. 
 
 ### Permission change
 
-1. An owner calls `PUT /grants`. `SharingService` computes who gained, lost or changed access (expanding channel and workspace grants), saves, and publishes `DocumentShared` for gains.
+1. An owner, editor or workspace admin calls `PUT /grants`. `SharingService` computes who gained, lost or changed access (expanding channel and workspace grants), saves, and publishes `DocumentShared` for gains.
 2. After commit, Canvas publishes `canvas:permissions-changed` with the affected users (or `null` when a channel or workspace grant changed).
 3. Each sync pod with the document open calls `access-batch` for its connected users and closes (`NONE`) or downgrades (`VIEW`) their connections.
 
@@ -400,7 +401,7 @@ Target: a removed user loses access to an open session within 5 seconds (Propose
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CANVAS_SYNC_PUBLIC_URL` | `wss://collab.<company>/ws/canvas` | Returned to clients as `syncUrl` |
+| `CANVAS_SYNC_PUBLIC_URL` | `/ws/canvas` on the host of `COLLAB_PUBLIC_URL` | Returned to clients as `syncUrl` |
 | `CANVAS_STATE_SOFT_LIMIT_BYTES` | `10485760` | 10 MB |
 | `CANVAS_STATE_HARD_LIMIT_BYTES` | `20971520` | 20 MB |
 | `CANVAS_PROJECTION_LIMIT_BYTES` | `5242880` | 5 MB |
@@ -416,6 +417,8 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 | --- | --- |
 | `InvalidRequest` | 400 `INVALID_REQUEST`, listing every invalid field |
 | `NotPermitted` | 403 `NOT_PERMITTED` |
+| `WorkspaceNotFound`, `SubjectNotFound` | 404 `WORKSPACE_NOT_FOUND`, `SUBJECT_NOT_FOUND` (someone or a channel to share with), with `subjectId` |
+| `GuestCannotOwn` | 409 `GUEST_CANNOT_OWN` |
 | `DocumentNotFound`, `VersionNotFound`, `ThumbnailNotFound`, `CommentNotFound`, `ExportNotFound` | 404 `DOCUMENT_NOT_FOUND`, `VERSION_NOT_FOUND`, `THUMBNAIL_NOT_FOUND`, `COMMENT_NOT_FOUND`, `EXPORT_NOT_FOUND` |
 | `StaleBaseVersion` | 409 `STALE_BASE_VERSION`, with `currentVersion` |
 | `OwnerAccessFixed`, `ThreadResolved` | 409 `OWNER_ACCESS_FIXED`, `THREAD_RESOLVED` |
@@ -434,7 +437,7 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 
 ## Observability
 
-- Metrics: `canvas_snapshots_stored_total`, `canvas_snapshot_store_seconds`, `canvas_snapshot_bytes` (histogram), `canvas_projection_invalid_total`, `canvas_snapshot_conflicts_total`, `canvas_access_checks_total{result}`, documents over the soft limit (gauge).
+- Metrics: `canvas_snapshots_stored_total`, `canvas_snapshot_store_seconds`, `canvas_snapshot_bytes` (histogram), `canvas_projection_invalid_total`, `canvas_snapshot_conflicts_total`, `canvas_access_checks_total{result}`, documents over the soft limit (gauge, not built yet).
 - Logs: `documentId`, `workspaceId`, `snapshotVersion`; never projection content.
 
 ## Testing
@@ -455,4 +458,6 @@ Expected failures reach `adapter.in.web` and `adapter.in.internal` as a `Left` a
 - [ ] Approve the snapshot retention tiers (resolves the RFC-0001 snapshot history question).
 - [ ] Approve 5 seconds as the permission revocation target (RFC-0001 open question).
 - [x] RFC-0001 asks whether sync should write PostgreSQL directly: no, it keeps the internal API. The [co-editing trial](<Collab app – co-editing trial.md>) measured 7 ms for the extra hop of an 8 MB snapshot, against 384 ms to make it.
-- [ ] Should editors (not just owners) be able to share?
+- [x] Editors can share too, not just owners (decided 26 Dec 2026). Guests who are editors cannot, because they would reach people and channels that they cannot see. Deleting a document stays with the owner and workspace admins.
+- [ ] Someone who leaves a channel keeps an open session on a document that was shared with it, until sync checks again when the token is refreshed (at most 10 minutes). Is that acceptable?
+- [ ] Images in a duplicate still belong to the original document, so the owner of the copy loses them with their access to the original. Should duplicating copy the files too?

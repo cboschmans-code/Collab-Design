@@ -152,10 +152,13 @@ class JdbcChatQueries implements ChatQueries {
 
   @Override
   public Optional<ChannelName> nameOf(UUID channelId) {
-    return jdbc.sql("select name, kind from messaging.channels where id = ?")
+    return jdbc.sql("select workspace_id, name, kind from messaging.channels where id = ?")
         .param(channelId)
         .query((row, number) ->
-            new ChannelName(row.getString("name"), row.getString("kind").equals("DM")))
+            new ChannelName(
+                Rows.uuid(row, "workspace_id"),
+                row.getString("name"),
+                row.getString("kind").equals("DM")))
         .optional();
   }
 

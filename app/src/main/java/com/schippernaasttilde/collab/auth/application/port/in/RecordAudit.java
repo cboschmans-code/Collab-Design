@@ -5,5 +5,8 @@ import java.util.UUID;
 
 public interface RecordAudit {
 
-  void record(UUID workspaceId, String action, Map<String, String> details);
+  /**
+   * @param actorId null for the system
+   */
+  void record(UUID workspaceId, UUID actorId, String action, Map<String, String> details);
 }

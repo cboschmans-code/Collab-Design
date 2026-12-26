@@ -259,7 +259,7 @@ WebSocket connections authenticate once at connect time: STOMP `CONNECT` carries
 
 Channels are `public` (any member can read and join) or `private` (members only). Channel roles: `owner` (renames, archives, manages members) and `member`.
 
-Document roles: `owner` (shares, deletes), `editor` (edits content), `viewer` (reads, comments). A document is private to its owner unless shared with users, a channel, or the whole workspace with a chosen role.
+Document roles: `owner` (deletes, transfers ownership), `editor` (edits content, and shares unless they are a guest), `viewer` (reads, comments). A document is private to its owner unless shared with users, a channel, or the whole workspace with a chosen role.
 
 ### Revocation
 

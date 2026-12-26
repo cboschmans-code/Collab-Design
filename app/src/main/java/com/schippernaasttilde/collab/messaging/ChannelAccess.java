@@ -13,5 +13,8 @@ public interface ChannelAccess {
   /** Cached for 60 seconds. */
   Set<UUID> readableChannelIds(UUID userId, UUID workspaceId);
 
+  /** In every workspace. Never from a cache. */
+  Set<UUID> joinedChannelIds(UUID userId);
+
   List<UUID> memberIds(UUID channelId);
 }

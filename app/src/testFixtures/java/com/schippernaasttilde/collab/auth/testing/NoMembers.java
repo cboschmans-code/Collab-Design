@@ -25,6 +25,11 @@ public class NoMembers implements MemberQueries {
   }
 
   @Override
+  public Map<UUID, WorkspaceRole> rolesOf(Collection<UUID> userIds, UUID workspaceId) {
+    return Map.of();
+  }
+
+  @Override
   public List<UUID> memberIds(UUID workspaceId) {
     return List.of();
   }

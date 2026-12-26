@@ -59,6 +59,26 @@ class JdbcMemberQueries implements MemberQueries {
   }
 
   @Override
+  public Map<UUID, WorkspaceRole> rolesOf(Collection<UUID> userIds, UUID workspaceId) {
+    var roles = new HashMap<UUID, WorkspaceRole>();
+    jdbc.sql(
+            """
+            select m.user_id, m.role
+            from auth.workspace_members m
+            join auth.workspaces w on w.id = m.workspace_id
+            where m.workspace_id = :workspaceId and w.deleted_at is null
+              and m.user_id = any(:userIds)
+            """)
+        .param("workspaceId", workspaceId)
+        .param("userIds", userIds.toArray(UUID[]::new))
+        .query(row -> {
+          roles.put(
+              row.getObject("user_id", UUID.class), WorkspaceRole.valueOf(row.getString("role")));
+        });
+    return roles;
+  }
+
+  @Override
   public List<UUID> memberIds(UUID workspaceId) {
     return jdbc.sql(
             """

@@ -139,7 +139,7 @@ create table search_entries (
   author_id     uuid,
   title         text,                          -- document title or file name
   body          text,                          -- message text or document plain text
-  source_version bigint not null,              -- event time (ms) or snapshotVersion; older updates are ignored
+  source_version bigint not null,              -- event time (ms); older updates are ignored
   created_at    timestamptz not null,
   updated_at    timestamptz not null,
   tsv           tsvector generated always as (
@@ -168,7 +168,7 @@ The `simple` configuration (no stemming) is used because chat at the company mix
 | `MessageCreated` | Upsert a `MESSAGE` entry; `body` = text with `<@id>` mentions replaced by display names |
 | `MessageEdited` | Update `body` if `source_version` is newer |
 | `MessageDeleted` | Delete the entry |
-| `CanvasUpdated` | Upsert a `DOCUMENT` entry with `title` and `plainText` if `snapshotVersion` is newer |
+| `CanvasUpdated` | Upsert a `DOCUMENT` entry with `title` and `plainText` if the event is newer. Not by `snapshotVersion`: a rename keeps it |
 | `DocumentDeleted` | Delete the entry and `FILE` entries whose container is the document |
 | Asset processed clean (in the asset processor) | Upsert a `FILE` entry with the file name. Not for avatars (`ownerType = USER`): they belong to no channel or document |
 | `AssetDeleted` | Delete the entry. Files that the retention job purges were deleted before |

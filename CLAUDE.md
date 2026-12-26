@@ -4,17 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets, Messaging and Worker modules work, and so do sign-in and chat in `web/`. Canvas and `sync/` are a scaffold.
+This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared canvas), built from the specs in `docs/`. As of 2026-12-26 everything builds, starts and is wired together. The Auth, Assets, Messaging and Worker modules work, and so do sign-in and chat in `web/`. The Canvas module is half built, and `sync/` is a scaffold.
 
 - `auth` is built.
-- `assets` is built. Files of documents wait for `canvas` to supply an `AssetAccessPolicy`.
+- `assets` is built.
+- `canvas` has its first half: documents, sharing, access, stored states, versions, settings and the internal API for `sync/`. Comments, exports and thumbnails are not built.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
-- `worker` is built, except canvas thumbnails and exports, which wait for `canvas` and the decision on `canvas-render`. Search finds documents once `canvas` supplies `DocumentAccess` and publishes its events.
+- `worker` is built, except canvas thumbnails and exports, which wait for the second half of `canvas` and the decision on `canvas-render`.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
-- The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. It stays on Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except the canvas and OpenTelemetry. Its admin screens have no canvas settings and cannot delete a workspace. Texts are inline English until the languages at launch are decided.
-- The OpenAPI specs of the other modules have one endpoint each, to prove code generation. Add the others as you build them.
 - Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
 - There is no CI, because no Git host is chosen.
 
@@ -153,6 +152,11 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Search, settings and admin are separate bundles, loaded on demand. Import them only with `import()`, because the first load has to stay below 300 KB.
 - `web/src/shared/assets` reads files, `web/src/features/assets` uploads and shows them. Look up single users and files only with the hooks there and in `shared/users`: they put many ids in one request.
 - Links from pushes come from outside the page: open them only after `isAppPath`.
+- `canvas` states are up to 20 MB, so they never go through JPA: `JdbcSnapshotRepository` writes them and `StoredState` reads them a piece at a time.
+- Every change to a document goes through `DocumentGate.lockFor...` or `findAndLock`. Read the clock after that, because the lock can take a while.
+- Canvas sync hears of changes only through `SyncNotifier`, after the commit. Its messages may get lost.
+- The projection of a canvas comes from a browser. Only what `ProjectionInspector` returns may be stored or indexed. It uses the schema in `contracts/canvas-projection`, which `packages/canvas-model` tests against too.
+- `CanvasUpdated` is also sent for a rename, so consumers order by `occurredAt`, not by `snapshotVersion`.
 - Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 
 ### Errors and transactions

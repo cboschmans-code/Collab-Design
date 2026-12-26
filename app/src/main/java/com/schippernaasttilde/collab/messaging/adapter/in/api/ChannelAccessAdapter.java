@@ -34,6 +34,11 @@ class ChannelAccessAdapter implements ChannelAccess, ChannelDirectory {
   }
 
   @Override
+  public Set<UUID> joinedChannelIds(UUID userId) {
+    return access.joinedChannelIds(userId);
+  }
+
+  @Override
   public List<UUID> memberIds(UUID channelId) {
     return access.memberIds(channelId);
   }

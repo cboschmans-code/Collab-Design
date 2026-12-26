@@ -9,7 +9,7 @@ public interface ChannelDirectory {
   /**
    * @param name null for a DM
    */
-  record ChannelName(String name, boolean dm) {}
+  record ChannelName(UUID workspaceId, String name, boolean dm) {}
 
   Optional<ChannelName> find(UUID channelId);
 }
