@@ -17,6 +17,7 @@ import { CloseCode } from "../domain/closeCodes.js";
 import { DOCUMENT_EVENTS, type DocumentEventType } from "../domain/messages.js";
 import { Refusal } from "../domain/refusal.js";
 import type { Session } from "../domain/session.js";
+import { revocations, revocationTime } from "../metrics.js";
 import type { PersistenceExtension } from "./persistenceExtension.js";
 import {
   type Context,
@@ -226,7 +227,12 @@ export class AccessExtension implements Extension<Context> {
     for (const it of this.openings.keys()) if (which(it)) it.stale = true;
   }
 
-  private recheck(documentId: string, who: (session: Session) => boolean): void {
+  /** @param since when we heard of the change */
+  private recheck(
+    documentId: string,
+    who: (session: Session) => boolean,
+    since = performance.now(),
+  ): void {
     const connections = () =>
       this.parts.rooms
         .get(documentId)
@@ -239,26 +245,37 @@ export class AccessExtension implements Extension<Context> {
       const users = [...new Set(affected.map((it) => sessionOf(it).userId))];
       const levels = await this.parts.canvas.resolveAccessOfUsers(documentId, users);
       for (const it of affected) {
-        await this.change(it, levels.get(sessionOf(it).userId) ?? "NONE");
+        await this.change(it, levels.get(sessionOf(it).userId) ?? "NONE", since);
       }
     }).catch((error: unknown) => {
       // Someone may have lost their access, so this cannot be left at that.
       this.parts.logger.warn({ documentId, error: String(error) }, "could not check access");
-      setTimeout(() => this.recheck(documentId, who), this.parts.intervals.recheckMs).unref();
+      setTimeout(
+        () => this.recheck(documentId, who, since),
+        this.parts.intervals.recheckMs,
+      ).unref();
     });
   }
 
-  private async change(connection: Connection, access: AccessLevel): Promise<void> {
+  private async change(
+    connection: Connection,
+    access: AccessLevel,
+    since = performance.now(),
+  ): Promise<void> {
     const { document } = connection;
     const session = sessionOf(connection);
     if (!document.hasConnection(connection)) return;
     if (access === "NONE") {
       end(connection, CloseCode.NoAccess);
+      revoked(since);
       return;
     }
     // Before anything that takes time.
     const couldNotEdit = connection.readOnly;
-    if (access === "VIEW") connection.readOnly = true;
+    if (access === "VIEW") {
+      if (session.access === "EDIT") revoked(since);
+      connection.readOnly = true;
+    }
     const changed = await this.parts.gatekeeper.apply(session, access);
     connection.readOnly = session.seat === "viewer";
     if (!document.hasConnection(connection)) {
@@ -318,4 +335,9 @@ export class AccessExtension implements Extension<Context> {
       this.parts.logger.warn({ error: String(error) }, "could not renew the seats");
     });
   }
+}
+
+function revoked(since: number) {
+  revocations.add(1);
+  revocationTime.record((performance.now() - since) / 1_000);
 }

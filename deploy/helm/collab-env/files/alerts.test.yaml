@@ -5,6 +5,7 @@ tests:
   - name: everything up
     interval: 1m
     input_series:
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x200" }
       - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x30" }
       - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x30" }
       - { series: 'collab_outbox_oldest_unsent_seconds{instance="a"}', values: "5x30" }
@@ -18,6 +19,7 @@ tests:
   - name: both down, and a growing outbox is not reported on top of Kafka
     interval: 1m
     input_series:
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x200" }
       - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "0x30" }
       - { series: 'collab_dependency_up{dependency="redis",instance="b"}', values: "0x30" }
       - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "0x30" }
@@ -38,6 +40,7 @@ tests:
   - name: one instance cut off from Redis, outbox stuck while Kafka is up
     interval: 1m
     input_series:
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x200" }
       - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "0x30" }
       - { series: 'collab_dependency_up{dependency="redis",instance="b"}', values: "1x30" }
       - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x30" }
@@ -56,6 +59,8 @@ tests:
       - expr: 'count by (alertname, dependency) (ALERTS{alertstate="firing"})'
         eval_time: 15m
         exp_samples:
+          - labels: '{alertname="CollabCanvasMetricsMissing"}'
+            value: 1
           - labels: '{alertname="CollabDependencyMetricsMissing",dependency="redis"}'
             value: 1
           - labels: '{alertname="CollabDependencyMetricsMissing",dependency="kafka"}'
@@ -64,6 +69,7 @@ tests:
   - name: canvas-render is down for an hour, after which one canvas still fails
     interval: 1m
     input_series:
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x200" }
       - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x180" }
       - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x180" }
       - series: 'worker_job_failures_total{task="thumbnails",instance="a"}'
@@ -81,6 +87,7 @@ tests:
   - name: a scan that failed for good, and a purge that failed
     interval: 1m
     input_series:
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x200" }
       - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x120" }
       - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x120" }
       - series: 'worker_dlt_messages_total{topic="collab.assets.v1",instance="a"}'
@@ -105,3 +112,50 @@ tests:
       - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
         eval_time: 100m
         exp_samples: [{ labels: '{alertname="CollabRetentionFailing"}', value: 1 }]
+
+  - name: canvas sync cannot store, and the pods lose each other for a while
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x120" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x120" }
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x60 _x60" }
+      # As when someone edits all the time, then without Canvas, then stored.
+      - series: 'sync_oldest_unsnapshotted_seconds{instance="s1"}'
+        values: "30x10 60+60x10 0x100"
+      - series: 'sync_relay_probe_failures_total{instance="s1"}'
+        values: "0x30 6+6x5 36x90"
+      - series: 'sync_projection_failures_total{instance="s1"}'
+        values: "0x120"
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 11m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 20m
+        exp_samples: [{ labels: '{alertname="CollabCanvasNotSaved"}', value: 1 }]
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 35m
+        exp_samples: [{ labels: '{alertname="CollabCanvasPodsApart"}', value: 1 }]
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 55m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 80m
+        exp_samples: [{ labels: '{alertname="CollabCanvasMetricsMissing"}', value: 1 }]
+
+  - name: the relay is slow
+    interval: 1m
+    input_series:
+      - { series: 'collab_dependency_up{dependency="redis",instance="a"}', values: "1x60" }
+      - { series: 'collab_dependency_up{dependency="kafka",instance="a"}', values: "1x60" }
+      - { series: 'sync_documents_loaded{instance="s1"}', values: "3x60" }
+      - { series: 'sync_relay_latency_seconds_bucket{le="0.3"}', values: "0+6x20 120+3x40" }
+      - { series: 'sync_relay_latency_seconds_bucket{le="0.5"}', values: "0+6x60" }
+      - { series: 'sync_relay_latency_seconds_bucket{le="+Inf"}', values: "0+6x60" }
+    promql_expr_test:
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 20m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertstate="firing"})'
+        eval_time: 45m
+        exp_samples: [{ labels: '{alertname="CollabCanvasSlow"}', value: 1 }]

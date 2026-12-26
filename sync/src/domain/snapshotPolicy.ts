@@ -16,4 +16,7 @@ export function isAtOrBefore(id: string, other: string): boolean {
   return ms < otherMs || (ms === otherMs && sequence <= otherSequence);
 }
 
-export const ageOf = (id: string, now: number) => now - parseInt(id, 10);
+/** When Redis added the entry. */
+export const timeOf = (id: string) => parseInt(id, 10);
+
+export const ageOf = (id: string, now: number) => now - timeOf(id);

@@ -7,6 +7,7 @@ import { type ConnectRedis, RedisSubscriptions } from "./adapters/redis.js";
 import { listenForControl } from "./adapters/redisControlBus.js";
 import { RedisRelay } from "./adapters/redisRelay.js";
 import { RedisSeats } from "./adapters/redisSeats.js";
+import { RelayProbe } from "./adapters/relayProbe.js";
 import { RedisUpdateLog } from "./adapters/redisUpdateLog.js";
 import { Gatekeeper } from "./application/gatekeeper.js";
 import type { Logger } from "./application/ports.js";
@@ -18,9 +19,10 @@ import { PersistenceExtension, type StoreIntervals } from "./hocuspocus/persiste
 import { PresenceExtension } from "./hocuspocus/presenceExtension.js";
 import { RelayExtension } from "./hocuspocus/relayExtension.js";
 import { type Context, FROM_ELSEWHERE, Rooms } from "./hocuspocus/rooms.js";
-import { HttpServer } from "./http.js";
+import { HttpServer, type HttpOptions } from "./http.js";
+import { type Gauges, observe } from "./metrics.js";
 
-export type Intervals = AccessIntervals & StoreIntervals;
+export type Intervals = AccessIntervals & StoreIntervals & { probeMs: number };
 
 const INTERVALS: Intervals = {
   tokenCheckMs: 15_000,
@@ -29,6 +31,7 @@ const INTERVALS: Intervals = {
   sweepMs: 30_000,
   unsavedMs: 60_000,
   rescueMs: 5 * 60_000,
+  probeMs: 10_000,
 };
 const MAX_HEAP_BYTES = 1.5 * 1024 ** 3;
 /** Kubernetes waits 45 s. */
@@ -47,9 +50,9 @@ export async function startSync(
   config: Config,
   connectRedis: ConnectRedis,
   logger: Logger,
-  changed: Partial<Intervals> = {},
+  options: { intervals?: Partial<Intervals>; metrics?: HttpOptions["metrics"] } = {},
 ): Promise<SyncService> {
-  const intervals = { ...INTERVALS, ...changed };
+  const intervals = { ...INTERVALS, ...options.intervals };
   const redis = connectRedis();
   redis.on("error", (error: Error) => logger.warn({ error: error.message }, "redis"));
   const subscriptions = new RedisSubscriptions(connectRedis(), logger);
@@ -121,9 +124,23 @@ export async function startSync(
   listenForControl(subscriptions, logger, (message) => access.handle(message));
   subscriptions.whenBack(() => access.recheckEverything());
 
+  const probe = new RelayProbe(log, relay, logger, intervals.probeMs);
+  const stopObserving = observe((): Gauges => {
+    const documents = rooms.all();
+    const connections = documents.flatMap((it) => it.getConnections());
+    const watching = connections.filter((it) => it.readOnly).length;
+    return {
+      editing: connections.length - watching,
+      watching,
+      documents: documents.length,
+      oldestUnsavedMs: Math.max(0, ...documents.map((it) => snapshots.unsavedForMs(it))),
+    };
+  });
+
   const http = new HttpServer(hocuspocus, {
     port: config.PORT,
     maxMessageBytes: config.MAX_MESSAGE_BYTES,
+    metrics: options.metrics ?? null,
     problems: () => {
       const checks: [name: string, fine: boolean][] = [
         ["redis", redis.status === "ready" && subscriptions.isListening()],
@@ -139,6 +156,7 @@ export async function startSync(
     port: await http.listen(),
     stop: async () => {
       http.closeSockets();
+      probe.stop();
       const saved = persistence.stop().then(() => hocuspocus.destroy());
       let timer: NodeJS.Timeout | undefined;
       const late = new Promise<"late">((resolve) => {
@@ -148,6 +166,7 @@ export async function startSync(
         logger.error({}, "could not store every document in time: the log has the rest");
       }
       clearTimeout(timer);
+      stopObserving();
       http.close();
       subscriptions.close();
       redis.disconnect();

@@ -8,6 +8,7 @@ import { type EditorStore, isPanning, openPage } from "../editorState";
 import { pageBox } from "../interaction/hitTest";
 import type { CanvasSession } from "../session/CanvasSession";
 import { Decorations } from "./Decorations";
+import { Fonts } from "./fonts";
 import { ImageStore } from "./ImageStore";
 import { SceneGraph } from "./SceneGraph";
 import { Viewport } from "./Viewport";
@@ -34,6 +35,7 @@ export class CanvasStage {
   readonly #parts: Parts;
   readonly #scene: SceneGraph;
   readonly #images: ImageStore;
+  readonly #fonts = new Fonts();
   readonly #decorations = new Decorations();
   readonly #stops: (() => void)[] = [];
   #frame = 0;
@@ -62,7 +64,7 @@ export class CanvasStage {
     this.#parts = parts;
     const { session, editor, api } = parts;
     this.#images = new ImageStore(api);
-    this.#scene = new SceneGraph(session.view, this.#images);
+    this.#scene = new SceneGraph(session.view, this.#images, this.#fonts);
     this.viewport = new Viewport(app.renderer.events);
     this.viewport.container.addChild(this.#scene.root);
     app.stage.addChild(this.viewport.container, this.#decorations.graphics);
@@ -70,6 +72,10 @@ export class CanvasStage {
 
     this.#images.onLoaded = (assetId) => {
       this.#scene.invalidateAsset(assetId);
+      this.#needsDrawing = true;
+    };
+    this.#fonts.onLoaded = (nodeId) => {
+      this.#scene.invalidate([nodeId]);
       this.#needsDrawing = true;
     };
     this.viewport.onMoved(() => editor.setState({ following: null }));

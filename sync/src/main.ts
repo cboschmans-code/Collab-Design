@@ -1,17 +1,13 @@
-import { pino } from "pino";
-import { connectThroughSentinel } from "./adapters/redis.js";
 import { loadConfig } from "./config.js";
-import { startSync } from "./service.js";
+import { start } from "./start.js";
 
-const config = loadConfig(process.env);
-const log = pino({ level: config.LOG_LEVEL });
+const { service, telemetry } = await start(loadConfig(process.env));
+const { log } = telemetry;
+log.info({ port: service.port }, "canvas sync listening");
 
 process.on("unhandledRejection", (error) => {
   log.error({ error: String(error) }, "unhandled rejection");
 });
-
-const service = await startSync(config, connectThroughSentinel(config), log);
-log.info({ port: service.port }, "canvas sync listening");
 
 let stopping = false;
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -19,6 +15,9 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     if (stopping) return;
     stopping = true;
     log.info({ signal }, "shutting down");
-    void service.stop().then(() => process.exit(0));
+    void service
+      .stop()
+      .then(() => telemetry.stop())
+      .then(() => process.exit(0));
   });
 }

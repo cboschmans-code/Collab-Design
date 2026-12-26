@@ -11,9 +11,9 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `canvas` is built.
 - `messaging` is built, except muting a channel, for which the spec has no endpoint. The load test from its doc still has to be done before launch.
 - `worker` is built.
-- `canvas-render/` is built, except telemetry. Text in thumbnails and exports is in its own fonts, so it can wrap differently than in an editor.
+- `canvas-render/` is built, except telemetry.
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
-- `sync/` is built, except telemetry, the synthetic latency client, the load test, the contract test and the HPA. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
+- `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built, except OpenTelemetry. Its admin screens cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - There is no CI, because no Git host is chosen.
 
@@ -63,6 +63,8 @@ pnpm build                                        # all packages, in dependency 
 pnpm test && pnpm lint                            # pnpm format fixes formatting
 pnpm --filter @collab/sync exec vitest run <file> -t '<test name>'
 CRASH_ROUNDS=100 CONVERGE_ROUNDS=400 pnpm --filter @collab/sync test   # after changing how sync stores or relays; VERBOSE=1 shows the logs of the pods
+UPDATE_RECORDINGS=1 pnpm --filter @collab/sync exec vitest run contract   # after changing what sync sends to the app; then run CanvasFlowTests
+pnpm --filter @collab/sync load                   # load test, about a minute; run it alone. VIEWERS=100 adds viewers
 pnpm --filter @collab/canvas-render exec playwright-core install --only-shell chromium   # once, for its tests; they use the built web/render
 pnpm --filter @collab/web dev                     # http://localhost:5173, sends /api and /ws to the local stack
 pnpm --filter @collab/web e2e                     # Playwright, against the running local stack; first: pnpm --filter @collab/web exec playwright install chromium
@@ -156,6 +158,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - In `web/src/features/canvas`, change the document only through `CanvasSession.edit` (one step to undo) or `type` (typing, undone together). They refuse edits of who may only look. Write nodes with the helpers of `packages/canvas-model`, never as raw maps.
 - Everything in a canvas document and in awareness comes from other people's browsers. Read nodes through `DocumentView` or `readNode`, and others' presence through `peersOf`.
 - Pixi must be imported after `pixi.js/unsafe-eval`, or our Content Security Policy stops it. `features/canvas/index.ts` may not import the editor itself, or the list of canvases loads Pixi too.
+- Text on the canvas may only be drawn or measured when `Fonts.isReady` says so: Pixi keeps the first outcome. A new version of a `@fontsource-variable` package can change where lines break in existing canvases.
 - `CanvasStage` draws only when something changed. New state that shows on the canvas has to set `#needsDrawing`.
 - Before the server does something with the latest version of a canvas (naming, export), call `transport.flush()`. Otherwise it is without the last edits.
 - `POST /versions` replaces a name that the newest version has already, and `PUT /grants` replaces the whole list. Look at what is there first, as in `versionQueries.ts` and `sharingQueries.ts`.
@@ -174,7 +177,9 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - `CanvasUpdated` is also sent for a rename, so consumers order by `occurredAt`, not by `snapshotVersion`.
 - In `sync/`, end a connection only with `end` in `rooms.ts`. It closes the socket first, or the client sees code 1000 instead of ours.
 - In `sync/`, load a document from the log first and the snapshot second. The other way round, an edit that is stored in between is in neither.
-- `sync/test/support/canvas.ts` stands in for the app. Change it together with `canvas-internal.yaml`.
+- `sync/test/support/canvas.ts` stands in for the app. Change it together with `canvas-internal.yaml`; `contract.test.ts` checks it.
+- In `sync/`, `start.ts` and `main.ts` may import nothing that leads to `metrics.ts`, except types. Metrics that are made before the telemetry starts are silently lost.
+- Never use ids of users or documents as metric labels in `sync/`. A new metric belongs in `metrics.ts` and in the sync doc.
 - Errors thrown from a Hocuspocus hook should be a `Refusal`: Hocuspocus prints every error that has a message.
 - Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 

@@ -1,6 +1,11 @@
 import type { Hocuspocus } from "@hocuspocus/server";
 import { once } from "node:events";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { type WebSocket, WebSocketServer } from "ws";
 import { CloseCode } from "./domain/closeCodes.js";
@@ -15,6 +20,8 @@ export interface HttpOptions {
   maxMessageBytes: number;
   /** What keeps this pod from taking new connections. Empty when it is ready. */
   problems(): string[];
+  /** Answers /metrics, when there is no collector to send them to. */
+  metrics: RequestListener | null;
 }
 
 /**
@@ -89,6 +96,8 @@ export class HttpServer {
     } else if (request.url === "/readyz") {
       const problems = this.stopping ? ["stopping"] : this.options.problems();
       response.writeHead(problems.length > 0 ? 503 : 200).end(problems.join("\n") || "ok");
+    } else if (request.url === "/metrics" && this.options.metrics) {
+      this.options.metrics(request, response);
     } else {
       response.writeHead(404).end();
     }

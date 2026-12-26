@@ -1,6 +1,7 @@
 import { Redis } from "ioredis";
 import type { Config } from "../config.js";
 import { type Logger, Unavailable } from "../application/ports.js";
+import { timeRedis } from "../metrics.js";
 
 /** Every key and channel of the system starts with this. */
 export const PREFIX = "collab:";
@@ -28,9 +29,9 @@ export const connectThroughSentinel = (config: Config): ConnectRedis => {
     });
 };
 
-export async function redisAnswer<T>(work: Promise<T>): Promise<T> {
+export async function redisAnswer<T>(op: string, work: () => Promise<T>): Promise<T> {
   try {
-    return await work;
+    return await timeRedis(op, work);
   } catch (error) {
     throw new Unavailable(`Redis: ${String(error)}`, { cause: error });
   }
@@ -73,7 +74,7 @@ export class RedisSubscriptions {
   async listen(channel: string, handler: Handler): Promise<void> {
     this.handlers.set(channel, handler);
     try {
-      await redisAnswer(this.redis.subscribe(channel));
+      await redisAnswer("subscribe", () => this.redis.subscribe(channel));
     } catch (error) {
       this.handlers.delete(channel);
       throw error;

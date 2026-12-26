@@ -14,6 +14,7 @@ import { CloseCode } from "../domain/closeCodes.js";
 import { flushOf } from "../domain/messages.js";
 import { Refusal } from "../domain/refusal.js";
 import { ageOf, isLarge, retryDelay, SOFT_LIMIT_BYTES } from "../domain/snapshotPolicy.js";
+import { snapshotFailures } from "../metrics.js";
 import { type Context, end, FROM_ELSEWHERE, type Rooms, sessionOf, tell } from "./rooms.js";
 
 export interface StoreIntervals {
@@ -152,6 +153,7 @@ export class PersistenceExtension implements Extension<Context> {
   }
 
   private failed(document: Document, error: unknown) {
+    snapshotFailures.add(1);
     const { name } = document;
     const count = (this.failures.get(name)?.count ?? 0) + 1;
     this.logger.error({ documentId: name, count, error: String(error) }, "could not save");
@@ -190,7 +192,7 @@ export class PersistenceExtension implements Extension<Context> {
       for (const it of open) {
         const id = oldest.get(it.name);
         if (!id || ageOf(id, Date.now()) < maxAgeMs) continue;
-        this.snapshots.foundUnsaved(it);
+        this.snapshots.foundUnsaved(it, id);
         this.saveSoon(it);
       }
     } catch (error) {

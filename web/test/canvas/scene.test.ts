@@ -8,7 +8,7 @@ import { add, openCanvas } from "./canvas";
 function scene() {
   const canvas = openCanvas();
   canvas.tell({ type: "synced" });
-  const graph = new SceneGraph(canvas.session.view, { get: () => null });
+  const graph = new SceneGraph(canvas.session.view, { get: () => null }, { isReady: () => true });
   canvas.session.view.subscribe((ids) => graph.invalidate(ids));
   graph.showPage(canvas.editor.getState().pageId);
   const box = (id: string) => {

@@ -307,7 +307,7 @@ RFC-0001 leaves thumbnails and exports open: rendering from the JSON projection 
 - Chromium runs headless with WebGL in software (`--use-angle=swiftshader`). Each canvas gets a new page, so nothing of one can end up in the picture of another. Two are drawn at the same time per pod, 20 wait, and each may take 30 s.
 - The page cannot reach the network: the service answers every request it makes, with its own files, the snapshot, and the pictures in `assetUrls`. Those must be at `S3_ENDPOINT`.
 - It has no credentials and stores nothing, so it asks for no token. A NetworkPolicy lets only the Worker in. Chromium runs without its own sandbox, which containers do not allow.
-- The image is Node on Debian with only headless Chromium, instead of the image of Playwright, which has three browsers and is a few times larger. `canvas-render/fonts.conf` says which fonts the font names of the editor become.
+- The image is Node on Debian with only headless Chromium, instead of the image of Playwright, which has three browsers and is a few times larger. The fonts come with the web app. Those in the image are for scripts that the web app’s fonts lack; `canvas-render/fonts.conf` says which one to use.
 
 ### API of canvas-render
 
@@ -444,6 +444,6 @@ public interface AuditApi           { void record(UUID workspaceId, String actio
 - [x] Thumbnails and exports are made by `canvas-render`, a new Node service (decided 26 Dec 2026), not in the browsers of users.
 - [x] Should push notifications include message text, or only “New message in #channel”? Only the latter (2026-12-26).
 - [ ] A notification keeps the first 200 characters of a message, also after that message was edited or deleted. Should it follow the message?
-- [ ] Text in exports is in the fonts of `canvas-render`. The editor uses those of each computer, so lines can break at another place. Should the web app bring its own fonts, so that everyone sees the same?
+- [x] Should the web app bring its own fonts, so that everyone sees the same as in an export? Yes (2026-12-26).
 - [ ] Is 90 days of notification history right?
 - [ ] Add `DocumentShared` to the canvas events in the shared contracts doc (needed for `DOC_SHARED` notifications).

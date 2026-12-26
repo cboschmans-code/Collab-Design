@@ -31,7 +31,7 @@ export class World {
     return pod;
   }
 
-  /** A pod in a process of its own, to kill. */
+  /** A pod in a process of its own, to kill, or to see its telemetry. */
   async process(options: PodOptions = {}): Promise<{ port: number; kill(): void }> {
     const { config = {}, intervals = {}, redis = inject("redis") } = options;
     const pod = { canvasUrl: this.canvas.url, options: { config, intervals, redis } };

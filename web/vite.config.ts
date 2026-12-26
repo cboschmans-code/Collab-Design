@@ -18,7 +18,10 @@ export default defineConfig({
       // By src/app/serviceWorker.ts, which also offers new versions.
       injectRegister: false,
       // config.json differs per environment, so it is never cached.
-      injectManifest: { globPatterns: ["**/*.{js,css,html,svg}"] },
+      // Of the fonts only the part for Latin. The browser keeps the others once they are used.
+      injectManifest: {
+        globPatterns: ["**/*.{js,css,html,svg}", "**/*-latin-wght-normal-*.woff2"],
+      },
       manifest: {
         name: "Collab",
         short_name: "Collab",

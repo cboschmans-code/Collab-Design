@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { loadConfig } from "../src/config.js";
-import { environment } from "./support/pods.js";
+import { environment } from "./support/environment.js";
 
 test("reads the addresses of all Sentinels", () => {
   const config = loadConfig({

@@ -49,3 +49,6 @@ collab-sync:
     SYNC_CLIENT_ID: canvas-sync
     REDIS_SENTINELS: collab-redis-sentinel:26379
     REDIS_MASTER: collab
+    # The alerts need these metrics.
+    COLLAB_OTLP_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

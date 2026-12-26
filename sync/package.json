@@ -12,11 +12,16 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "load": "tsx load/main.ts",
     "trial": "tsx trial/main.ts"
   },
   "dependencies": {
     "@collab/canvas-model": "workspace:*",
     "@hocuspocus/server": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/exporter-prometheus": "catalog:",
+    "@opentelemetry/instrumentation-undici": "catalog:",
+    "@opentelemetry/sdk-node": "catalog:",
     "ioredis": "catalog:",
     "jose": "catalog:",
     "opossum": "catalog:",
@@ -32,9 +37,12 @@
     "@types/node": "catalog:",
     "@types/opossum": "catalog:",
     "@types/ws": "catalog:",
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
     "testcontainers": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yaml": "catalog:"
   }
 }

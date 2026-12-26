@@ -250,7 +250,7 @@ test("gives a seat to a limited number of editors and viewers", async () => {
 
   const third = await world.open(here, id, "VIEW");
   await eventually(() => expect(third.refusals[0]).toBe("limit.viewers"));
-  expect(third.closes[0]).toBe(4403);
+  await eventually(() => expect(third.closes[0]).toBe(4403));
   third.destroy();
 
   ada.destroy();

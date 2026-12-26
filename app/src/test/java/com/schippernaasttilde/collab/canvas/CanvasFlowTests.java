@@ -11,6 +11,7 @@ import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.application.port.in.RetainCanvas;
 import com.schippernaasttilde.collab.worker.WorkerInstance;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -391,6 +393,52 @@ class CanvasFlowTests {
     assertThat(loaded.response().headers().firstValue("X-Workspace-Id"))
         .contains(workspace.toString());
     assertThat(snapshots.latest(id).orElseThrow().projectionJson()).contains("Budget");
+  }
+
+  /** The requests come from the contract test of canvas sync, byte for byte. */
+  @Test
+  void answersWhatSyncReallySends() throws IOException {
+    var id = id(create(ada, "Plan"));
+    var ids =
+        Map.of(
+            "11111111-1111-4111-8111-111111111111", id,
+            "33333333-3333-4333-8333-333333333333", ada,
+            "44444444-4444-4444-8444-444444444444", owner,
+            "55555555-5555-4555-8555-555555555555", outsider);
+    List<Map<String, Object>> recorded;
+    try (var file = getClass().getResourceAsStream("/recordings/canvas-internal.json")) {
+      recorded = JsonPath.parse(file).read("$[*]");
+    }
+    assertThat(recorded).hasSizeGreaterThan(8);
+    var answers = new ArrayList<Answer>();
+    for (var it : recorded) {
+      // One byte per character, so that the state survives. The ids are all as long.
+      var path = (String) it.get("path");
+      var body =
+          new String(
+              Base64.getDecoder().decode((String) it.get("body")), StandardCharsets.ISO_8859_1);
+      for (var each : ids.entrySet()) {
+        path = path.replace(each.getKey(), each.getValue().toString());
+        body = body.replace(each.getKey(), each.getValue().toString());
+      }
+      var bytes = body.isEmpty() ? null : body.getBytes(StandardCharsets.ISO_8859_1);
+      var type = (String) it.get("contentType");
+      var answer = send((String) it.get("method"), serviceToken(), path, type, bytes);
+      answers.add(ok(answer, (Integer) it.get("status")));
+    }
+    assertThat(answers.getFirst().<String>read("$.access")).isEqualTo("EDIT");
+    assertThat(snapshotCount(id)).isEqualTo(2);
+    assertThat(
+            jdbc.sql(
+                    """
+                    select projection is not null from canvas.snapshots
+                    where document_id = ? and editor_ids = array[?] order by version
+                    """)
+                .params(id, ada)
+                .query(Boolean.class)
+                .list())
+        .as("the first projection was accepted, the second left out")
+        .containsExactly(true, false);
   }
 
   @Test

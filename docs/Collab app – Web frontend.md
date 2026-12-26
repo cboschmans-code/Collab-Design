@@ -170,7 +170,7 @@ features/canvas/
 
 - `SceneGraph` uses `observeDeep` on `nodes` and batches changes per animation frame: create, update or destroy only the affected Pixi objects; re-sort a parent’s children only when a `z` changed.
 - Frames are Pixi containers with an optional mask (`clipContent`); children are placed in their frame’s container by `parentId`.
-- Text uses Pixi `Text` (bitmap fonts later if needed); while being edited it is hidden and a `textarea` bound to the node’s `Y.Text` (`overlay/textBinding.ts`) takes its place, so IME, selection and accessibility work. The fonts are those of the computer (`Sans`, `Serif`, `Mono`), so a text can wrap differently on another one.
+- Text uses Pixi `Text` (bitmap fonts later if needed); while being edited it is hidden and a `textarea` bound to the node’s `Y.Text` (`overlay/textBinding.ts`) takes its place, so IME, selection and accessibility work. The fonts are our own: Noto Sans, Noto Serif and Noto Sans Mono, from `@fontsource-variable`, so that lines break at the same place for everyone and in exports. They are split by script and only loaded for the texts that need them (Latin is about 35 KB per font). A text waits for its font (`scene/fonts.ts`). Letters keep their exact width (`scene/preciseText.ts`), because some browsers round it to whole pixels. Scripts that these fonts lack, such as Chinese, come from the computer, and can still wrap differently. The rest of the app uses the font of the system.
 - Images load through `/api/v1/assets/{id}/thumbnail?size=1024&redirect=false` at normal zoom and the original over 200% zoom, cached as Pixi textures.
 - Connectors recompute their path when either end’s node moves (an orthogonal router in `canvas-model`, shared with the render page).
 - Culling: only objects intersecting the viewport (plus a margin) are visible. Target: 60 fps panning with 2,000 nodes on a page on a 2022 office laptop.
@@ -222,7 +222,7 @@ The banner also tells when the connection is gone. Editing goes on then: the edi
 
 ## PWA and web push
 
-- `vite-plugin-pwa` with `injectManifest`: precache the app shell and hashed assets; API and WebSocket traffic is never cached. Manifest: name, icons, `display: standalone`, theme colour.
+- `vite-plugin-pwa` with `injectManifest`: precache the app shell and hashed assets (of the canvas fonts only the Latin part); API and WebSocket traffic is never cached. Manifest: name, icons, `display: standalone`, theme colour.
 - Updates: the new service worker waits; the app shows “A new version is available – Reload”. Version skew with canvas sync (`4426`) forces it.
 - Push opt-in lives in Settings → Notifications (never prompted on first load): request permission, fetch `GET /notifications/vapid-public-key`, `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`, then `POST /notifications/push-subscriptions`. Turning it off unsubscribes and calls `DELETE`. Every visit posts an existing subscription again, because the browser may have renewed it.
 - The service worker’s `push` handler shows `{ title, body }` with `tag = link` (collapses repeats) and `data.link`; `notificationclick` focuses an open tab and navigates to the link, or opens a new window.

@@ -98,3 +98,58 @@ groups:
           description: >-
             The next run tries again, but until one succeeds, content stays longer than the promised 30
             days. The log of the worker says why, at "Retention of".
+
+  # The targets are from RFC-0001.
+  - name: collab-sync
+    rules:
+      - alert: CollabCanvasNotSaved
+        expr: max(sync_oldest_unsnapshotted_seconds) > 60
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Edits of a canvas are not in a snapshot after a minute
+          description: >-
+            Nothing is lost: the edits are in Redis, which keeps them for 7 days. But the oldest is
+            {{ $value | humanizeDuration }} old, and until it is stored, versions, exports, search and
+            thumbnails do not have it. Check whether canvas sync reaches the app. Its log says why, at
+            "could not save".
+
+      - alert: CollabCanvasSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(sync_relay_latency_seconds_bucket[10m]))) > 0.3
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Edits of a canvas reach other pods slowly
+          description: >-
+            95% should take less than 300 ms, and now it is {{ $value | humanizeDuration }}. Check the
+            CPU of the sync pods and the latency of Redis (sync_redis_seconds). More pods help when
+            the CPU is the cause.
+
+      - alert: CollabCanvasPodsApart
+        expr: sum(increase(sync_relay_probe_failures_total[10m])) > 5
+        labels: { severity: critical }
+        annotations:
+          summary: Canvas sync pods do not hear each other
+          description: >-
+            People on the same canvas may not see the edits of others until they reload. Check the
+            Redis connections of the sync pods, and restart them one by one if those look fine.
+
+      - alert: CollabCanvasWithoutProjection
+        expr: sum(increase(sync_projection_failures_total[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: A canvas was stored without its projection
+          description: >-
+            The canvas itself is safe, but search does not find its latest text. This is a fault in our
+            code: the log of canvas sync has the documentId, at "could not build the projection".
+
+      - alert: CollabCanvasMetricsMissing
+        expr: absent(sync_documents_loaded)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Canvas sync does not report
+          description: >-
+            The other alerts about canvases cannot fire. Check that canvas sync runs, and that
+            COLLAB_OTLP_ENABLED is true for it.

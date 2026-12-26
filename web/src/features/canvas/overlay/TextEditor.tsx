@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { useEditor, useEditorState, useView } from "../context";
 import type { CanvasStage } from "../scene/CanvasStage";
-import { DEFAULT_INK, FONT_FAMILIES } from "../scene/fonts";
+import { DEFAULT_INK, familyOf, weightOf } from "../scene/fonts";
+import { PRECISE } from "../scene/preciseText";
 import { bindText } from "./textBinding";
 
 /** A real text field on top of the drawn text, so that typing works as everywhere else. */
@@ -56,9 +57,10 @@ function Field({ stage, id }: { stage: CanvasStage; id: string }) {
         width: node.width,
         height: node.height,
         transform: `matrix(${matrix.join(",")})`,
-        fontFamily: FONT_FAMILIES[node.fontFamily],
+        fontFamily: familyOf(node),
         fontSize: node.fontSize,
-        fontWeight: node.fontWeight,
+        fontWeight: weightOf(node),
+        textRendering: PRECISE,
         lineHeight: node.lineHeight,
         textAlign: node.align,
         color: node.style.fill ?? DEFAULT_INK,

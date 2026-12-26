@@ -8,6 +8,7 @@ import {
 import { Container, Graphics, Text, type Texture } from "pixi.js";
 import { pageBox } from "../interaction/hitTest";
 import type { DocumentView } from "../session/DocumentView";
+import type { TextFonts } from "./fonts";
 import { type Body, createBody, drawBody, drawMask, place } from "./renderers";
 
 interface Item {
@@ -33,6 +34,7 @@ export class SceneGraph {
   readonly root = new Container();
   readonly #view: DocumentView;
   readonly #textures: Textures;
+  readonly #fonts: TextFonts;
   readonly #items = new Map<string, Item>();
   readonly #dirty = new Set<string>();
   #pageId: string | null = null;
@@ -41,9 +43,10 @@ export class SceneGraph {
   #preview: ReadonlyMap<string, NodeChanges> = new Map();
   #editing: string | null = null;
 
-  constructor(view: DocumentView, textures: Textures) {
+  constructor(view: DocumentView, textures: Textures, fonts: TextFonts) {
     this.#view = view;
     this.#textures = textures;
+    this.#fonts = fonts;
   }
 
   /** A node as it looks now, during a drag as well. */
@@ -151,6 +154,7 @@ export class SceneGraph {
     drawBody(item.body, node, {
       path: node.type === "connector" ? connectorPath(node, this.node) : null,
       texture: node.type === "image" ? this.#textures.get(node.assetId, zoom) : null,
+      fonts: this.#fonts,
     });
     if (item.inside) this.#clip(item, node);
   }

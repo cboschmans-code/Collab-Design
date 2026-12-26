@@ -6,7 +6,7 @@ Dec 21, 2026
 
 Canvas sync is the Node.js service from RFC-0001: it relays Yjs updates and awareness between browsers, makes every update durable in Redis before relaying it, and hands snapshots and JSON projections to the Canvas module. It holds no business rules; the Canvas module decides access and stores everything. This doc follows RFC-0001 and fills in the parts a builder needs; where the RFC is still open, the choice made here is marked **Proposed – confirm**.
 
-Built on Dec 26, 2026, except telemetry (metrics, traces, alerts), the synthetic client for the relay latency, the load test, the contract test against `canvas-internal.yaml`, and the HPA.
+Built on Dec 26, 2026.
 
 ## Responsibilities
 
@@ -45,7 +45,7 @@ Built on Dec 26, 2026, except telemetry (metrics, traces, alerts), the synthetic
 | HTTP client | The `fetch` of Node (which is undici) with timeouts and retries, and `opossum` as circuit breaker |
 | WebSocket | `ws` |
 | Redis | `ioredis` |
-| Logging and telemetry | `pino` (JSON), `@opentelemetry/sdk-node` |
+| Logging and telemetry | `pino` (JSON), `@opentelemetry/sdk-node`, with `@opentelemetry/instrumentation-undici` for the calls to Canvas |
 | Tests | Vitest, Testcontainers for Node |
 
 ## Code structure
@@ -56,8 +56,10 @@ The same ports-and-adapters idea as the Spring modules, kept small:
 sync/
   src/
     main.ts                     # configuration from the environment, signals
+    start.ts                    # telemetry first, then the service
     service.ts                  # wiring
-    http.ts                     # WebSocket endpoint, /healthz, /readyz
+    http.ts                     # WebSocket endpoint, /healthz, /readyz, /metrics
+    telemetry.ts  metrics.ts    # OpenTelemetry, and every metric of the service
     domain/                     # pure logic, no I/O
       access.ts  closeCodes.ts  messages.ts  refusal.ts  session.ts  snapshotPolicy.ts
     application/
@@ -69,6 +71,7 @@ sync/
       redis.ts                  # connections and subscriptions
       redisUpdateLog.ts         # Redis streams
       redisRelay.ts             # between pods
+      relayProbe.ts             # times the relay
       redisControlBus.ts        # what Canvas and Auth publish
       redisSeats.ts             # editor and viewer counts
       joseTokenVerifier.ts
@@ -76,6 +79,7 @@ sync/
       accessExtension.ts  durabilityExtension.ts  presenceExtension.ts
       relayExtension.ts  persistenceExtension.ts  rooms.ts
   test/
+  load/                         # the load test
 packages/canvas-model/          # shared with web/: Yjs schema, helpers, projection builder
 ```
 
@@ -312,7 +316,9 @@ Layers are listed in stacking order. Unknown node types or malformed fields are 
 | `MAX_MESSAGE_BYTES` | `10485760` | 10 MB |
 | `MAX_LOADED_DOCUMENTS` | `400` | Readiness threshold |
 | `CANVAS_API_TIMEOUT_MS` | `3000` | Per call; snapshots `10000` |
+| `COLLAB_OTLP_ENABLED` | `false` | Whether telemetry is exported, as in the app. If not, `/metrics` shows the metrics |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | –, `canvas-sync` | Telemetry |
+| `OTEL_RESOURCE_ATTRIBUTES` | – | The chart sets `service.instance.id` to the name of the pod |
 
 ## Errors and resilience
 
@@ -329,8 +335,11 @@ OpenTelemetry metrics, traces and logs, as RFC-0001 requires:
 
 - `sync_connections{access}`, `sync_documents_loaded`, `sync_updates_total`, `sync_update_bytes` (histogram), `sync_readonly_drops_total`.
 - `sync_snapshot_seconds`, `sync_snapshot_failures_total`, `sync_snapshot_conflicts_total`, `sync_projection_failures_total`, `sync_oldest_unsnapshotted_seconds` (SLO under 60 s).
-- `sync_relay_latency_seconds`: measured by a synthetic client in each environment that edits a test document every 10 s and times the echo through another pod (SLO p95 under 300 ms).
-- `sync_canvas_api_seconds{call}`, `sync_redis_seconds{op}`, `sync_access_revocations_total`, `sync_revocation_latency_seconds`.
+- `sync_relay_latency_seconds` (SLO p95 under 300 ms): every pod logs and publishes a small update every 10 s, as it does with an edit, and times the answers of the other pods. This replaces the synthetic client of RFC-0001, which would need a user and a canvas in every environment. It is a round trip, but without the WebSocket to the browser. With one pod there is nothing to measure. `sync_relay_probe_failures_total` counts the times that Redis or another pod did not answer.
+- `sync_canvas_api_seconds{call,outcome}`, `sync_redis_seconds{op,outcome}`, `sync_access_revocations_total`, `sync_revocation_latency_seconds`.
+- These are the names in Prometheus. The unit is part of the name in the code (`sync.snapshot.seconds`), so that `/metrics` and the collector show the same.
+- Ids of users and documents are never labels, because each value is a time series of its own. They are in the logs.
+- The alerts are in `deploy/helm/collab-env/files/alerts.yaml`: edits not stored, a slow relay, pods that do not hear each other, a missing projection, and no metrics at all.
 - Logs: `documentId`, `userId`, `connectionId`, `traceId`; never document content.
 - Endpoints: `/healthz` (liveness), `/readyz` (Redis reachable, Canvas breaker closed, under document and memory limits), `/metrics` only if the OTLP exporter is off.
 
@@ -342,13 +351,35 @@ From the RFC-0001 test plan, made concrete:
 - **Integration (Testcontainers Redis, a stubbed Canvas API from `canvas-internal.yaml`):** connect, sync, edit, snapshot; view-only updates dropped; token expiry and refresh; permission revoked mid-session closes within 5 s; flag off closes with `4409` after a snapshot.
 - **Durability:** two sync processes, two clients; kill one process with `SIGKILL` mid-edit; the surviving data (Canvas snapshot plus stream replay) contains every acknowledged update. Run 100 times in CI nightly (`CRASH_ROUNDS=100`; 12 times in the normal tests).
 - **Convergence:** repeatable random test (`CONVERGE_ROUNDS`, 40 by default) with three clients applying random concurrent operations through two pods; all end with identical state and identical projections.
-- **Load (before Beta):** k6 with xk6-websockets or a Node harness: 500 open documents, 25 editors on the hottest one, 2 pods; record relay latency, load time, memory per document, snapshot cost (the RFC spike measurements).
-- **Contract:** recorded requests checked against `canvas-internal.yaml`, run in both the app and sync builds.
+- **Load (before Beta):** `pnpm --filter @collab/sync load`, a Node harness that starts the real service: 500 open documents, 25 editors on the hottest one, 2 pods. See “Load test” below.
+- **Telemetry:** the metrics on `/metrics`, and what a stand-in for the collector receives from a pod in a process of its own.
+- **Contract:** `test/contract.test.ts` checks what sync sends, and the answers of its stand-in for Canvas, against `canvas-internal.yaml`. It also compares the requests with `contracts/recordings/canvas-internal.json`. `CanvasFlowTests` in the app sends those same bytes to the real endpoints. After a change on purpose, record again with `UPDATE_RECORDINGS=1 pnpm --filter @collab/sync exec vitest run contract`.
+
+### Load test
+
+Dec 26, 2026, on one computer with 8 cores, which also ran Redis and everyone who edits. Canvas was a stand-in. One person edits each of the other 499 canvases, and one looks on. Times are p50 / p95 / p99 in ms.
+
+| | 25 editors | 25 editors and 100 viewers |
+| --- | --- | --- |
+| Connections | 1,023 | 1,123 |
+| An edit reaches the others | 1.4 / 46 / 337 | 20 / 96 / 439 |
+| An edit is confirmed | 0.9 / 24 / 280 | 22 / 81 / 477 |
+| A cursor reaches the others | 1.0 / 17 / 125 | 18 / 64 / 332 |
+| Opening a canvas, all 500 at once | 2,879 / 5,642 / 5,940 | 3,867 / 5,411 / 5,953 |
+| CPU per pod | 0.7 core | 0.9 core |
+| Memory per pod | 1.6 GB for 375 documents | 1.6 GB for 372 documents |
+| Oldest edit not in a snapshot | 32 s | 30 s |
+
+- Both targets are met: p95 under 300 ms, and every edit in a snapshot within 60 s. Nobody lost the connection.
+- With 100 viewers this computer is nearly full. In an earlier run the simulated people themselves were too slow, and p95 was above 300 ms. Repeat it on the real cluster before Beta, with the people on other machines.
+- Two pods hold 500 canvases with little to spare: memory comes close to the 2 GiB limit, and one core is the most that a pod can use.
 
 ## Build and deploy
 
 - Image: multi-stage Dockerfile, `node:24-slim` base, non-root user, `pnpm deploy --prod` output only.
-- Helm chart `deploy/helm/collab-sync`: Deployment (min 2 replicas from Beta), Service, PodDisruptionBudget (`maxUnavailable: 1`), HPA on `sync_connections` (target 1,000 per pod) and CPU 70%, topology spread across nodes (and zones on AKS).
+- Helm chart `deploy/helm/collab-sync`: Deployment (min 2 replicas from Beta), Service, PodDisruptionBudget (`maxUnavailable: 1`), and a preference to spread pods over nodes and zones.
+- The HPA is off until `autoscaling.enabled`: 2 to 6 pods, at 70% CPU of the requested core. `autoscaling.connections` adds the target of 1,000 `sync_connections` per pod, but needs a metrics adapter in the cluster. It removes at most one pod per 5 minutes, after 15 quiet minutes, because everyone on that pod has to connect again.
+- The HPA does not see memory. `MAX_LOADED_DOCUMENTS` makes a full pod not ready, and with many quiet canvases that happens before CPU or connections ask for another pod. Watch `sync_documents_loaded`.
 - Ingress: route `/ws/canvas` to the service, WebSocket upgrade allowed, idle timeout 120 s.
 - Feature flag: the web app only connects when `collaborationEnabled` is true for the workspace (RFC-0001 `canvas-collaboration`).
 

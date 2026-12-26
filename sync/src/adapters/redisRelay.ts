@@ -1,8 +1,8 @@
 import type { Redis } from "ioredis";
-import { PREFIX, type RedisSubscriptions } from "./redis.js";
+import { PREFIX, redisAnswer, type RedisSubscriptions } from "./redis.js";
 
 /** What a message between pods is about. It comes after the id of the pod that sent it. */
-export const Frame = { Update: 0, Awareness: 1, AskAwareness: 2, Stateless: 3 } as const;
+export const Frame = { Update: 0, Awareness: 1, AskAwareness: 2, Stateless: 3, Echo: 4 } as const;
 export type Frame = (typeof Frame)[keyof typeof Frame];
 
 const POD_ID_BYTES = 8;
@@ -32,10 +32,20 @@ export class RedisRelay {
   }
 
   listen(documentId: string, handler: (kind: number, body: Buffer) => void): Promise<void> {
-    return this.subscriptions.listen(fanChannel(documentId), (message) => {
-      if (message.subarray(0, POD_ID_BYTES).equals(this.podId)) return;
-      handler(message[POD_ID_BYTES] ?? -1, message.subarray(POD_ID_BYTES + 1));
-    });
+    return this.subscriptions.listen(fanChannel(documentId), this.fromOthers(handler));
+  }
+
+  /** For what a pod listens to from its start, also when Redis is not there yet. */
+  always(documentId: string, handler: (kind: number, body: Buffer) => void): void {
+    this.subscriptions.always(fanChannel(documentId), this.fromOthers(handler));
+  }
+
+  /** How many pods listen, with this one. */
+  async listeners(documentId: string): Promise<number> {
+    const answer = await redisAnswer("numsub", () =>
+      this.redis.pubsub("NUMSUB", fanChannel(documentId)),
+    );
+    return Number(answer[1]);
   }
 
   forget(documentId: string): Promise<void> {
@@ -44,5 +54,12 @@ export class RedisRelay {
 
   whenBack(callback: () => void): void {
     this.subscriptions.whenBack(callback);
+  }
+
+  private fromOthers(handler: (kind: number, body: Buffer) => void) {
+    return (message: Buffer) => {
+      if (message.subarray(0, POD_ID_BYTES).equals(this.podId)) return;
+      handler(message[POD_ID_BYTES] ?? -1, message.subarray(POD_ID_BYTES + 1));
+    };
   }
 }

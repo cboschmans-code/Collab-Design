@@ -45,6 +45,7 @@ collab/
       shared/                        # shared kernel: ids, time, problem details, security helpers
     src/test/java/.../ModularityTests.java
   contracts/                         # Avro schemas (.avsc), OpenAPI specs, generated Java classes
+    recordings/                      # requests of sync to the app, checked by the tests of both
   sync/                              # Node canvas sync service (TypeScript)
   canvas-render/                     # Node service that draws thumbnails and exports (TypeScript)
   web/                               # React + TypeScript frontend (Vite)
@@ -415,7 +416,8 @@ Configuration comes from environment variables, set by Helm values, ConfigMaps a
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Keycloak realm URL | app (Auth) |
 | `JWT_SIGNING_KEYS` | mounted JWK set (Secret) | app (Auth) |
 | `AUTH_JWKS_URL`, `AUTH_TOKEN_URL`, `SYNC_CLIENT_ID`, `SYNC_CLIENT_SECRET` | `http://collab-app:8080/api/v1/auth/.well-known/jwks.json` | sync |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4317` | app, sync |
+| `COLLAB_OTLP_ENABLED` | `true`; nothing is exported by default | app, sync |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4318` (OTLP over HTTP) | app, sync |
 
 ## Planning assumptions (Proposed – confirm)
 

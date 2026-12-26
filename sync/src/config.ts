@@ -12,6 +12,9 @@ const sentinels = z.string().transform((value, context) =>
 );
 
 const schema = z.object({
+  /** Whether telemetry goes to the collector. Its address is in OTEL_EXPORTER_OTLP_ENDPOINT. */
+  COLLAB_OTLP_ENABLED: z.stringbool().default(false),
+  OTEL_SERVICE_NAME: z.string().min(1).default("canvas-sync"),
   PORT: z.coerce.number().int().min(0).default(8080),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
   /** Access tokens carry this address, followed by /api/v1/auth, as their issuer. */

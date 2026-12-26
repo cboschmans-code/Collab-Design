@@ -25,10 +25,15 @@ interface Stored {
 export class FakeCanvas {
   readonly documents = new Map<string, Stored>();
   readonly requests: string[] = [];
+  /** Everything that was asked and answered, for the contract test. */
+  readonly exchanges: Exchange[] = [];
+  readonly traces = new Set<string>();
   /** Answers everything with a 503. */
   down = false;
   url = "";
   private readonly server = createServer((request, response) => {
+    const { traceparent } = request.headers;
+    if (typeof traceparent === "string") this.traces.add(traceparent.split("-")[1] ?? "");
     this.answer(request).then(
       ({ status, body = "", headers = {} }) => response.writeHead(status, headers).end(body),
       (error: unknown) => response.writeHead(500).end(String(error)),
@@ -50,8 +55,11 @@ export class FakeCanvas {
     this.server.closeAllConnections();
   }
 
-  add(access: Record<string, "EDIT" | "VIEW"> = {}, workspaceId: string = randomUUID()): string {
-    const id = randomUUID();
+  add(
+    access: Record<string, "EDIT" | "VIEW"> = {},
+    workspaceId: string = randomUUID(),
+    id: string = randomUUID(),
+  ): string {
     this.documents.set(id, {
       workspaceId,
       version: 0,
@@ -97,6 +105,13 @@ export class FakeCanvas {
     const { method = "", url = "" } = request;
     const body = await buffer(request);
     this.requests.push(`${method} ${url}`);
+    const answer = await this.decide(request, url, body);
+    const contentType = request.headers["content-type"] ?? null;
+    this.exchanges.push({ method, path: url, contentType, body, answer });
+    return answer;
+  }
+
+  private async decide(request: IncomingMessage, url: string, body: Buffer): Promise<Answer> {
     if (this.down) return { status: 503 };
     if (url === "/jwks") {
       const key = { ...(await exportJWK(this.keys.publicKey)), kid: "test", alg: "ES256" };
@@ -145,7 +160,12 @@ export class FakeCanvas {
     const known = document.versionsByStreamId.get(meta.streamId);
     if (known !== undefined) return json(201, { snapshotVersion: known });
     if (meta.baseVersion !== document.version) {
-      return json(409, { code: "CONFLICT", currentVersion: document.version });
+      const problem = { title: "Conflict", status: 409, code: "STALE_BASE_VERSION" };
+      return {
+        status: 409,
+        body: JSON.stringify({ ...problem, currentVersion: document.version }),
+        headers: { "Content-Type": "application/problem+json" },
+      };
     }
     document.version++;
     document.state = Buffer.from((await state?.arrayBuffer()) ?? new ArrayBuffer());
@@ -167,6 +187,14 @@ interface TokenOptions {
   name: string;
   seconds: number;
   issuer: string;
+}
+
+export interface Exchange {
+  method: string;
+  path: string;
+  contentType: string | null;
+  body: Buffer;
+  answer: Answer;
 }
 
 interface Answer {

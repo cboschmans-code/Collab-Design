@@ -3,6 +3,7 @@ import type { Box, PlainPage } from "@collab/canvas-model";
 import "pixi.js/unsafe-eval";
 import { Application } from "pixi.js";
 import { isShown } from "@/features/canvas/interaction/hitTest";
+import { loadFonts } from "@/features/canvas/scene/fonts";
 import { SceneGraph } from "@/features/canvas/scene/SceneGraph";
 import type { DocumentView } from "@/features/canvas/session/DocumentView";
 import type { RenderJob } from "./job";
@@ -31,7 +32,8 @@ export async function drawPage(
   let wasLost = false;
   app.canvas.addEventListener("webglcontextlost", () => (wasLost = true));
   const pictures = new Pictures();
-  const scene = new SceneGraph(view, pictures);
+  const scene = new SceneGraph(view, pictures, { isReady: () => true });
+  await loadFonts(view.tree(page.id).all);
   app.stage.addChild(scene.root);
   scene.showPage(page.id);
   scene.update(1);

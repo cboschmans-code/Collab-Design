@@ -9,6 +9,7 @@ import {
   type StoredState,
   Unavailable,
 } from "../application/ports.js";
+import { timeCanvas } from "../metrics.js";
 
 const RETRIES = 2;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
@@ -34,6 +35,7 @@ export interface CanvasApiOptions {
 }
 
 interface Call {
+  name: "access" | "access-batch" | "load" | "store";
   path: string;
   init?: RequestInit;
   timeoutMs?: number;
@@ -66,7 +68,7 @@ export class HttpCanvasApi implements CanvasApi {
   }
 
   async resolveAccess(documentId: string, userId: string) {
-    const answer = await this.json(`/${documentId}/access`, { userId });
+    const answer = await this.json("access", `/${documentId}/access`, { userId });
     const { workspaceId, ...rest } = decision.parse(await answer.json());
     return { ...rest, workspaceId: workspaceId ?? null };
   }
@@ -75,7 +77,10 @@ export class HttpCanvasApi implements CanvasApi {
     const found = new Map<string, z.infer<typeof level>>();
     for (let start = 0; start < userIds.length; start += BATCH) {
       const some = userIds.slice(start, start + BATCH);
-      const answer = await this.json("/access-batch", { documentId, userIds: some });
+      const answer = await this.json("access-batch", "/access-batch", {
+        documentId,
+        userIds: some,
+      });
       const levels = z.record(z.string(), level).parse(await answer.json());
       for (const it of some) found.set(it, levels[it] ?? "NONE");
     }
@@ -84,6 +89,7 @@ export class HttpCanvasApi implements CanvasApi {
 
   async loadState(documentId: string): Promise<StoredState> {
     const answer = await this.call({
+      name: "load",
       path: `/${documentId}/state`,
       timeoutMs: SNAPSHOT_TIMEOUT_MS,
     });
@@ -107,6 +113,7 @@ export class HttpCanvasApi implements CanvasApi {
     }
     form.set("meta", new Blob([JSON.stringify(meta)], { type: "application/json" }));
     const answer = await this.call({
+      name: "store",
       path: `/${documentId}/snapshots`,
       init: { method: "POST", body: form },
       timeoutMs: SNAPSHOT_TIMEOUT_MS,
@@ -125,8 +132,9 @@ export class HttpCanvasApi implements CanvasApi {
     return stored.parse(await answer.json()).snapshotVersion;
   }
 
-  private async json(path: string, content: unknown): Promise<Response> {
+  private async json(name: Call["name"], path: string, content: unknown): Promise<Response> {
     const answer = await this.call({
+      name,
       path,
       init: {
         method: "POST",
@@ -140,7 +148,7 @@ export class HttpCanvasApi implements CanvasApi {
 
   private async call(call: Call): Promise<Response> {
     try {
-      return await this.breaker.fire(call);
+      return await timeCanvas(call.name, () => this.breaker.fire(call));
     } catch (error) {
       throw new Unavailable(`Canvas: ${String(error)}`, { cause: error });
     }

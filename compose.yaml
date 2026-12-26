@@ -96,6 +96,8 @@ services:
       AUTH_TOKEN_URL: http://app:8080/api/v1/auth/token
       SYNC_CLIENT_ID: canvas-sync
       SYNC_CLIENT_SECRET: collab-dev-secret
+      COLLAB_OTLP_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       REDIS_SENTINELS: redis-sentinel:26379
       REDIS_MASTER: collab
       REDIS_PASSWORD: collab

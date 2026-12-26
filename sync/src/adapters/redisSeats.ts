@@ -36,12 +36,14 @@ export class RedisSeats implements Seats {
   async take(holder: SeatHolder, max: number): Promise<boolean> {
     const always = Number.isFinite(max) ? 0 : 1;
     const limit = always ? 0 : max;
-    const taken = this.script.takeSeat(keyOf(holder), holder.id, HELD_MS, always, limit);
-    return (await redisAnswer(taken)) === 1;
+    const taken = await redisAnswer("take-seat", () =>
+      this.script.takeSeat(keyOf(holder), holder.id, HELD_MS, always, limit),
+    );
+    return taken === 1;
   }
 
   async release(holder: SeatHolder): Promise<void> {
-    await redisAnswer(this.redis.zrem(keyOf(holder), holder.id));
+    await redisAnswer("release-seat", () => this.redis.zrem(keyOf(holder), holder.id));
   }
 
   async renew(holders: SeatHolder[]): Promise<void> {

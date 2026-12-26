@@ -1,6 +1,7 @@
 import type { PlainNode, Point } from "@collab/canvas-model";
 import { Container, Graphics, Matrix, Text, type Texture } from "pixi.js";
-import { DEFAULT_INK, FONT_FAMILIES } from "./fonts";
+import { DEFAULT_INK, familyOf, type TextFonts, type TextNode, weightOf } from "./fonts";
+import { makeTextPrecise } from "./preciseText";
 
 const MISSING = "#e2e8f0";
 const ARROW = 10;
@@ -14,10 +15,15 @@ export const createBody = (node: PlainNode): Body =>
 export function drawBody(
   body: Body,
   node: PlainNode,
-  { path, texture }: { path: readonly Point[] | null; texture: Texture | null },
+  {
+    path,
+    texture,
+    fonts,
+  }: { path: readonly Point[] | null; texture: Texture | null; fonts: TextFonts },
 ) {
   if (body instanceof Text) {
-    if (node.type === "text") drawText(body, node);
+    // Until its font is there, it stays as it was.
+    if (node.type === "text" && fonts.isReady(node)) drawText(body, node);
     return;
   }
   body.clear();
@@ -121,15 +127,16 @@ function arrow(
 
 const SIDES = { left: 0, center: 0.5, right: 1 };
 
-function drawText(text: Text, node: Extract<PlainNode, { type: "text" }>) {
+function drawText(text: Text, node: TextNode) {
+  makeTextPrecise();
   const side = SIDES[node.align];
   text.text = node.text;
   text.anchor.set(side, 0);
   text.position.set(node.width * side, 0);
   text.style = {
-    fontFamily: FONT_FAMILIES[node.fontFamily] ?? "sans-serif",
+    fontFamily: familyOf(node),
     fontSize: node.fontSize,
-    fontWeight: String(Math.round(node.fontWeight / 100) * 100) as "400",
+    fontWeight: weightOf(node) as "400",
     fill: node.style.fill ?? DEFAULT_INK,
     align: node.align,
     lineHeight: node.fontSize * node.lineHeight,

@@ -18,6 +18,9 @@
   "dependencies": {
     "@collab/api-client": "workspace:*",
     "@collab/canvas-model": "workspace:*",
+    "@fontsource-variable/noto-sans": "catalog:",
+    "@fontsource-variable/noto-sans-mono": "catalog:",
+    "@fontsource-variable/noto-serif": "catalog:",
     "@hocuspocus/provider": "catalog:",
     "@hookform/resolvers": "catalog:",
     "@stomp/stompjs": "catalog:",

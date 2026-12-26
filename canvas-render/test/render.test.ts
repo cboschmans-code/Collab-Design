@@ -203,6 +203,42 @@ test("text, lines and arrows are drawn", async () => {
   expect(line.colours).toEqual({ line: "#1d4ed8" });
 });
 
+// The width of an H, in thousandths of the size of the font, and the empty space beside it.
+test.each([
+  ["Sans", 741, 98],
+  ["Mono", 600, 69],
+])("text is in our own font: %s", async (fontFamily, width, space) => {
+  const { snapshot } = canvas((add) => {
+    const text = "HHHHHHHHHH";
+    const node = { type: "text", text, fontFamily, fontSize: 100, width: 900, height: 140 };
+    add({ ...node, style: { fill: "#000000" } } as never);
+  });
+  const row = Object.fromEntries(
+    Array.from({ length: 900 }, (_, x) => [String(x), [MARGIN + x, MARGIN + 85]]),
+  ) as Record<string, [number, number]>;
+  const { width: end, colours } = await eyes.see(await png({ snapshot }), row);
+  const ink = Object.keys(colours).filter(
+    (x) => MARGIN + Number(x) < end && (colours[x] ?? "") < "#808080",
+  );
+  // A font of the computer is more than 10 off.
+  expect(Math.abs(Number(ink[0]) - space / 10)).toBeLessThan(4);
+  expect(Math.abs(Number(ink.at(-1)) - width + space / 10)).toBeLessThan(4);
+});
+
+// This is 200.6 wide. With letters of whole pixels it is 200, and then it would fit.
+test("lines break where they do in an editor", async () => {
+  const { snapshot } = canvas((add) => {
+    const text = "again and again. Ελληνικά,";
+    const node = { type: "text", text, fontFamily: "Sans", fontSize: 16, lineHeight: 1.4 };
+    add({ ...node, width: 200, height: 45, style: { fill: "#000000" } } as never);
+  });
+  const secondLine = Object.fromEntries(
+    Array.from({ length: 60 }, (_, x) => [String(x), [MARGIN + x, MARGIN + 34]]),
+  ) as Record<string, [number, number]>;
+  const { colours } = await eyes.see(await png({ snapshot }), secondLine);
+  expect(Object.values(colours).some((it) => it < "#808080")).toBe(true);
+});
+
 describe("pictures in a canvas", () => {
   const withPicture = (assetId = "a") =>
     canvas((add) => add({ type: "image", assetId, fit: "fill", style: {} } as never)).snapshot;

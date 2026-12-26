@@ -4,7 +4,20 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
+# Without autoscaling. From Beta on, at least 2.
 replicas: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  # Percent of the CPU request. Node uses one core for everything that matters here.
+  cpu: 70
+  # Connections per pod. Needs a metrics adapter that offers sync_connections of the pods, such as
+  # prometheus-adapter, and the monitoring backend is not chosen yet.
+  connections:
+    enabled: false
+    target: 1000
 
 # Environment variables without secrets; see "Configuration" in the canvas sync doc.
 env: {}
@@ -12,5 +25,6 @@ env: {}
 existingSecret: ""
 
 resources:
-  requests: { cpu: 250m, memory: 512Mi }
+  # The load test takes 0.7 core and 1.6 GB per pod, for 500 canvases on 2 pods.
+  requests: { cpu: "1", memory: 1Gi }
   limits: { memory: 2Gi }

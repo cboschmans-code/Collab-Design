@@ -98,3 +98,8 @@ jib {
 tasks.matching { it.name.startsWith("jib") }.configureEach {
     notCompatibleWithConfigurationCache("Jib reads the project while it runs")
 }
+
+// What canvas sync sends to the internal API, recorded by its contract test.
+tasks.processTestResources {
+    from(rootProject.file("contracts/recordings")) { into("recordings") }
+}

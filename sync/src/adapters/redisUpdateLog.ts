@@ -3,10 +3,13 @@ import type { LogEntry, UpdateLog } from "../application/ports.js";
 import { PREFIX, redisAnswer } from "./redis.js";
 import { fanChannel, Frame, frameHeader } from "./redisRelay.js";
 
+/** Stands for no document. RelayProbe logs updates to it. */
+export const PROBE_ID = "00000000-0000-0000-0000-000000000000";
+
 const STREAMS = `${PREFIX}canvas:stream:`;
 const keyOf = (documentId: string) => STREAMS + documentId;
 
-/** A safety net: RescueExtension stores what is left behind long before. */
+/** A safety net: PersistenceExtension stores what is left behind long before. */
 const TTL_MS = 7 * 24 * 60 * 60 * 1_000;
 
 /**
@@ -44,7 +47,7 @@ export class RedisUpdateLog implements UpdateLog {
   }
 
   async append(documentId: string, editorId: string, update: Uint8Array) {
-    const [id, entries] = await redisAnswer(
+    const [id, entries] = await redisAnswer("append", () =>
       this.script.appendUpdate(
         keyOf(documentId),
         Buffer.from(update.buffer, update.byteOffset, update.byteLength),
@@ -58,7 +61,9 @@ export class RedisUpdateLog implements UpdateLog {
   }
 
   async read(documentId: string): Promise<LogEntry[]> {
-    const entries = await redisAnswer(this.redis.xrangeBuffer(keyOf(documentId), "-", "+"));
+    const entries = await redisAnswer("read", () =>
+      this.redis.xrangeBuffer(keyOf(documentId), "-", "+"),
+    );
     return entries.map(([id, fields]) => {
       const entry: LogEntry = { id: id.toString(), update: Buffer.alloc(0), editorId: "" };
       for (let it = 0; it + 1 < fields.length; it += 2) {
@@ -73,7 +78,7 @@ export class RedisUpdateLog implements UpdateLog {
   async oldest(documentIds: string[]): Promise<Map<string, string | null>> {
     const work = this.redis.pipeline();
     for (const it of documentIds) work.xrange(keyOf(it), "-", "+", "COUNT", 1);
-    const answers = (await redisAnswer(work.exec())) ?? [];
+    const answers = (await redisAnswer("oldest", () => work.exec())) ?? [];
     const found = new Map<string, string | null>();
     documentIds.forEach((documentId, index) => {
       const [error, entries] = answers[index] ?? [];
@@ -90,20 +95,23 @@ export class RedisUpdateLog implements UpdateLog {
   async trimThrough(documentId: string, id: string): Promise<void> {
     const [ms = "0", sequence = "0"] = id.split("-");
     const next = `${ms}-${Number(sequence) + 1}`;
-    await redisAnswer(this.redis.xtrim(keyOf(documentId), "MINID", next));
+    await redisAnswer("trim", () => this.redis.xtrim(keyOf(documentId), "MINID", next));
   }
 
   async drop(documentId: string): Promise<void> {
-    await redisAnswer(this.redis.del(keyOf(documentId)));
+    await redisAnswer("drop", () => this.redis.del(keyOf(documentId)));
   }
 
   async *documents(): AsyncIterable<string> {
     let cursor = "0";
     do {
-      const [next, keys] = await redisAnswer(
+      const [next, keys] = await redisAnswer("scan", () =>
         this.redis.scan(cursor, "MATCH", `${STREAMS}*`, "COUNT", 500),
       );
-      for (const key of keys) yield key.slice(STREAMS.length);
+      for (const key of keys) {
+        const documentId = key.slice(STREAMS.length);
+        if (documentId !== PROBE_ID) yield documentId;
+      }
       cursor = next;
     } while (cursor !== "0");
   }
