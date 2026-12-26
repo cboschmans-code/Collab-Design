@@ -14,7 +14,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `canvas-render/` is built.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built. Texts are inline English until the languages at launch are decided.
-- There is no CI, because no Git host is chosen.
+- CI is in `.github/workflows/` for GitHub, and has not run there yet: there is no repository. It builds no images for a registry and deploys nothing.
 
 Update this file as parts are built.
 
@@ -184,6 +184,8 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - In `sync/`, load a document from the log first and the snapshot second. The other way round, an edit that is stored in between is in neither.
 - `sync/test/support/canvas.ts` stands in for the app. Change it together with `canvas-internal.yaml`; `contract.test.ts` checks it.
 - In `sync/` and `canvas-render/`, `start.ts` and `main.ts` may import nothing that leads to `metrics.ts`, except types. Metrics that are made before the telemetry starts are silently lost.
+- CI must also pass on a runner of a private repository: 2 CPUs and 8 GB. To try a change to `ci.yml` before pushing, run its commands in a fresh clone under `taskset -c 0,1`, with nothing else running, or `SearchTests` is slow.
+- Actions in `.github/workflows/` are pinned to a commit, with the version behind it. A new version of pnpm, Node or Java comes from the files of the repository, except `java-version`.
 - Never use ids of users or documents as metric labels. A new metric belongs in `metrics.ts` and in the doc of the service.
 - Telemetry of `web/` goes only through `shared/telemetry`. Do not add instrumentations of OpenTelemetry or messages of errors: they contain texts of users and signed addresses. The same goes for spans of downloads in `canvas-render`.
 - A new name or outcome in `measure()` becomes a series in Prometheus, so keep them few.

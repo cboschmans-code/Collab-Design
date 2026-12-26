@@ -1,0 +1,36 @@
+name: Nightly
+
+# Many more rounds of the tests that stop sync at random moments: see the Canvas sync doc.
+# GitHub runs schedules on the default branch only.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    name: Canvas sync, many rounds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @collab/sync...
+      - run: pnpm --filter @collab/sync... build
+      - run: pnpm --filter @collab/sync test
+        env:
+          CRASH_ROUNDS: 100
+          CONVERGE_ROUNDS: 400

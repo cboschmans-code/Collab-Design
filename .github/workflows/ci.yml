@@ -1,0 +1,126 @@
+name: CI
+
+# Every push to every branch. A pull request shows the results of its last push.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+# Actions are pinned to a commit, because a tag can be moved.
+jobs:
+  jvm:
+    name: App
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - run: ./gradlew build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: jvm-test-reports
+          path: "*/build/reports/tests"
+          retention-days: 7
+
+  node:
+    name: Node packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm --filter @collab/canvas-render exec playwright-core install --with-deps --only-shell chromium
+      - run: pnpm test
+
+  deploy:
+    name: Charts and alerts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: helm dependency build deploy/helm/collab-env
+      - run: helm lint deploy/helm/*
+      - run: helm template deploy/helm/collab-env --set ingress.host=collab.example.com > /dev/null
+      - name: Test the alerts
+        run: >
+          docker run --rm -v "$PWD/deploy/helm/collab-env/files:/files:ro"
+          --entrypoint promtool prom/prometheus:v3.17.0 test rules /files/alerts.test.yaml
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: docker build -t collab-app-base:local deploy/images/app-base
+      - run: ./gradlew :app:jibDockerBuild && ./gradlew --stop
+      - run: docker compose build
+      - name: Free the disk of what the builds left
+        run: docker builder prune --all --force
+      - name: Start the stack
+        run: |
+          docker compose up -d
+          for _ in {1..120}; do
+            starting=$(docker compose ps --format '{{.Health}}' | grep -c starting || true)
+            if [[ $starting == 0 ]] && curl -fso /dev/null http://localhost:8000/; then exit 0; fi
+            sleep 3
+          done
+          docker compose ps -a
+          exit 1
+      - run: pnpm install --frozen-lockfile --filter @collab/web...
+      - run: pnpm --filter @collab/web... build
+      - run: pnpm --filter @collab/web exec playwright install --with-deps --no-shell chromium
+      - run: pnpm --filter @collab/web e2e --workers=2
+      - name: Keep the logs
+        if: failure()
+        run: |
+          mkdir -p web/build/e2e
+          docker stats --no-stream > web/build/e2e/stats.txt
+          docker compose logs --no-color > web/build/e2e/stack.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-test-traces
+          path: web/build/e2e
+          retention-days: 7

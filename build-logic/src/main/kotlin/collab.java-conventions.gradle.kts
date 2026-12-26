@@ -36,6 +36,8 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // One JVM per test class at a time, on a quarter of the cores: some start containers.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceAtLeast(1)
+    // With few cores, one JVM keeps the Spring contexts of all test classes.
+    maxHeapSize = "1536m"
 }
 
 spotless {
