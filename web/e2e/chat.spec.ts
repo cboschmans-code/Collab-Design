@@ -1,16 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createChannel, createWorkspace, invite, messageOf, say, signIn, unique } from "./people";
-
-/** Ada and Grace in a new workspace with one channel, which both have open. */
-async function together(ada: Page, grace: Page) {
-  const workspace = unique("acme");
-  await createWorkspace(ada, workspace);
-  await invite(ada, workspace, "grace@example.com");
-  await createChannel(ada, "design", ["Grace"]);
-  await grace.goto(new URL(ada.url()).pathname);
-  await expect(grace.getByRole("heading", { name: "design" })).toBeVisible();
-  return workspace;
-}
+import { createChannel, createWorkspace, messageOf, say, signIn, together, unique } from "./people";
 
 async function authorization(page: Page) {
   return page.evaluate(async () => {

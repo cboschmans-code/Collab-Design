@@ -15,7 +15,8 @@ export default defineConfig({
       strategies: "injectManifest",
       srcDir: "src/sw",
       filename: "sw.ts",
-      registerType: "prompt",
+      // By src/app/serviceWorker.ts, which also offers new versions.
+      injectRegister: false,
       // config.json differs per environment, so it is never cached.
       injectManifest: { globPatterns: ["**/*.{js,css,html,svg}"] },
       manifest: {

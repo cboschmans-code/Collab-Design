@@ -7,5 +7,5 @@ import java.util.UUID;
 public interface AuditQueries {
 
   /** Newest first, starting after the given entry when there is one. */
-  List<AuditEntryView> entries(UUID workspaceId, UUID before, int limit);
+  List<AuditEntryView> entries(UUID workspaceId, String action, UUID before, int limit);
 }

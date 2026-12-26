@@ -199,10 +199,9 @@ class SignInFlowTests {
         .containsExactly("Amazing Grace");
   }
 
-  /** A browser that restores its tabs signs in from all of them at once. */
+  /** A browser that restores its tabs signs in from all of them at once, also the first time. */
   @Test
   void signsInFromSeveralTabsAtOnce() throws Exception {
-    signIn("ada", "/");
     try (var tabs = Executors.newFixedThreadPool(6)) {
       var signIns =
           IntStream.range(0, 18).mapToObj(it -> tabs.submit(() -> signIn("ada", "/"))).toList();
@@ -297,6 +296,30 @@ class SignInFlowTests {
     await()
         .atMost(Duration.ofSeconds(10))
         .untilAsserted(() -> assertThat(redisTemplate.opsForSet().size(key)).isZero());
+  }
+
+  /** Otherwise that browser signs in again by itself. */
+  @Test
+  void revokingASessionEndsItInKeycloakToo() throws Exception {
+    var cookie = signIn("grace", "/");
+    var refreshed = refresh(cookie);
+    var token = accessToken(refreshed);
+    var keycloakUser = realm().users().get(realm().users().search("grace").getFirst().getId());
+    var before = keycloakUser.getUserSessions().size();
+    String id =
+        JsonPath.<List<String>>read(
+                sessions(token).getResponse().getContentAsString(),
+                "$.items[?(@.current == true)].id")
+            .getFirst();
+
+    assertThat(
+            mvc.delete()
+                .uri(AUTH + "/sessions/" + id)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        .hasStatus(204);
+
+    assertThat(keycloakUser.getUserSessions()).hasSize(before - 1);
+    assertThat(refresh(refreshed.getResponse().getCookie("collab_refresh"))).hasStatus(401);
   }
 
   @Test

@@ -184,7 +184,7 @@ Full request and response schemas live in `contracts/openapi/auth.yaml`. All end
 | `POST /api/v1/auth/token` | Client credentials (basic auth) | Returns a service token for canvas sync. |
 | `GET /api/v1/auth/.well-known/jwks.json` | Public | Current and previous public keys. |
 | `GET /api/v1/auth/sessions` | User | The caller’s sessions. |
-| `DELETE /api/v1/auth/sessions/{sessionId}` | User (own) | Signs out one session. |
+| `DELETE /api/v1/auth/sessions/{sessionId}` | User (own) | Signs out one session, and ends its Keycloak session. Otherwise that browser would sign in again without asking for a password. When Keycloak does not answer: 503, and the session stays, so that the user can try again. |
 
 ### Users
 
@@ -209,7 +209,7 @@ Full request and response schemas live in `contracts/openapi/auth.yaml`. All end
 | `PATCH /api/v1/workspaces/{id}/members/{userId}` | Owner, admin | Change role. Only an owner can grant or remove `OWNER`; the last owner cannot be demoted. |
 | `DELETE /api/v1/workspaces/{id}/members/{userId}` | Owner, admin, or self | Removes a member. The last owner cannot leave. |
 | `PUT /api/v1/workspaces/{id}/legal-hold` | Owner | Body `{ enabled, reason }`. |
-| `GET /api/v1/workspaces/{id}/audit?cursor=` | Owner, admin | Audit log entries, newest first. |
+| `GET /api/v1/workspaces/{id}/audit?action=&cursor=` | Owner, admin | Audit log entries, newest first. `action` keeps one kind, such as `ROLE_CHANGED`. |
 
 ## Data model
 

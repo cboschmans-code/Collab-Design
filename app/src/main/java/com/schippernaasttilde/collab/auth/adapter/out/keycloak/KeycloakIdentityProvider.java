@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.auth.adapter.out.keycloak;
 
+import com.nimbusds.common.contenttype.ContentType;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.source.JWKSource;
@@ -20,6 +21,7 @@ import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.auth.ClientSecretBasic;
 import com.nimbusds.oauth2.sdk.auth.Secret;
+import com.nimbusds.oauth2.sdk.http.HTTPRequest;
 import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.nimbusds.oauth2.sdk.id.Issuer;
 import com.nimbusds.oauth2.sdk.id.State;
@@ -149,6 +151,29 @@ class KeycloakIdentityProvider implements IdentityProvider {
     return call("refresh", () -> twice(() -> requestTokens(known, grant)))
         .map(OIDCTokens::getRefreshToken)
         .map(RefreshToken::getValue);
+  }
+
+  @Override
+  public void endSession(String refreshToken) {
+    var known = realm();
+    call("end-session", () -> twice(() -> requestLogout(known, refreshToken)));
+  }
+
+  /** Keycloak's own way, which needs no browser. */
+  private Void requestLogout(Realm known, String refreshToken) throws IOException {
+    var endpoint = known.metadata().getEndSessionEndpointURI();
+    var request = new HTTPRequest(HTTPRequest.Method.POST, endpoint);
+    request.setEntityContentType(ContentType.APPLICATION_URLENCODED);
+    request.setAuthorization(credentials.toHTTPAuthorizationHeader());
+    request.setBody("refresh_token=" + encode(refreshToken));
+    request.setConnectTimeout(TIMEOUT_MS);
+    request.setReadTimeout(TIMEOUT_MS);
+    var response = request.send();
+    // A 400 is about a token whose session is over.
+    if (!response.indicatesSuccess() && response.getStatusCode() != 400) {
+      throw new IOException("Keycloak answered " + response.getStatusCode());
+    }
+    return null;
   }
 
   @Override

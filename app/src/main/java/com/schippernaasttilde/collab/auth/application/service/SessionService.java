@@ -225,6 +225,9 @@ public class SessionService implements ManageSession {
     if (session.isEmpty()) {
       return Either.left(new NotFound());
     }
+    // Or that browser would be signed in again at its next visit, without a password.
+    identityProvider.endSession(
+        cipher.decrypt(session.get().encryptedIdentityToken(), context(session.get())));
     delete(session.get(), "revoked by the user");
     return Either.right(null);
   }

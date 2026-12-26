@@ -2,6 +2,7 @@ import type { Channel, Message, Workspace } from "@collab/api-client";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import { useStore } from "zustand";
+import { DropZone } from "@/features/assets";
 import { useMe } from "@/shared/auth";
 import { Button, IconButton, Notice } from "@/shared/ui";
 import { useOutbox } from "../context";
@@ -10,6 +11,7 @@ import { buildRows } from "../model/rows";
 import { useHistory, useReplies } from "../queries";
 import { Composer } from "./Composer";
 import { MessageList } from "./MessageList";
+import { useAttachHere } from "./useAttachHere";
 
 export function ThreadPanel({
   channel,
@@ -32,6 +34,7 @@ export function ThreadPanel({
   const root = useRoot(channel.id, rootId, shown);
   const replies = useReplies(rootId);
   const pending = useStore(outbox.store, (it) => it.messages);
+  const { attach } = useAttachHere(channel, rootId);
   const canPost = !!channel.membership && !channel.archived;
 
   const rows = useMemo(() => {
@@ -54,20 +57,27 @@ export function ThreadPanel({
           <X size={18} />
         </IconButton>
       </header>
-      {replies.isError ? (
-        <Notice title="This thread did not load">
-          <Button onClick={() => void replies.refetch()}>Try again</Button>
-        </Notice>
-      ) : (
-        // All pages first, so it opens at the newest reply.
-        replies.data &&
-        !replies.hasNextPage && (
-          <MessageList rows={rows} workspace={workspace} canPost={canPost} target={target} />
-        )
-      )}
-      {canPost && !root?.deleted && (
-        <Composer channel={channel} threadRootId={rootId} placeholder="Reply" />
-      )}
+      <DropZone
+        enabled={canPost && !root?.deleted}
+        label="Drop files to add them to your reply"
+        onFiles={attach}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {replies.isError ? (
+          <Notice title="This thread did not load">
+            <Button onClick={() => void replies.refetch()}>Try again</Button>
+          </Notice>
+        ) : (
+          // All pages first, so it opens at the newest reply.
+          replies.data &&
+          !replies.hasNextPage && (
+            <MessageList rows={rows} workspace={workspace} canPost={canPost} target={target} />
+          )
+        )}
+        {canPost && !root?.deleted && (
+          <Composer channel={channel} threadRootId={rootId} placeholder="Reply" />
+        )}
+      </DropZone>
     </aside>
   );
 }

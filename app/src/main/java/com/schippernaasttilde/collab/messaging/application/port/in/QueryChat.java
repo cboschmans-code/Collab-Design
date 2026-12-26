@@ -27,6 +27,9 @@ public interface QueryChat {
   Either<MessagingError, MessagePageView> messages(
       UUID userId, UUID channelId, Around around, UUID messageId, int limit);
 
+  /** Also of a reply, whose thread a link does not always name. */
+  Either<MessagingError, MessageView> message(UUID userId, UUID messageId);
+
   /**
    * @param after null for the first page
    */

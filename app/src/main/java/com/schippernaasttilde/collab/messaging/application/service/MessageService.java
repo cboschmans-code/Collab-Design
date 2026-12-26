@@ -99,7 +99,7 @@ public class MessageService implements PostMessages {
     var channel = access.channel();
     var author = new UserId(command.userId());
     var assets = List.copyOf(new LinkedHashSet<>(command.assetIds()));
-    return text(command.text())
+    return text(command.text(), !assets.isEmpty())
         .flatMap(text ->
             threadRoot(command.threadRootId())
                 .flatMap(root -> {
@@ -199,7 +199,7 @@ public class MessageService implements PostMessages {
   public Either<MessagingError, Void> edit(UUID userId, UUID messageId, String newText) {
     return gate.readableMessage(userId, messageId)
         .flatMap(found ->
-            text(newText)
+            text(newText, !found.message().state().assetIds().isEmpty())
                 .flatMap(text -> {
                   var message = found.message();
                   var everyone = members.findAll(message.channelId());
@@ -264,9 +264,11 @@ public class MessageService implements PostMessages {
                 }));
   }
 
-  private Either<MessagingError, MessageText> text(String raw) {
-    return MessageText.validateThenCreate(raw, policy.maxTextLength())
-        .toEither()
-        .mapLeft(error -> new InvalidRequest(List.of(error)));
+  private Either<MessagingError, MessageText> text(String raw, boolean withFiles) {
+    var text =
+        withFiles
+            ? MessageText.validateThenCreateWithFiles(raw, policy.maxTextLength())
+            : MessageText.validateThenCreate(raw, policy.maxTextLength());
+    return text.toEither().mapLeft(error -> new InvalidRequest(List.of(error)));
   }
 }

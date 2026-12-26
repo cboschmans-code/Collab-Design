@@ -8,6 +8,7 @@ export interface OutboxMessage {
   channelId: string;
   threadRootId?: string;
   text: string;
+  assetIds?: string[];
   createdAt: string;
   state: "waiting" | "sending" | "failed";
   error?: string;
@@ -79,7 +80,9 @@ export class Outbox {
     this.#pump = undefined;
   }
 
-  add(message: Pick<OutboxMessage, "clientId" | "channelId" | "threadRootId" | "text">) {
+  add(
+    message: Pick<OutboxMessage, "clientId" | "channelId" | "threadRootId" | "text" | "assetIds">,
+  ) {
     const added: OutboxMessage = {
       ...message,
       createdAt: new Date().toISOString(),
@@ -130,12 +133,13 @@ export class Outbox {
   #send(clientId: string) {
     const message = this.store.getState().messages.find((it) => it.clientId === clientId);
     if (message?.state !== "waiting") return;
-    const { channelId, threadRootId, text } = message;
+    const { channelId, threadRootId, text, assetIds } = message;
     this.#lastSend = Date.now();
     const sent = this.#socket.send(`/app/channels/${channelId}/messages`, {
       clientId,
       text,
       ...(threadRootId && { threadRootId }),
+      ...(assetIds && { assetIds }),
     });
     if (!sent) return; // goes out after the reconnect
     this.#change(clientId, "sending");

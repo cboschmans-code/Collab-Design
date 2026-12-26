@@ -22,6 +22,9 @@ public interface IdentityProvider {
    */
   Optional<String> refresh(String refreshToken);
 
+  /** Ends the session of this token, or does nothing when it ended before. */
+  void endSession(String refreshToken);
+
   /** The {@code sid} of the session that ended. Empty when the token is not valid. */
   Optional<String> validateLogoutToken(String logoutToken);
 

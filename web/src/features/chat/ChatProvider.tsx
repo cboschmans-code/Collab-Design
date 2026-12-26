@@ -77,7 +77,7 @@ function sentMessage(sent: OutboxMessage, id: string, createdAt: string, me: str
     text: sent.text,
     mentions: [],
     mentionsEveryone: false,
-    assetIds: [],
+    assetIds: sent.assetIds ?? [],
     replyCount: 0,
     participantIds: [],
     reactions: [],

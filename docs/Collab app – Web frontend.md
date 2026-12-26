@@ -127,7 +127,7 @@ Socket events update the Query cache with `setQueryData`; a single `chat/realtim
 
 1. On attach, call `POST /api/v1/assets/uploads` (owner = the channel), then PUT the file to the presigned URL with `XMLHttpRequest` to show progress.
 2. Call `POST /api/v1/assets/{id}/complete`, then poll `GET /api/v1/assets/{id}` every second until `READY` (up to 60 s), showing “Scanning…”.
-3. The message can be sent only when all attachments are `READY`; `QUARANTINED` or `FAILED` attachments are shown in red and must be removed.
+3. The message can be sent only when all attachments are `READY`; `QUARANTINED` or `FAILED` attachments are shown in red and must be removed. A message may have files and no text.
 4. Images show thumbnails (`/thumbnail?size=256&redirect=false`, cached by URL until near expiry); other files show name, size and a download button (`/download?redirect=false`).
 
 ## Canvas editor
@@ -206,19 +206,20 @@ Awareness carries the user’s cursor, selection and viewport (shape in the canv
 
 - A global search box (`Ctrl+K`) opens a command palette: recent channels and canvases instantly (client-side), then server results from `GET /api/v1/workspaces/{wsId}/search?q=` after 250 ms of no typing.
 - The full results page has tabs for messages, canvases and files, plus filters (channel, author, date). Snippets come with `<mark>` tags; the client renders them by splitting on `<mark>` and `</mark>` only, never as HTML.
-- Clicking a result navigates with `?m=`, `?node=` or opens the file preview.
+- Clicking a result navigates with `?m=`, `?node=` or opens the file preview. A result does not say that a message is a reply: when `?m=` is not in the channel, the app asks `GET /api/v1/messages/{id}` and opens the thread.
 
 ## Notifications
 
 - Bell with unread count in the header; panel lists `GET /api/v1/notifications` (infinite query); “Mark all read”.
 - Live: `notification.created` arrives on `/user/queue/events` and is prepended to the cache.
-- When the window is focused, no system notification is shown; the bell updates only.
+- When the window is focused, no system notification is shown; the bell updates only. The Worker decides this from presence, not the service worker: browsers may withdraw a subscription whose pushes show nothing.
+- A notification about the channel or thread that the user is looking at is marked as read at once.
 
 ## PWA and web push
 
 - `vite-plugin-pwa` with `injectManifest`: precache the app shell and hashed assets; API and WebSocket traffic is never cached. Manifest: name, icons, `display: standalone`, theme colour.
 - Updates: the new service worker waits; the app shows “A new version is available – Reload”. Version skew with canvas sync (`4426`) forces it.
-- Push opt-in lives in Settings → Notifications (never prompted on first load): request permission, fetch `GET /notifications/vapid-public-key`, `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`, then `POST /notifications/push-subscriptions`. Turning it off unsubscribes and calls `DELETE`.
+- Push opt-in lives in Settings → Notifications (never prompted on first load): request permission, fetch `GET /notifications/vapid-public-key`, `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`, then `POST /notifications/push-subscriptions`. Turning it off unsubscribes and calls `DELETE`. Every visit posts an existing subscription again, because the browser may have renewed it.
 - The service worker’s `push` handler shows `{ title, body }` with `tag = link` (collapses repeats) and `data.link`; `notificationclick` focuses an open tab and navigates to the link, or opens a new window.
 - iOS needs the app installed to the Home Screen for push; the settings page explains this when `navigator.standalone` is false on iOS.
 
@@ -230,7 +231,7 @@ Awareness carries the user’s cursor, selection and viewport (shape in the canv
 | Invitations | Invite by email list, pending list, revoke |
 | Canvas settings | `canvas-settings` toggle for collaboration, with a confirmation explaining that open canvases will reload |
 | Legal hold | Owner only; reason required |
-| Audit log | `GET /workspaces/{id}/audit`, filter by action |
+| Audit log | `GET /workspaces/{id}/audit?action=` |
 | Profile | Display name, avatar (asset upload with owner `USER`), time zone |
 | Sessions | List and sign out other sessions |
 

@@ -12,5 +12,6 @@ export default defineConfig({
   use: {
     baseURL: process.env["COLLAB_URL"] ?? "http://localhost:8000",
     trace: "retain-on-failure",
+    channel: "chromium", // the default headless one has no notifications
   },
 });

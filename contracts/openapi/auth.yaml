@@ -109,7 +109,7 @@ paths:
     delete:
       tags: [Sessions]
       operationId: revokeSession
-      summary: Signs out one of the caller's sessions.
+      summary: Signs out one of the caller's sessions, and ends its Keycloak session.
       parameters:
         - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -315,6 +315,10 @@ paths:
       summary: The audit log, newest first. For owners and admins.
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
+        - name: action
+          in: query
+          description: Only entries with this action, such as ROLE_CHANGED.
+          schema: { type: string, maxLength: 100 }
         - $ref: "./common.yaml#/components/parameters/Cursor"
         - $ref: "./common.yaml#/components/parameters/Limit"
       responses:

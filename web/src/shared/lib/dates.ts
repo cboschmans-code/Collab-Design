@@ -34,6 +34,13 @@ export function dateTimeOf(iso: string, timezone: string): string {
   );
 }
 
+/** The time for today, and the date for longer ago. */
+export function whenOf(iso: string, timezone: string, now = new Date()): string {
+  return dayOf(iso, timezone) === dayOf(now.toISOString(), timezone)
+    ? timeOf(iso, timezone)
+    : format("date", timezone, { dateStyle: "medium" }).format(new Date(iso));
+}
+
 /** The calendar day in this time zone, as 2026-12-26. */
 export function dayOf(iso: string, timezone: string): string {
   return format("day-key", timezone, {

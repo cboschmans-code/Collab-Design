@@ -1,10 +1,12 @@
 import type { Channel } from "@collab/api-client";
-import { SendHorizontal, Smile } from "lucide-react";
+import { Paperclip, SendHorizontal, Smile } from "lucide-react";
 import { useRef, useState } from "react";
+import { clearUploads, UploadList, useUploads } from "@/features/assets";
 import { uuid7 } from "@/shared/lib";
 import { useSocket } from "@/shared/realtime";
 import { IconButton } from "@/shared/ui";
 import { useOutbox } from "../context";
+import { useAttachHere } from "./useAttachHere";
 import { encodeMentions, type Mentions } from "../model/mentions";
 import { setDraft, useChatStore } from "../model/store";
 import { EmojiPicker } from "./EmojiPicker";
@@ -31,6 +33,11 @@ export function Composer({
   const text = useChatStore((it) => it.drafts[place] ?? "");
   const [mentions, setMentions] = useState(NOBODY);
   const field = useRef<HTMLTextAreaElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const uploads = useUploads(place);
+  const { attach, remove } = useAttachHere(channel, threadRootId);
+  const complete =
+    (!!text.trim() || uploads.length > 0) && uploads.every((it) => it.state === "ready");
   const lastTyping = useRef(0);
 
   function change(value: { text: string; mentions: Mentions }) {
@@ -43,13 +50,16 @@ export function Composer({
   }
 
   function send() {
-    if (!text.trim()) return;
+    if (!complete) return;
+    const assetIds = uploads.flatMap((it) => it.assetId ?? []);
     outbox.add({
       clientId: uuid7(),
       channelId: channel.id,
       text: encodeMentions(text, mentions),
       ...(threadRootId && { threadRootId }),
+      ...(assetIds.length > 0 && { assetIds }),
     });
+    clearUploads(place);
     setDraft(place, "");
     setMentions(NOBODY);
     lastTyping.current = 0;
@@ -64,33 +74,60 @@ export function Composer({
 
   return (
     <form
-      className="mx-4 mb-4 flex items-end rounded-lg border border-slate-300 focus-within:border-accent"
+      className="mx-4 mb-4 rounded-lg border border-slate-300 focus-within:border-accent"
       onSubmit={(event) => {
         event.preventDefault();
         send();
       }}
+      onPaste={(event) => {
+        // Text from an office program comes with a picture of itself.
+        const { files, types } = event.clipboardData;
+        if (files.length === 0 || types.includes("text/plain")) return;
+        event.preventDefault();
+        attach([...files]);
+      }}
     >
-      <MentionField
-        ref={field}
-        value={{ text, mentions }}
-        onChange={change}
-        onSubmit={send}
-        label={placeholder}
-        placeholder={placeholder}
-        workspaceId={channel.workspaceId}
-        autoFocus
-      />
-      <EmojiPicker
-        onPick={insert}
-        trigger={
-          <IconButton label="Emoji" className="mb-1">
-            <Smile size={18} />
-          </IconButton>
-        }
-      />
-      <IconButton label="Send" type="submit" className="mr-1 mb-1" disabled={!text.trim()}>
-        <SendHorizontal size={18} />
-      </IconButton>
+      <UploadList uploads={uploads} onRemove={remove} />
+      <div className="flex items-end">
+        <IconButton
+          label="Attach files"
+          className="mb-1 ml-1"
+          onClick={() => files.current?.click()}
+        >
+          <Paperclip size={18} />
+        </IconButton>
+        <input
+          ref={files}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            attach([...(event.target.files ?? [])]);
+            event.target.value = ""; // so that the same file can be chosen again
+          }}
+        />
+        <MentionField
+          ref={field}
+          value={{ text, mentions }}
+          onChange={change}
+          onSubmit={send}
+          label={placeholder}
+          placeholder={placeholder}
+          workspaceId={channel.workspaceId}
+          autoFocus
+        />
+        <EmojiPicker
+          onPick={insert}
+          trigger={
+            <IconButton label="Emoji" className="mb-1">
+              <Smile size={18} />
+            </IconButton>
+          }
+        />
+        <IconButton label="Send" type="submit" className="mr-1 mb-1" disabled={!complete}>
+          <SendHorizontal size={18} />
+        </IconButton>
+      </div>
     </form>
   );
 }

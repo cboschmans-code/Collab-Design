@@ -106,6 +106,11 @@ public class ChatQueryService implements QueryChat {
   }
 
   @Override
+  public Either<MessagingError, MessageView> message(UUID userId, UUID messageId) {
+    return gate.readableMessage(userId, messageId).map(it -> queries.message(userId, messageId));
+  }
+
+  @Override
   public Either<MessagingError, List<MessageView>> replies(
       UUID userId, UUID rootId, UUID after, int limit) {
     return gate.readableMessage(userId, rootId)

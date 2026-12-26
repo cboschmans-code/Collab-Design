@@ -17,9 +17,12 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
     decodeMentions(message.text, (id) => knownUserName(queryClient, id)),
   );
 
+  // A message may be just files.
+  const complete = !!value.text.trim() || message.assetIds.length > 0;
+
   function save() {
     const text = encodeMentions(value.text, value.mentions);
-    if (!text.trim()) return;
+    if (!complete) return;
     if (text !== message.text) edit.mutate({ message, text });
     onClose();
   }
@@ -38,7 +41,7 @@ export function MessageEditor({ message, onClose }: { message: Message; onClose:
       />
       <div className="flex justify-end gap-2 p-1.5">
         <Button onClick={onClose}>Cancel</Button>
-        <Button look="primary" disabled={!value.text.trim()} onClick={save}>
+        <Button look="primary" disabled={!complete} onClick={save}>
           Save
         </Button>
       </div>

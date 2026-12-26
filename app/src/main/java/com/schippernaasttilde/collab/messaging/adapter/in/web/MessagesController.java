@@ -112,6 +112,14 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   }
 
   @Override
+  public ResponseEntity<com.schippernaasttilde.contracts.messaging.model.Message> getMessage(
+      UUID id) {
+    return ResponseEntity.ok(
+        ApiModels.message(
+            chat.message(CurrentUser.get().id(), id).getOrElseThrow(MessagingProblems::exception)));
+  }
+
+  @Override
   public ResponseEntity<Void> editMessage(
       UUID id, com.schippernaasttilde.contracts.messaging.model.MessageEdit request) {
     messages

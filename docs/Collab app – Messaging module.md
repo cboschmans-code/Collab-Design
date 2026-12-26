@@ -72,7 +72,7 @@ public record ChannelChanged(UUID eventId, Instant occurredAt, UUID workspaceId,
 | --- | --- | --- | --- |
 | `Channel` | `ChannelId` | Workspace, kind (channel or DM), `ChannelName`, topic, visibility, DM key, archived | Name unique per workspace (repository check); DMs have no name, are private, and cannot be renamed or archived; an archived channel accepts no new messages |
 | `ChannelMember` (a value, changed with SQL) | (`ChannelId`, `UserId`) | Role, last read message id, muted | Last read only moves forward; the last channel owner cannot leave a non-DM channel without handing over (workspace admins can always act) |
-| `Message` | `MessageId` (UUIDv7) | Channel, thread root, author, `MessageText`, mentions, attachments, edited and deleted timestamps | Only the author edits, within the edit window; a deleted message cannot be edited; replies cannot have replies; text 1–40,000 chars |
+| `Message` | `MessageId` (UUIDv7) | Channel, thread root, author, `MessageText`, mentions, attachments, edited and deleted timestamps | Only the author edits, within the edit window; a deleted message cannot be edited; replies cannot have replies; text 1–40,000 chars, or empty when there are files |
 | Reaction (only a row) | (`MessageId`, `Emoji`, `UserId`) | Created at | One reaction per user per emoji per message |
 
 Sending also changes `channels.last_message_at`, and for a reply the root’s `reply_count`, `last_reply_at` and participants, in the same transaction. These are not part of the aggregates: they are changed with one SQL `update` each. With optimistic locking, people who post in the same channel or thread at the same moment would get a 409.
@@ -185,6 +185,7 @@ Schemas in `contracts/openapi/messaging.yaml`. Writes can go over REST or STOMP;
 | `GET /api/v1/channels/{id}/messages?before=&after=&around=&limit=` | Reader | Top-level messages, newest first, with reaction summaries and thread reply counts. Cursor by message id (UUIDv7 sorts by time), with at most one of `before`, `after` and `around`. Returns `{ items, hasOlder, hasNewer }`. `after` returns the messages that directly follow, so repeat it while `hasNewer` is true. A deleted message stays in the list with `deleted: true` and without its text. |
 | `GET /api/v1/messages/{id}/replies?cursor=` | Reader | Thread replies, oldest first. |
 | `POST /api/v1/channels/{id}/messages` | Poster | Body `{ clientId, text, threadRootId?, assetIds? }`. Same behaviour as the STOMP send. |
+| `GET /api/v1/messages/{id}` | Reader | One message or reply. A search result does not say which thread a reply is in; this does. |
 | `PATCH /api/v1/messages/{id}` | Author | Edit text. Allowed for 24 hours (Proposed – confirm). |
 | `DELETE /api/v1/messages/{id}` | Author, workspace admin | Soft delete; shown as “message deleted” in threads. |
 | `PUT /api/v1/messages/{id}/reactions/{emoji}` | Reader | Add own reaction; idempotent. `emoji` is a Unicode emoji or shortcode, max 64 chars. |

@@ -1,10 +1,11 @@
 import type { Message, Workspace } from "@collab/api-client";
 import { Link2, MessageSquareText, Pencil, SmilePlus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Attachments } from "@/features/assets";
 import { useMe } from "@/shared/auth";
 import { dateTimeOf, shortTimeOf, timeOf } from "@/shared/lib";
-import { Avatar, Button, IconButton, Modal, toast } from "@/shared/ui";
-import { useUserName, useUserNames } from "@/shared/users";
+import { Button, IconButton, Modal, toast } from "@/shared/ui";
+import { UserAvatar, useUserName, useUserNames } from "@/shared/users";
 import { useDeleteMessage, useReact } from "../queries";
 import { EmojiPicker } from "./EmojiPicker";
 import { MessageEditor } from "./MessageEditor";
@@ -65,7 +66,7 @@ export function MessageItem({
             {shortTimeOf(message.createdAt, me.timezone)}
           </span>
         ) : (
-          <Avatar id={message.authorId} name={name} />
+          <UserAvatar id={message.authorId} />
         )}
       </div>
       <div className="min-w-0 flex-1">
@@ -87,15 +88,11 @@ export function MessageItem({
           <MessageEditor message={message} onClose={() => setEditing(false)} />
         ) : (
           <>
-            <MessageText text={message.text} />
+            {message.text && <MessageText text={message.text} />}
             {message.editedAt && <span className="text-xs text-slate-500">(edited)</span>}
           </>
         )}
-        {message.assetIds.length > 0 && (
-          <p className="text-sm text-slate-500">
-            {message.assetIds.length} {message.assetIds.length === 1 ? "file" : "files"}
-          </p>
-        )}
+        {!message.deleted && <Attachments assetIds={message.assetIds} />}
         {message.reactions.length > 0 && <Reactions message={message} onToggle={toggle} />}
         {onOpenThread && message.replyCount > 0 && (
           <ThreadSummary message={message} onOpen={() => onOpenThread(message.id)} />
@@ -200,15 +197,14 @@ function ReactionButton({
 
 function ThreadSummary({ message, onOpen }: { message: Message; onOpen: () => void }) {
   const me = useMe();
-  const names = useUserNames(message.participantIds);
   return (
     <button
       type="button"
       onClick={onOpen}
       className="mt-1 flex items-center gap-1.5 rounded border border-transparent py-0.5 pr-2 text-sm hover:border-slate-200 hover:bg-white"
     >
-      {message.participantIds.map((id, index) => (
-        <Avatar key={id} id={id} name={names[index] ?? ""} size={20} />
+      {message.participantIds.map((id) => (
+        <UserAvatar key={id} id={id} size={20} />
       ))}
       <span className="font-medium text-accent">
         {message.replyCount} {message.replyCount === 1 ? "reply" : "replies"}

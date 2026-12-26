@@ -1,11 +1,25 @@
-import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
+import {
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  expect,
+  type Page,
+} from "@playwright/test";
 
 /** Users of the dev realm. Their password is their name. */
 export type Person = "ada" | "grace";
 
 /** Signs in through Keycloak, in a browser of their own. */
-export async function signIn(browser: Browser, person: Person, path = "/?choose"): Promise<Page> {
-  const context = await browser.newContext({ permissions: ["clipboard-write", "clipboard-read"] });
+export async function signIn(
+  browser: Browser,
+  person: Person,
+  path = "/?choose",
+  options: BrowserContextOptions = {},
+): Promise<Page> {
+  const context = await browser.newContext({
+    permissions: ["clipboard-write", "clipboard-read"],
+    ...options,
+  });
   const page = await context.newPage();
   await page.goto(path);
   await page.getByLabel(/username/i).fill(person);
@@ -59,3 +73,14 @@ export const messageOf = (page: Page, text: string) =>
 
 export const closeAll = (...contexts: BrowserContext[]) =>
   Promise.all(contexts.map((it) => it.close()));
+
+/** Ada and Grace in a new workspace with one channel, which both have open. */
+export async function together(ada: Page, grace: Page) {
+  const workspace = unique("acme");
+  await createWorkspace(ada, workspace);
+  await invite(ada, workspace, "grace@example.com");
+  await createChannel(ada, "design", ["Grace"]);
+  await grace.goto(new URL(ada.url()).pathname);
+  await expect(grace.getByRole("heading", { name: "design" })).toBeVisible();
+  return workspace;
+}

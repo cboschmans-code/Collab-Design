@@ -26,6 +26,11 @@ export function WorkspaceMenu({
         }
       >
         {isAdmin && <MenuItem onSelect={onInvite}>Invite people</MenuItem>}
+        {isAdmin && (
+          <MenuItem onSelect={() => void navigate(`/w/${workspace.slug}/admin/members`)}>
+            Manage workspace
+          </MenuItem>
+        )}
         <MenuItem onSelect={() => void navigate("/?choose")}>Switch workspace</MenuItem>
       </Menu>
     </div>

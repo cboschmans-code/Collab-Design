@@ -180,6 +180,18 @@ class SessionServiceTests {
   }
 
   @Test
+  void keepsASessionThatKeycloakCannotEndNow() {
+    keycloak.reachable = false;
+    assertThatThrownBy(() -> service.revokeSession(ada.value(), sessionId.value()))
+        .isInstanceOf(DependencyUnavailable.class);
+    assertThat(service.listSessions(ada.value())).hasSize(1);
+
+    keycloak.reachable = true;
+    assertThat(service.revokeSession(ada.value(), sessionId.value()).isRight()).isTrue();
+    assertThat(keycloak.sessionEnded).isTrue();
+  }
+
+  @Test
   void signsOutWithoutKeycloak() {
     keycloak.reachable = false;
 

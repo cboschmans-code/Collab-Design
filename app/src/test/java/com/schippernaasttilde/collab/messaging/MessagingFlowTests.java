@@ -295,6 +295,29 @@ class MessagingFlowTests {
   }
 
   @Test
+  void sendsJustAFile() throws Exception {
+    var id = channel(ada, "general", "PUBLIC", grace);
+    var sent = json(attach(ada, id, null, asset(id, ada, "READY"), " "), 201);
+    assertThat(JsonPath.<String>read(sent, "$.text")).isEmpty();
+    var message = id(sent);
+    assertThat(patch(ada, "/messages/" + message, "{\"text\": \"look\"}")).hasStatus(204);
+    assertThat(patch(ada, "/messages/" + message, "{\"text\": \"\"}")).hasStatus(204);
+    var plain = message(ada, id, "plain");
+    assertProblem(patch(ada, "/messages/" + plain, "{\"text\": \"\"}"), 400, "INVALID_REQUEST");
+  }
+
+  @Test
+  void findsTheThreadOfAReply() throws Exception {
+    var id = channel(ada, "general", "PRIVATE", grace);
+    var root = message(ada, id, "root");
+    var reply = reply(grace, id, root, "reply");
+    var found = json(get(ada, "/messages/" + reply), 200);
+    assertThat(JsonPath.<String>read(found, "$.threadRootId")).isEqualTo(root.toString());
+    assertThat(JsonPath.<String>read(found, "$.channelId")).isEqualTo(id.toString());
+    assertProblem(get(guest, "/messages/" + reply), 404, "MESSAGE_NOT_FOUND");
+  }
+
+  @Test
   void keepsThreads() throws Exception {
     var id = channel(ada, "general", "PUBLIC", grace);
     var root = message(ada, id, "root");
@@ -600,11 +623,15 @@ class MessagingFlowTests {
   }
 
   private MvcTestResult attach(UUID user, UUID channel, UUID root, UUID asset) {
+    return attach(user, channel, root, asset, "see this");
+  }
+
+  private MvcTestResult attach(UUID user, UUID channel, UUID root, UUID asset, String text) {
     return post(
         user,
         "/channels/" + channel + "/messages",
-        "{\"clientId\": \"%s\", \"text\": \"see this\", \"assetIds\": [\"%s\"]%s}"
-            .formatted(UUID.randomUUID(), asset, threadRoot(root)));
+        "{\"clientId\": \"%s\", \"text\": \"%s\", \"assetIds\": [\"%s\"]%s}"
+            .formatted(UUID.randomUUID(), text, asset, threadRoot(root)));
   }
 
   private static String threadRoot(UUID root) {

@@ -1,1 +1,9 @@
-export { knownUserName, rememberUsers, useUserName, useUserNames } from "./users";
+export { UserAvatar } from "./UserAvatar";
+export {
+  knownUserName,
+  rememberUsers,
+  usersKeys,
+  useUser,
+  useUserName,
+  useUserNames,
+} from "./users";

@@ -41,6 +41,12 @@ public class FakeIdentityProvider implements IdentityProvider {
   }
 
   @Override
+  public void endSession(String refreshToken) {
+    answer();
+    sessionEnded = refreshToken.equals(currentToken);
+  }
+
+  @Override
   public Optional<String> validateLogoutToken(String logoutToken) {
     return Optional.empty();
   }

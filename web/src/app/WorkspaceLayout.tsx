@@ -2,10 +2,12 @@ import { Menu as MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { Sidebar } from "@/features/chat";
+import { Bell } from "@/features/notifications";
 import { InviteDialog, useCurrentWorkspace } from "@/features/workspaces";
 import { remember } from "@/shared/lib";
 import { useOnline } from "@/shared/realtime";
 import { IconButton, Notice } from "@/shared/ui";
+import { SearchBox } from "./SearchBox";
 import { UserMenu } from "./UserMenu";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 
@@ -38,6 +40,10 @@ export function WorkspaceLayout() {
         className={`w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-100 max-md:absolute max-md:inset-y-0 max-md:z-30 max-md:shadow-xl md:flex ${showList ? "flex" : "hidden"}`}
       >
         <WorkspaceMenu workspace={workspace} onInvite={() => setInviting(true)} />
+        <div className="flex items-center gap-1 px-2 pt-2">
+          <SearchBox workspace={workspace} />
+          <Bell />
+        </div>
         <div className="flex min-h-0 flex-1 flex-col">
           <Sidebar key={workspace.id} workspace={workspace} />
         </div>

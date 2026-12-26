@@ -5,7 +5,7 @@ import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.Inval
 import io.vavr.control.Validation;
 import org.jmolecules.ddd.annotation.ValueObject;
 
-/** Kept exactly as it was sent. Empty only for a message that was purged. */
+/** Kept exactly as it was sent. Empty only for a message of just files, or one that was purged. */
 @ValueObject
 public record MessageText(String value) {
 
@@ -15,6 +15,14 @@ public record MessageText(String value) {
     return !value.isBlank() && value.length() <= maxLength && StorableText.isStorable(value)
         ? Validation.valid(new MessageText(value))
         : Validation.invalid(new InvalidText(value.length(), maxLength));
+  }
+
+  /** Whoever sends a file does not have to add text. */
+  public static Validation<InvalidInput, MessageText> validateThenCreateWithFiles(
+      String raw, int maxLength) {
+    return raw == null || raw.isBlank()
+        ? Validation.valid(new MessageText(""))
+        : validateThenCreate(raw, maxLength);
   }
 
   @Override

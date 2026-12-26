@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useMembers } from "@/features/workspaces";
-import { Avatar } from "@/shared/ui";
+import { UserAvatar } from "@/shared/users";
 import { mentionLabel, type Mentions, mentionQuery } from "../model/mentions";
 
 export interface MentionValue {
@@ -138,7 +138,7 @@ export function MentionField({
               }}
               className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-slate-100 aria-selected:bg-slate-100"
             >
-              <Avatar id={it.id} name={it.displayName} size={20} />
+              <UserAvatar id={it.id} size={20} />
               <span className="truncate">{it.displayName}</span>
             </li>
           ))}

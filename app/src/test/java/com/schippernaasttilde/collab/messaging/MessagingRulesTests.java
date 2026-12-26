@@ -63,6 +63,8 @@ class MessagingRulesTests {
       assertThat(MessageText.validateThenCreate(text, 10).isInvalid()).as(text).isTrue();
     }
     assertThat(MessageText.validateThenCreate(" 👍 ", 10).get().value()).isEqualTo(" 👍 ");
+    assertThat(MessageText.validateThenCreateWithFiles(" ", 10).get().value()).isEmpty();
+    assertThat(MessageText.validateThenCreateWithFiles("12345678901", 10).isInvalid()).isTrue();
     assertThat(new MessageText("secret")).asString().doesNotContain("secret");
   }
 

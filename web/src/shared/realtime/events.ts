@@ -1,4 +1,4 @@
-import type { Channel, Message, PresenceStatus } from "@collab/api-client";
+import type { Channel, Message, Notification, PresenceStatus } from "@collab/api-client";
 
 /** What the server sends over the chat socket: see "Event envelope" in the Messaging doc. */
 export type LiveEvent = { id: string; ts: string } & (
@@ -38,6 +38,7 @@ export type LiveEvent = { id: string; ts: string } & (
       };
     }
   | { type: "access.revoked"; data: { channelId?: string | null; workspaceId?: string | null } }
+  | { type: "notification.created"; data: Notification }
   | { type: "resync"; data: object }
 );
 

@@ -27,8 +27,9 @@ public interface ManageWorkspaces {
   /**
    * Newest first.
    *
+   * @param action null for every action
    * @param before the last entry of the previous page, null for the first page
    */
   Either<AuthError, List<AuditEntryView>> listAuditEntries(
-      UUID actorId, UUID workspaceId, UUID before, int limit);
+      UUID actorId, UUID workspaceId, String action, UUID before, int limit);
 }

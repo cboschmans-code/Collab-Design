@@ -1,9 +1,9 @@
 import createClient, { type ClientOptions, type Middleware } from "openapi-fetch";
-import type { paths as AssetsPaths } from "./generated/assets.js";
+import type { components as Assets, paths as AssetsPaths } from "./generated/assets.js";
 import type { components as Auth, paths as AuthPaths } from "./generated/auth.js";
 import type { paths as CanvasPaths } from "./generated/canvas.js";
 import type { components as Messaging, paths as MessagingPaths } from "./generated/messaging.js";
-import type { paths as WorkerPaths } from "./generated/worker.js";
+import type { components as Worker, paths as WorkerPaths } from "./generated/worker.js";
 
 export type { Middleware };
 
@@ -13,6 +13,16 @@ export type User = Auth["schemas"]["User"];
 export type Member = Auth["schemas"]["Member"];
 export type Workspace = Auth["schemas"]["Workspace"];
 export type WorkspaceRole = Auth["schemas"]["WorkspaceRole"];
+export type Session = Auth["schemas"]["Session"];
+export type Invitation = Auth["schemas"]["Invitation"];
+export type AuditEntry = Auth["schemas"]["AuditEntry"];
+export type Asset = Assets["schemas"]["Asset"];
+export type AssetOwnerType = Assets["schemas"]["OwnerType"];
+export type SearchHit = Worker["schemas"]["SearchHit"];
+export type SearchKind = Worker["schemas"]["SearchKind"];
+export type Notification = Worker["schemas"]["Notification"];
+export type NotificationPage = Worker["schemas"]["NotificationPage"];
+export type NotificationSettings = Worker["schemas"]["NotificationSettings"];
 export type Channel = Messaging["schemas"]["Channel"];
 export type ChannelMember = Messaging["schemas"]["ChannelMember"];
 export type Message = Messaging["schemas"]["Message"];

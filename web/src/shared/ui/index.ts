@@ -5,5 +5,7 @@ export { Menu, MenuItem } from "./Menu";
 export { Modal } from "./Modal";
 export { Notice } from "./Notice";
 export { Placeholder } from "./Placeholder";
+export { SelectField } from "./SelectField";
+export { TabbedPage } from "./Tabs";
 export { Toaster } from "./Toaster";
 export { toast } from "./toasts";

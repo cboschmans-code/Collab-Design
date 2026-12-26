@@ -6,8 +6,8 @@ import { z } from "zod";
 import { PeoplePicker } from "@/features/workspaces";
 import { errorText } from "@/shared/api";
 import { useMe } from "@/shared/auth";
-import { Avatar, Button, Field, Modal, toast } from "@/shared/ui";
-import { useUserNames } from "@/shared/users";
+import { Button, Field, Modal, toast } from "@/shared/ui";
+import { UserAvatar, useUserNames } from "@/shared/users";
 import { useAddMembers, useChangeChannel, useChannelMembers, useRemoveMember } from "../queries";
 import { useChannelName } from "./ChannelName";
 import { PresenceDot } from "./PresenceDot";
@@ -45,7 +45,7 @@ export function ChannelDetailsDialog({
         <ul className="max-h-60 overflow-y-auto">
           {(members ?? []).map((it, index) => (
             <li key={it.userId} className="group flex items-center gap-2 py-1 text-sm">
-              <Avatar id={it.userId} name={names[index] ?? ""} size={24} />
+              <UserAvatar id={it.userId} size={24} />
               <span>{names[index]}</span>
               <PresenceDot userId={it.userId} />
               {it.role === "OWNER" && <span className="text-xs text-slate-500">Owner</span>}

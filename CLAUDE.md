@@ -13,7 +13,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - The general rate limit from the shared contracts (20 requests/s per user) is not built. `RateLimits` in `shared` only limits uploads, message sends, reactions and typing so far.
 - The other modules contain their package layout and their public API (interfaces, DTOs, integration events) without implementations.
 - `sync/` refuses every connection until it can authenticate one. The co-editing trial decides whether Hocuspocus stays.
-- `web/` has sign-in, workspaces, invitations, channels, DMs, messages, threads, reactions, mentions, presence and typing. Attachments, search, the bell and pushes, settings, admin, the canvas and OpenTelemetry are not built; their routes show placeholders. Texts are inline English until the languages at launch are decided.
+- `web/` is built, except the canvas and OpenTelemetry. Its admin screens have no canvas settings and cannot delete a workspace. Texts are inline English until the languages at launch are decided.
 - The OpenAPI specs of the other modules have one endpoint each, to prove code generation. Add the others as you build them.
 - Libraries that only a later feature needs (PixiJS, ioredis, `@stomp/stompjs`, ...) are not installed yet.
 - There is no CI, because no Git host is chosen.
@@ -147,7 +147,12 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - In `web/`, a feature may import another feature only through its `index.ts` (ESLint).
 - `web/src/features/chat/model/realtime.ts` is the only place that turns live events into cache changes. Messages are sent through `Outbox`, never directly on the socket, so that a retry keeps its `clientId`.
 - The server does not say when a subscription starts. Whoever listens to a topic in `web/` uses `useTopic` with `useCatchUp`, which fetches again a second later; otherwise an event is sometimes lost.
-- The Playwright tests all sign in as `ada` and `grace`, who share the rate limits: a test that sends much must pace itself.
+- The Playwright tests all sign in as `ada` and `grace`, who share the rate limits: a test that sends much must pace itself. They share profile, bell and sessions too: do not rename them, or sign out sessions that a test did not start.
+- The Playwright tests need full Chromium (`channel: "chromium"`): the headless shell has no notifications.
+- Search, settings and admin are separate bundles, loaded on demand. Import them only with `import()`, because the first load has to stay below 300 KB.
+- `web/src/shared/assets` reads files, `web/src/features/assets` uploads and shows them. Look up single users and files only with the hooks there and in `shared/users`: they put many ids in one request.
+- Links from pushes come from outside the page: open them only after `isAppPath`.
+- Revoking a session must end the Keycloak session too, or that browser signs in again by itself.
 
 ### Errors and transactions
 

@@ -351,6 +351,25 @@ paths:
           $ref: "./common.yaml#/components/responses/Conflict"
         "429": { $ref: "#/components/responses/RateLimited" }
   /api/v1/messages/{id}:
+    get:
+      tags: [Messages]
+      operationId: getMessage
+      summary: One message or reply. Tells which channel and thread it is in.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "401":
+          $ref: "./common.yaml#/components/responses/Unauthorized"
+        "404":
+          $ref: "./common.yaml#/components/responses/NotFound"
     patch:
       tags: [Messages]
       operationId: editMessage
@@ -606,7 +625,7 @@ components:
       required: [clientId, text]
       properties:
         clientId: { type: string, format: uuid, description: Made by the client. Use the same one to retry. }
-        text: { type: string, description: "1 to 40,000 characters. Mentions are written as <@userId>, @here and @channel." }
+        text: { type: string, description: "1 to 40,000 characters, or empty when there are files. Mentions are written as <@userId>, @here and @channel." }
         threadRootId: { type: string, format: uuid }
         assetIds:
           type: array
@@ -638,7 +657,7 @@ components:
         threadRootId: { type: string, format: uuid, nullable: true }
         authorId: { type: string, format: uuid }
         clientId: { type: string, format: uuid }
-        text: { type: string, description: Empty when deleted. }
+        text: { type: string, description: "Empty when deleted, or when it is just files." }
         mentions:
           type: array
           items: { type: string, format: uuid }

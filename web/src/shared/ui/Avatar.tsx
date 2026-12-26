@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 const COLOURS = [
   "bg-rose-600",
   "bg-orange-700",
@@ -9,8 +11,30 @@ const COLOURS = [
   "bg-pink-700",
 ];
 
-/** Initials, in a colour that stays the same for a person. */
-export function Avatar({ id, name, size = 36 }: { id: string; name: string; size?: number }) {
+/** A picture, or else initials in a colour that stays the same for a person. */
+export function Avatar({
+  id,
+  name,
+  src,
+  size = 36,
+}: {
+  id: string;
+  name: string;
+  src?: string | undefined;
+  size?: number;
+}) {
+  const [broken, setBroken] = useState<string>();
+  if (src && src !== broken) {
+    return (
+      <img
+        src={src}
+        alt=""
+        onError={() => setBroken(src)}
+        className="inline-block shrink-0 rounded-md object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const initials = name
     .split(/\s+/)
     .filter(Boolean)

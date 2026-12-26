@@ -1,7 +1,7 @@
 import type { User } from "@collab/api-client";
 import { X } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { Avatar } from "@/shared/ui";
+import { UserAvatar } from "@/shared/users";
 import { useMembers } from "./queries";
 
 /** Choose people of a workspace by typing part of their name or email. */
@@ -61,7 +61,7 @@ export function PeoplePicker({
               }}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100"
             >
-              <Avatar id={it.id} name={it.displayName} size={24} />
+              <UserAvatar id={it.id} size={24} />
               <span className="font-medium">{it.displayName}</span>
               <span className="truncate text-slate-500">{it.email}</span>
             </button>

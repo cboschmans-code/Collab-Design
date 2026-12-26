@@ -1,8 +1,5 @@
 import type { RouteObject } from "react-router";
-import { AdminScreen } from "@/features/admin";
 import { ChannelHome, ChannelScreen } from "@/features/chat";
-import { SearchScreen } from "@/features/search";
-import { SettingsScreen } from "@/features/settings";
 import { WorkspacePicker } from "@/features/workspaces";
 import { Notice } from "@/shared/ui";
 import { ErrorScreen } from "./ErrorScreen";
@@ -24,7 +21,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <ChannelHome /> },
           { path: "c/:channelId", element: <ChannelScreen /> },
           {
-            // Loaded on demand: PixiJS and Yjs stay out of the first bundle.
+            // Loaded on demand, like other screens that many visits do not need.
             path: "canvas",
             lazy: async () => ({ Component: (await import("@/features/canvas")).CanvasBrowser }),
           },
@@ -32,11 +29,20 @@ export const routes: RouteObject[] = [
             path: "canvas/:documentId",
             lazy: async () => ({ Component: (await import("@/features/canvas")).CanvasEditor }),
           },
-          { path: "search", element: <SearchScreen /> },
-          { path: "admin/*", element: <AdminScreen /> },
+          {
+            path: "search",
+            lazy: async () => ({ Component: (await import("@/features/search")).SearchScreen }),
+          },
+          {
+            path: "admin/*",
+            lazy: async () => ({ Component: (await import("@/features/admin")).AdminScreen }),
+          },
         ],
       },
-      { path: "/settings/*", element: <SettingsScreen /> },
+      {
+        path: "/settings/*",
+        lazy: async () => ({ Component: (await import("@/features/settings")).SettingsScreen }),
+      },
       { path: "*", element: <Notice title="Page not found" /> },
     ],
   },

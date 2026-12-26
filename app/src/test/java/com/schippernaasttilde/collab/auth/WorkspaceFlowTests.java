@@ -331,6 +331,9 @@ class WorkspaceFlowTests {
     var second = json(call(ada, HttpMethod.GET, next, null));
     assertThat((List<String>) JsonPath.read(second, "$.items[*].action"))
         .containsExactly("WORKSPACE_CREATED");
+    var created = call(ada, HttpMethod.GET, path("/audit?action=WORKSPACE_CREATED"), null);
+    assertThat((List<String>) JsonPath.read(json(created), "$.items[*].action"))
+        .containsExactly("WORKSPACE_CREATED");
   }
 
   @Test

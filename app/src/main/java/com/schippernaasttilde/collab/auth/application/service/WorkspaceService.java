@@ -127,10 +127,10 @@ public class WorkspaceService implements ManageWorkspaces {
 
   @Override
   public Either<AuthError, List<AuditEntryView>> listAuditEntries(
-      UUID actorId, UUID workspaceId, UUID before, int limit) {
+      UUID actorId, UUID workspaceId, String action, UUID before, int limit) {
     return access
         .manager(actorId, workspaceId)
-        .map(it -> auditQueries.entries(workspaceId, before, limit));
+        .map(it -> auditQueries.entries(workspaceId, action, before, limit));
   }
 
   private Either<AuthError, Void> save(Workspace workspace) {

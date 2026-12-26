@@ -45,7 +45,7 @@ class JdbcAuditLog implements AuditLog, AuditQueries {
   }
 
   @Override
-  public List<AuditEntryView> entries(UUID workspaceId, UUID before, int limit) {
+  public List<AuditEntryView> entries(UUID workspaceId, String action, UUID before, int limit) {
     var older =
         before == null
             ? ""
@@ -59,10 +59,12 @@ class JdbcAuditLog implements AuditLog, AuditQueries {
                 select id, action, actor_id, target_id, details, created_at
                 from auth.audit_log
                 where workspace_id = :workspaceId
+                  and (cast(:action as text) is null or action = :action)
                 """
                     + older
                     + "order by created_at desc, id desc limit :limit")
             .param("workspaceId", workspaceId)
+            .param("action", action)
             .param("limit", limit);
     return (before == null ? statement : statement.param("before", before))
         .query((row, number) ->

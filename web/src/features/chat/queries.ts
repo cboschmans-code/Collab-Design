@@ -122,6 +122,22 @@ function fetchHistory(api: ApiClients, channelId: string, param: HistoryParam) {
   );
 }
 
+/** The first message of the thread that a reply is in. Null for a message that is not a reply. */
+export function useThreadOf(messageId: string | null): string | null {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: ["chat", "thread-of", messageId],
+    queryFn: async () => {
+      const found = await unwrap(
+        api.messaging.GET("/api/v1/messages/{id}", { params: { path: { id: messageId ?? "" } } }),
+      );
+      return found.threadRootId ?? null;
+    },
+    enabled: !!messageId,
+  });
+  return data ?? null;
+}
+
 /** All replies, oldest first. The pages load by themselves, one after the other. */
 export function useReplies(rootId: string) {
   const api = useApi();

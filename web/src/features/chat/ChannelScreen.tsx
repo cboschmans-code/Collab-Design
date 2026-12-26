@@ -3,6 +3,7 @@ import { Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useStore } from "zustand";
+import { DropZone } from "@/features/assets";
 import { useCurrentWorkspace } from "@/features/workspaces";
 import { ApiError, errorText } from "@/shared/api";
 import { useMe } from "@/shared/auth";
@@ -15,10 +16,18 @@ import { Composer } from "./messages/Composer";
 import { MessageList } from "./messages/MessageList";
 import { ThreadPanel } from "./messages/ThreadPanel";
 import { TypingLine } from "./messages/TypingLine";
+import { useAttachHere } from "./messages/useAttachHere";
 import { historyMessages } from "./model/cache";
 import { buildRows } from "./model/rows";
 import { useChatStore } from "./model/store";
-import { useAddMembers, useChannel, useHistory, useLiveChannel, useMarkRead } from "./queries";
+import {
+  useAddMembers,
+  useChannel,
+  useHistory,
+  useLiveChannel,
+  useMarkRead,
+  useThreadOf,
+} from "./queries";
 
 export function ChannelScreen() {
   const { channelId = "" } = useParams();
@@ -68,6 +77,7 @@ function OpenChannel({ channel, workspace }: { channel: Channel; workspace: Work
     return () => useChatStore.setState({ viewing: null });
   }, [channel.id, workspace.id]);
   const onSeen = useReadMarker(channel);
+  const { attach } = useAttachHere(channel);
 
   const messages = useMemo(() => historyMessages(history.data), [history.data]);
   const rows = useMemo(
@@ -80,12 +90,24 @@ function OpenChannel({ channel, workspace }: { channel: Channel; workspace: Work
     [messages, pending, channel.id, me.id, me.timezone, lastRead],
   );
 
+  // Search results and other links do not always say that a message is a reply.
+  const shownHere = !around || !history.data || messages.some((it) => it.id === around);
+  const threadOf = useThreadOf(shownHere ? null : around);
+  useEffect(() => {
+    if (threadOf && around) setParams({ thread: threadOf, m: around }, { replace: true });
+  }, [threadOf, around, setParams]);
+
   const openThread = (rootId: string) => setParams({ thread: rootId });
   const backToChannel = () => setParams({});
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
-      <section className="flex min-w-0 flex-1 flex-col">
+      <DropZone
+        enabled={joined && !channel.archived}
+        label={`Drop files to add them to your message to ${messagePlace(channel, name)}`}
+        onFiles={attach}
+        className="flex min-w-0 flex-1 flex-col"
+      >
         <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-2">
           <h1 className="flex min-w-0 items-center gap-1 font-semibold">
             {channel.kind === "CHANNEL" && <ChannelIcon channel={channel} />}
@@ -145,7 +167,7 @@ function OpenChannel({ channel, workspace }: { channel: Channel; workspace: Work
         ) : (
           <JoinBar channel={channel} name={name} />
         )}
-      </section>
+      </DropZone>
       {threadId && (
         <ThreadPanel
           key={threadId}

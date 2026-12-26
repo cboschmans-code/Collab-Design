@@ -68,10 +68,12 @@ class WorkspacesController implements WorkspacesApi {
   }
 
   @Override
-  public ResponseEntity<AuditEntryList> listAuditEntries(UUID id, String cursor, Integer limit) {
+  public ResponseEntity<AuditEntryList> listAuditEntries(
+      UUID id, String action, String cursor, Integer limit) {
     var rows =
         workspaces
-            .listAuditEntries(CurrentUser.get().id(), id, ApiModels.cursor(cursor), limit + 1)
+            .listAuditEntries(
+                CurrentUser.get().id(), id, action, ApiModels.cursor(cursor), limit + 1)
             .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.ok(
         new AuditEntryList(ApiModels.page(rows, limit, WorkspacesController::entry))
