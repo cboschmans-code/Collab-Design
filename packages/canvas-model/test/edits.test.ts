@@ -19,6 +19,7 @@ import {
   readCopies,
   readNodes,
   readPages,
+  replaceContent,
   setParent,
   setText,
   textChange,
@@ -319,5 +320,52 @@ describe("copies", () => {
     expect(readCopies(null)).toBeNull();
     expect(readCopies({ documentId: "d", nodes: "x" })).toBeNull();
     expect(readCopies({ documentId: "d", nodes: [null, { id: "a", type: "script" }] })).toBeNull();
+  });
+});
+
+describe("an older version", () => {
+  /** The document as it is now, on its own. */
+  const versionOf = (doc: Y.Doc) => {
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+    return copy;
+  };
+  const contentOf = (doc: Y.Doc) => ({ pages: readPages(doc), nodes: readNodes(doc) });
+
+  test("comes back with its ids, order and texts, and can be undone", () => {
+    const doc = newDoc();
+    const frame = createNode(doc, { ...rect(), type: "frame" });
+    const text = createNode(doc, { ...rect({ parentId: frame, text: "old" }), type: "text" });
+    const gone = createNode(doc, rect({ style: { fill: "#112233" } }));
+    const second = addPage(doc, "Second");
+    const old = versionOf(doc);
+
+    deleteNodes(doc, [gone]);
+    deletePage(doc, second);
+    setText(doc, text, "new");
+    updateNodes(doc, new Map([[frame, { x: 77 }]]));
+    createNode(doc, rect());
+    addPage(doc, "Third");
+    const before = contentOf(doc);
+
+    const { nodes, pages, pageOrder } = canvasRoots(doc);
+    const undo = new Y.UndoManager([nodes, pages, pageOrder], {
+      trackedOrigins: new Set([LOCAL_ORIGIN]),
+    });
+    replaceContent(doc, old);
+    expect(contentOf(doc)).toEqual(contentOf(old));
+    setText(doc, text, "older");
+    expect(nodeOf(doc, text)).toMatchObject({ text: "older" });
+    undo.undo();
+    expect(contentOf(doc)).toEqual(before);
+  });
+
+  test("writes nothing when nothing differs", () => {
+    const doc = newDoc();
+    createNode(doc, rect({ style: { stroke: "#112233", fill: "#445566" } }));
+    let updates = 0;
+    doc.on("update", () => updates++);
+    replaceContent(doc, versionOf(doc));
+    expect(updates).toBe(0);
   });
 });

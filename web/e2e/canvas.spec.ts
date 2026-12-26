@@ -352,3 +352,124 @@ test("following someone, links to a node, and turning working together off", asy
     await expect(layers(ada)).toHaveCount(2);
   });
 });
+
+const threads = (page: Page) => page.getByRole("article", { name: "Thread" });
+const pins = (page: Page) => canvasOf(page).getByRole("button", { name: /^Comment by/ });
+
+test("sharing, and comments with a link to them", async ({ browser }) => {
+  const [ada, grace] = await Promise.all([signIn(browser, "ada"), signIn(browser, "grace")]);
+  const workspace = unique("draw");
+  const question = unique("Is this the button"); // both have notifications of other runs
+  await createWorkspace(ada, workspace);
+  await invite(ada, workspace, "grace@example.com");
+  await ada.goto(`/w/${workspace}/canvas`);
+  await turnTogetherOn(ada);
+  const id = await createCanvas(ada, "Checkout");
+  await draw(ada, "Rectangle", [100, 100], [300, 200]);
+
+  await test.step("someone gets in after it is shared, as a viewer", async () => {
+    await grace.goto(`/w/${workspace}/canvas/${id}`);
+    await expect(grace.getByText("You cannot open this canvas")).toBeVisible();
+    await ada.getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = ada.getByRole("dialog", { name: "Share this canvas" });
+    await dialog.getByLabel("Find people").fill("grace");
+    await dialog.getByRole("button", { name: /grace@example.com/ }).click();
+    await dialog.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(dialog.getByLabel("Access for Grace Hopper")).toHaveValue("VIEWER");
+    await ada.keyboard.press("Escape");
+    await grace.reload();
+    await expect(grace.getByText("You can look at this canvas, but not change it.")).toBeVisible();
+    await expect(layers(grace)).toHaveCount(1);
+  });
+
+  await test.step("a viewer can comment, and mention someone", async () => {
+    await tool(grace, "Comment").click();
+    await canvasOf(grace).click(); // in the middle, where the rectangle is after opening
+    const field = grace.getByLabel("Write a comment");
+    await field.fill(`${question}, @Ada`);
+    await grace.getByRole("option", { name: /Ada/ }).click();
+    await field.press("Enter");
+    await expect(threads(grace)).toContainText(`${question}, @Ada Lovelace`);
+    await expect(pins(ada)).toHaveCount(1);
+  });
+
+  await test.step("the pin follows its node", async () => {
+    const before = await pins(ada).boundingBox();
+    await drag(ada, [280, 180], [380, 230]);
+    await expect(async () => {
+      const after = await pins(ada).boundingBox();
+      expect(Math.round((after?.x ?? 0) - (before?.x ?? 0))).toBe(100);
+    }).toPass();
+  });
+
+  await test.step("the notification opens the comment", async () => {
+    const bell = ada.getByRole("button", { name: /^Notifications/ });
+    await expect(bell).toHaveAccessibleName(/unread/, PATIENCE);
+    await bell.click();
+    await ada.getByText(question).click();
+    await expect(threads(ada)).toHaveAttribute("aria-current", "true");
+    await expect(ada).toHaveURL(/comment=/);
+    await ada.getByLabel("Reply").fill("Yes");
+    await ada.getByLabel("Reply").press("Enter");
+    await expect(threads(grace)).toContainText("Yes");
+  });
+
+  await test.step("resolved comments go, and a link still finds them", async () => {
+    const link = `/w/${workspace}/canvas/${id}?comment=`;
+    const { items } = await call<{ items: { id: string }[] }>(
+      ada,
+      "GET",
+      `/api/v1/documents/${id}/comments`,
+    );
+    await threads(ada).getByRole("button", { name: "Resolve" }).click();
+    await expect(pins(ada)).toHaveCount(0);
+    await expect(ada).not.toHaveURL(/comment=/);
+    await grace.goto(link + items[0]?.id);
+    await expect(threads(grace)).toContainText("Yes");
+    await expect(pins(grace)).toHaveCount(1);
+  });
+});
+
+test("versions: name, look at, and bring back for everyone", async ({ browser }) => {
+  const [ada, grace] = await Promise.all([signIn(browser, "ada"), signIn(browser, "grace")]);
+  await togetherOnCanvas(ada, grace);
+  await draw(ada, "Rectangle", [100, 100], [200, 200]);
+  const versions = ada.getByRole("region", { name: "Versions" });
+
+  await test.step("a name keeps what is on the screen right now", async () => {
+    await ada.getByRole("button", { name: "Versions" }).click();
+    await draw(ada, "Ellipse", [300, 100], [380, 200]);
+    await versions.getByLabel("Name this version").fill("Launch");
+    await versions.getByRole("button", { name: "Save" }).click();
+    await expect(versions.getByRole("button", { name: /^Launch/ })).toBeVisible(PATIENCE);
+  });
+
+  await test.step("the older one shows next to it", async () => {
+    await expect(layers(grace)).toHaveCount(2);
+    await layers(grace).first().getByRole("button").first().click();
+    await grace.keyboard.press("Control+a");
+    await grace.keyboard.press("Delete");
+    await draw(grace, "Frame", [100, 100], [200, 200]);
+    await expect(layers(ada)).toHaveCount(1);
+    await versions.getByRole("button", { name: /^Launch/ }).click();
+    await expect(ada.getByText("This is an older version: Launch")).toBeVisible();
+    await expect(layers(ada)).toHaveText(["Ellipse", "Rectangle"]);
+    await expect(layers(grace)).toHaveCount(1);
+  });
+
+  await test.step("restoring is an edit that can be undone", async () => {
+    await ada.getByRole("button", { name: "Restore this version" }).click();
+    await expect(layers(grace)).toHaveText(["Ellipse", "Rectangle"], PATIENCE);
+    await expect(versions.getByRole("button", { name: /^Before restore/ })).toBeVisible();
+    await expect(tool(ada, "Rectangle")).toBeVisible();
+    await ada.keyboard.press("Control+z");
+    await expect(layers(grace)).toHaveText(["Frame"]);
+  });
+
+  await test.step("an export is asked for", async () => {
+    await ada.getByRole("button", { name: "Export" }).click();
+    const dialog = ada.getByRole("dialog", { name: "Export" });
+    await dialog.getByRole("button", { name: "Export" }).click();
+    await expect(dialog.getByText(/Your file is being made/)).toBeVisible(PATIENCE);
+  });
+});

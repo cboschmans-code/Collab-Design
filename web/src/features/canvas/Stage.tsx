@@ -1,5 +1,5 @@
 import { readCopies } from "@collab/canvas-model";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { DropZone } from "@/features/assets";
 import { useApi } from "@/shared/api";
 import { toast } from "@/shared/ui";
@@ -23,14 +23,18 @@ export function Stage({
   workspaceId,
   imageInput,
   onStage,
+  overlay,
 }: {
   workspaceId: string;
   imageInput: RefObject<HTMLInputElement | null>;
   onStage: (stage: CanvasStage | null) => void;
+  /** The comments on top of it. Without, as in an old version, nobody can comment. */
+  overlay?: (stage: CanvasStage) => ReactNode;
 }) {
   const api = useApi();
   const { session, editor, commands } = useEditor();
   const canEdit = useCanEdit();
+  const canComment = overlay !== undefined;
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<CanvasStage | null>(null);
   const [failed, setFailed] = useState(false);
@@ -140,6 +144,7 @@ export function Stage({
       fit: () => stage.fit(),
       zoomBy: (factor: number) => stage.zoomBy(factor),
       zoomTo: (zoom: number) => stage.show(stage.viewport.center, zoom),
+      canComment,
       chooseImage: () => imageInput.current?.click(),
     };
     window.addEventListener(
@@ -199,7 +204,7 @@ export function Stage({
       interaction.cancel();
       presence.send({ cursor: null });
     };
-  }, [stage, session, editor, commands, imageInput]);
+  }, [stage, session, editor, commands, imageInput, canComment]);
 
   const { view } = useView();
   const pageId = useEditorState((it) => it.pageId);
@@ -224,6 +229,7 @@ export function Stage({
           className="absolute inset-0 overflow-hidden outline-none"
           style={{ background }}
         >
+          {stage && overlay?.(stage)}
           {stage && <Cursors stage={stage} />}
           {stage && <TextEditor stage={stage} />}
         </div>

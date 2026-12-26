@@ -4,6 +4,7 @@ import * as Y from "yjs";
 import { version as YJS_VERSION } from "yjs/package.json";
 import { createStore } from "zustand/vanilla";
 import { ApiError, unwrap } from "@/shared/api";
+import { stateBytes } from "./stateBytes";
 import type { OnTransportEvent, SessionEnd, SyncTransport, TransportStatus } from "./transport";
 
 const SAVE_AFTER_MS = 5_000;
@@ -42,8 +43,7 @@ export function restTransport({
       ...path,
       parseAs: "arrayBuffer",
     });
-    const [state, { response }] = await Promise.all([unwrap(call), call]);
-    const bytes = new Uint8Array(state as unknown as ArrayBuffer);
+    const [bytes, { response }] = await Promise.all([stateBytes(call), call]);
     if (bytes.length > 0) Y.applyUpdate(doc, bytes, REMOTE);
     baseVersion = Number(response.headers.get("X-Snapshot-Version") ?? 0);
   }
@@ -152,6 +152,13 @@ export function restTransport({
         },
         (error: unknown) => end(endOf(error) ?? "failed"),
       );
+    },
+    async flush() {
+      const upTo = changes;
+      // One that is under way may have started before the last change.
+      await saving;
+      await save();
+      if (closed || savedChanges < upTo) throw new Error("The canvas was not saved");
     },
     async disconnect() {
       if (closed) return;

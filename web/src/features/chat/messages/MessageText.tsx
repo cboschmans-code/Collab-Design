@@ -1,5 +1,5 @@
 import { findAndReplace } from "mdast-util-find-and-replace";
-import { memo } from "react";
+import { type ComponentProps, memo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useMe } from "@/shared/auth";
@@ -11,7 +11,7 @@ const USER = /<@([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})>/g;
 const EVERYONE = /(?<![\w@])@(here|channel)\b/g;
 
 /** Mentions in the text, but not those in code. */
-function remarkMentions() {
+function remarkMentions({ everyone }: { everyone: boolean }) {
   const node = (value: string, mention: string) => ({
     // Not a text node: neighbouring texts are merged, and then the mark is lost.
     type: "emphasis" as const,
@@ -21,7 +21,9 @@ function remarkMentions() {
   return (tree: Tree) =>
     findAndReplace(tree, [
       [USER, (whole: string, id: string) => node(whole, id)],
-      [EVERYONE, (whole: string) => node(whole, "everyone")],
+      ...(everyone
+        ? [[EVERYONE, (whole: string) => node(whole, "everyone")] as [RegExp, typeof node]]
+        : []),
     ]);
 }
 
@@ -52,18 +54,30 @@ const components: Components = {
   },
 };
 
-const plugins = [remarkGfm, remarkMentions];
+type Plugins = ComponentProps<typeof Markdown>["remarkPlugins"];
+const plugins: Plugins = [remarkGfm, [remarkMentions, { everyone: true }]];
+const pluginsForPeople: Plugins = [remarkGfm, [remarkMentions, { everyone: false }]];
 
 /** Only web and mail addresses. The rest, such as `javascript:`, loses its link. */
 function safeUrl(url: string): string {
   return /^(https?:|mailto:)/i.test(url) ? url : "";
 }
 
-/** The text of a message: Markdown, without raw HTML. */
-export const MessageText = memo(function MessageText({ text }: { text: string }) {
+/** The text of a message: Markdown, without raw HTML. Only in a channel do @here and @channel work. */
+export const MessageText = memo(function MessageText({
+  text,
+  everyone = true,
+}: {
+  text: string;
+  everyone?: boolean;
+}) {
   return (
     <div className="message-text">
-      <Markdown remarkPlugins={plugins} components={components} urlTransform={safeUrl}>
+      <Markdown
+        remarkPlugins={everyone ? plugins : pluginsForPeople}
+        components={components}
+        urlTransform={safeUrl}
+      >
         {text}
       </Markdown>
     </div>

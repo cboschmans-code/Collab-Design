@@ -141,7 +141,7 @@ features/canvas/
   session/
     CanvasSession.ts        # owns Y.Doc, UndoManager, awareness, transport; one per open document
     DocumentView.ts         # follows the Y.Doc: checked nodes, layer order; what the scene, panels and tools read
-    transport.ts            # port: SyncTransport { status, connect, disconnect } and the events it reports
+    transport.ts            # port: SyncTransport { status, connect, flush, disconnect } and the events it reports
     hocuspocusTransport.ts  # adapter: collaboration on (HocuspocusProvider + y-indexeddb)
     restTransport.ts        # adapter: collaboration off (GET/PUT /documents/{id}/state)
   scene/
@@ -185,6 +185,7 @@ features/canvas/
 | Text | `T` | Click to create and start editing |
 | Frame | `F` | Drag to draw; nodes drawn inside become children |
 | Connector | `C` | Drag from a node to another node or a point; it hangs on the nearest side. An end can be dragged elsewhere later |
+| Comment | `M` | Click on a node or the page, then write in the panel. Also for viewers |
 | Image | `Shift+Ctrl+K` or drop a file | Upload (owner = the document), then place when `READY` |
 
 Every gesture produces one transaction with origin `local` (a drag commits once on pointer up; while dragging, positions update in Pixi only and are broadcast through awareness as a preview). `Y.UndoManager` tracks origin `local` only, so undo never reverts other people’s edits; `Ctrl+Z`, `Ctrl+Shift+Z`. Copy and paste use the clipboard with a `application/x-collab-nodes+json` payload; pasted nodes get new ids. Locked nodes cannot be selected on canvas (only in the layers panel). Nodes that are dropped on a frame go into it. Pictures are left out when pasting into another canvas: who can open that one may not see them.
@@ -199,13 +200,12 @@ Awareness carries the user’s cursor, selection and viewport (shape in the canv
 
 The banner also tells when the connection is gone. Editing goes on then: the edits wait in the browser. When someone is downgraded while edits are still on their way, the canvas opens again without them, because the server refuses them.
 
-### Versions, comments and export
+### Sharing, versions, comments and export
 
-Not built yet, like the share dialog.
-
-- **Versions panel:** lists `GET /versions`. “Name this version” sends `flush`, waits for `saved`, then `POST /versions`. Preview loads `GET /versions/{v}/state` into a separate read-only `Y.Doc`. Restore: name the current state “Before restore”, then in one `local` transaction delete all current pages and nodes and recreate those of the version (via `canvas-model` `replaceContent`). It syncs to everyone as an ordinary edit and can be undone by the restorer.
-- **Comments:** pins anchored to a node (following it when it moves) or a point; a side panel lists threads. CRUD over REST; live updates arrive as `comment.changed` stateless messages and invalidate the comments query.
-- **Export:** dialog for PNG or PDF, page and scale; sends `flush` first, then `POST /exports`, polls, downloads.
+- **Share dialog:** people, channels and the whole workspace, each as viewer or editor; the owner can pass the canvas on. `PUT /grants` takes the whole list, so every change first loads the list again, or it would undo what someone else changed. Nobody can change their own access here. Who may not share sees who has access.
+- **Versions panel:** lists `GET /versions`. “Name this version” sends `flush`, waits for the answer, then `POST /versions`. That call gives the newest version another name when it has one already, so the panel asks first. Preview loads `GET /versions/{v}/state` into a separate read-only `Y.Doc`, in the place of the canvas. Restore: name the current state “Before restore”, unless it has a name, then make pages and nodes the same as in the version in one `local` transaction (`replaceContent` in `canvas-model`, which keeps the ids and leaves alone what does not differ). It syncs to everyone as an ordinary edit and can be undone by the restorer.
+- **Comments:** pins anchored to a node (following it when it moves) or a point; a side panel lists threads and is where one writes. Viewers can comment too. A comment on a connector stays on its spot of the page. When the node is gone there is no pin, but the thread stays in the panel. CRUD over REST; live updates arrive as `comment.changed` stateless messages and invalidate the comments query. With collaboration off there are no such messages, so the app looks every 30 s. The address has `?comment=` for as long as a thread is open.
+- **Export:** dialog for PNG or PDF, page and scale; sends `flush` first, then `POST /exports`, polls, downloads. One can close the dialog and come back. Until `canvas-render` exists, every export fails after 15 minutes.
 
 ## Search
 
@@ -218,7 +218,7 @@ Not built yet, like the share dialog.
 - Bell with unread count in the header; panel lists `GET /api/v1/notifications` (infinite query); “Mark all read”.
 - Live: `notification.created` arrives on `/user/queue/events` and is prepended to the cache.
 - When the window is focused, no system notification is shown; the bell updates only. The Worker decides this from presence, not the service worker: browsers may withdraw a subscription whose pushes show nothing.
-- A notification about the channel or thread that the user is looking at is marked as read at once.
+- A notification about the channel or thread that the user is looking at is marked as read at once. For a comment that means the thread is open: having the canvas open is not enough.
 
 ## PWA and web push
 

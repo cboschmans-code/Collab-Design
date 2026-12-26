@@ -1,37 +1,25 @@
 import { addPage, FIRST_PAGE } from "@collab/canvas-model";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
 import { expect, test, vi } from "vitest";
 import { EditorScreen } from "@/features/canvas/EditorScreen";
 import { show } from "../app";
 import { ADA, id } from "../chat/samples";
-import { add, openCanvas } from "./canvas";
+import { add, canvas, openCanvas, workspace } from "./canvas";
 
 // There is no WebGL here, so the canvas itself stays empty.
 vi.mock("@/features/canvas/scene/CanvasStage", () => ({
   CanvasStage: { open: () => new Promise(() => undefined) },
 }));
 
-const workspace = {
-  id: id(1),
-  name: "Acme",
-  slug: "acme",
-  role: "MEMBER" as const,
-  legalHold: false,
-};
-const document = {
-  id: id(1),
-  workspaceId: id(1),
-  title: "Plan",
-  ownerId: ADA,
-  myAccess: "EDIT" as const,
-  canShare: true,
-  canManage: true,
-  collaborationEnabled: false,
-  snapshotVersion: 1,
-  sizeBytes: 1,
-  lastEditedAt: "2026-12-26T10:00:00Z",
+const thread = {
+  id: id(7),
+  pageId: FIRST_PAGE,
+  anchor: { x: 1, y: 1 },
+  startedBy: ADA,
+  createdAt: "2026-12-26T10:00:00Z",
+  comments: [{ id: id(9), authorId: ADA, body: "Hi", createdAt: "2026-12-26T10:00:00Z" }],
 };
 
 function Address() {
@@ -39,22 +27,24 @@ function Address() {
 }
 
 function open(query: (page: string, node: string) => string, isReady = true) {
-  const canvas = openCanvas();
-  canvas.tell({ type: "synced" });
-  const second = canvas.session.edit((doc) => addPage(doc, "Page 2")) ?? "";
-  const node = add(canvas.session, { pageId: second });
-  if (!isReady) canvas.session.state.setState({ ready: false });
+  const opened = openCanvas();
+  opened.tell({ type: "synced" });
+  const second = opened.session.edit((doc) => addPage(doc, "Page 2")) ?? "";
+  const node = add(opened.session, { pageId: second });
+  if (!isReady) opened.session.state.setState({ ready: false });
   show(
     <>
-      <EditorScreen session={canvas.session} document={document} workspace={workspace} />
+      <EditorScreen session={opened.session} document={canvas} workspace={workspace} />
       <Address />
     </>,
-    () => ({ items: [] }),
+    (_, url) => ({
+      items: url.pathname.endsWith("/comments") && url.search.includes("false") ? [thread] : [],
+    }),
     `/${query(second, node)}`,
   );
   const current = () => screen.getByRole("button", { current: "page" }).textContent;
   const address = () => screen.getByText(/^\?/).textContent;
-  return { ...canvas, second, node, current, address };
+  return { ...opened, second, node, current, address };
 }
 
 test("opens the page of the address, and keeps the address right afterwards", async () => {
@@ -81,4 +71,20 @@ test("a link to a node waits until the node is here, and gives up when it is gon
   expect(screen.queryByRole("button", { current: "page" })).toBeNull();
   act(() => session.state.setState({ ready: true }));
   expect(screen.getByRole("button", { current: "page" }).textContent).toBe("Page 1");
+});
+
+test("the address follows the comments that are open", async () => {
+  const { address } = open((page) => `?page=${page}`);
+  await userEvent.click(screen.getByRole("button", { name: "Comments" }));
+  const thread = await screen.findByRole("article", { name: "Thread" });
+  await userEvent.click(within(thread).getByRole("button", { name: "Reply" }));
+  await waitFor(() => expect(address()).toContain(`comment=${id(7)}`));
+  await userEvent.click(within(thread).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(address()).not.toContain("comment"));
+});
+
+test("a link to a comment that is gone says so", async () => {
+  const { address } = open((page) => `?page=${page}&comment=${id(8)}`);
+  expect(await screen.findByText("This comment does not exist any more.")).toBeTruthy();
+  await waitFor(() => expect(address()).not.toContain("comment"));
 });

@@ -7,7 +7,7 @@ import { version as YJS_VERSION } from "yjs/package.json";
 import { z } from "zod";
 import { createStore } from "zustand/vanilla";
 import type { AuthSession } from "@/shared/auth";
-import { deleteCanvasCopy } from "@/shared/lib";
+import { deleteCanvasCopy, uuid7 } from "@/shared/lib";
 import type { OnTransportEvent, SessionEnd, SyncTransport, TransportStatus } from "./transport";
 
 /** From the canvas sync doc. After any other code, the provider connects again by itself. */
@@ -21,6 +21,7 @@ const ENDS: Partial<Record<number, SessionEnd>> = {
 const TOKEN_REFUSED = 4401;
 const MAX_REFUSALS = 5;
 const COPY_PATIENCE_MS = 2_000;
+const FLUSH_PATIENCE_MS = 20_000;
 
 const message = z.discriminatedUnion("type", [
   z.object({
@@ -34,6 +35,8 @@ const message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("limit.editors"), data: z.object({ max: z.number() }) }),
   z.object({ type: z.literal("readonly.redis") }),
   z.object({ type: z.literal("size.warning") }),
+  z.object({ type: z.literal("saved"), data: z.object({ flushId: z.string().optional() }) }),
+  z.object({ type: z.literal("comment.changed") }),
   z.object({ type: z.literal("document.renamed"), data: z.object({ title: z.string() }) }),
 ]);
 
@@ -63,6 +66,9 @@ export function hocuspocusTransport({
   let closed = false;
   let refusals = 0;
   let isFull = false;
+  /** Canvas sync takes one at a time. */
+  let flushing: Promise<void> = Promise.resolve();
+  const flushed = new Map<string, () => void>();
 
   const socket = new HocuspocusProviderWebsocket({ url, autoConnect: false, maxDelay: 15_000 });
   const provider = new HocuspocusProvider({
@@ -115,6 +121,12 @@ export function hocuspocusTransport({
       case "size.warning":
         onEvent({ type: "large" });
         break;
+      case "saved":
+        flushed.get(it.data.flushId ?? "")?.();
+        break;
+      case "comment.changed":
+        onEvent({ type: "comments" });
+        break;
       case "document.renamed":
         onEvent({ type: "renamed", title: it.data.title });
     }
@@ -129,6 +141,31 @@ export function hocuspocusTransport({
       void close();
     }
     onEvent({ type: "ended", why });
+  }
+
+  async function flush() {
+    const flushId = uuid7();
+    const isStored = new Promise<void>((resolve) => flushed.set(flushId, resolve));
+    try {
+      await inTime(isSaved());
+      provider.sendStateless(JSON.stringify({ type: "flush", data: { flushId } }));
+      await inTime(isStored);
+    } finally {
+      flushed.delete(flushId);
+    }
+  }
+
+  /** Our edits have to be there first, or the version would be without them. */
+  function isSaved() {
+    return new Promise<void>((resolve) => {
+      const done = ({ online, saved }: TransportStatus) => online && saved;
+      if (done(status.getState())) return resolve();
+      const stop = status.subscribe((state) => {
+        if (!done(state)) return;
+        stop();
+        resolve();
+      });
+    });
   }
 
   async function close() {
@@ -153,8 +190,21 @@ export function hocuspocusTransport({
         void socket.connect();
       })();
     },
+    flush() {
+      const next = flushing.then(flush);
+      flushing = next.catch(() => undefined);
+      return next;
+    },
     disconnect: close,
   };
+}
+
+/** The connection can break at any moment, and then no answer comes. */
+function inTime(work: Promise<void>): Promise<void> {
+  const tooLate = sleep(FLUSH_PATIENCE_MS).then(() => {
+    throw new Error("The canvas was not stored in time");
+  });
+  return Promise.race([work, tooLate]);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

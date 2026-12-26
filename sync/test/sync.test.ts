@@ -304,6 +304,12 @@ test("stores at once when a client asks", async () => {
   ada.provider.sendStateless(JSON.stringify({ type: "flush" }));
   await eventually(() => expect(ada.received("saved")).toHaveLength(count + 1));
   expect(world.canvas.get(id).version).toBe(1);
+
+  // With an id, the client can tell the answer from other snapshots.
+  ada.provider.sendStateless(JSON.stringify({ type: "flush", data: { flushId: "f1" } }));
+  await eventually(() =>
+    expect(ada.received("saved").at(-1)).toMatchObject({ flushId: "f1", snapshotVersion: 1 }),
+  );
 });
 
 test("stores at once when the log gets long", async () => {

@@ -11,7 +11,7 @@ import type {
 import { DocumentGone, type Logger, type UpdateLog } from "../application/ports.js";
 import type { Snapshots } from "../application/snapshots.js";
 import { CloseCode } from "../domain/closeCodes.js";
-import { isFlush } from "../domain/messages.js";
+import { flushOf } from "../domain/messages.js";
 import { Refusal } from "../domain/refusal.js";
 import { ageOf, isLarge, retryDelay, SOFT_LIMIT_BYTES } from "../domain/snapshotPolicy.js";
 import { type Context, end, FROM_ELSEWHERE, type Rooms, sessionOf, tell } from "./rooms.js";
@@ -83,13 +83,15 @@ export class PersistenceExtension implements Extension<Context> {
 
   async onStateless({ connection, document, payload }: onStatelessPayload): Promise<void> {
     const { id } = sessionOf(connection);
-    if (!isFlush(payload) || this.flushing.has(id)) return;
+    const flush = flushOf(payload);
+    if (!flush || this.flushing.has(id)) return;
     this.flushing.add(id);
     try {
       await this.saveNow(document);
       if (this.failures.has(document.name)) return;
       const snapshotVersion = this.snapshots.versionOf(document);
-      tell(connection, { type: "saved", data: { snapshotVersion, at: new Date().toISOString() } });
+      const at = new Date().toISOString();
+      tell(connection, { type: "saved", data: { snapshotVersion, at, ...flush } });
     } finally {
       this.flushing.delete(id);
     }

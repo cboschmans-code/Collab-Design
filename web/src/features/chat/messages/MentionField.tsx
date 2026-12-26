@@ -29,6 +29,8 @@ export function MentionField({
   placeholder,
   workspaceId,
   autoFocus = false,
+  maxLength = 40_000,
+  listBelow = false,
 }: {
   ref: RefObject<HTMLTextAreaElement | null>;
   value: MentionValue;
@@ -39,6 +41,9 @@ export function MentionField({
   placeholder?: string;
   workspaceId: string;
   autoFocus?: boolean;
+  maxLength?: number;
+  /** For a field with little room above it. */
+  listBelow?: boolean;
 }) {
   const [cursor, setCursor] = useState(value.text.length);
   const [active, setActive] = useState(0);
@@ -123,7 +128,7 @@ export function MentionField({
           id={listId}
           role="listbox"
           aria-label="People"
-          className="absolute bottom-full left-0 z-20 mb-1 w-72 rounded-md border border-slate-200 bg-white p-1 shadow-lg"
+          className={`absolute left-0 z-20 w-72 ${listBelow ? "top-full mt-1" : "bottom-full mb-1"} rounded-md border border-slate-200 bg-white p-1 shadow-lg`}
         >
           {people.map((it) => (
             <li
@@ -154,7 +159,7 @@ export function MentionField({
         aria-activedescendant={chosen && `${listId}-${chosen.id}`}
         placeholder={placeholder}
         value={value.text}
-        maxLength={40_000}
+        maxLength={maxLength}
         onChange={(event) => {
           const { value: text, selectionStart } = event.target;
           setCursor(selectionStart);

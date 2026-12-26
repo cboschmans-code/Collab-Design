@@ -116,13 +116,13 @@ JSON, `{ "type": "...", "data": { ... } }`.
 | Direction | `type` | `data` | Meaning |
 | --- | --- | --- | --- |
 | Server → client | `server.info` | `yjsVersion`, `protocolVersion`, `snapshotVersion` | Sent after connect |
-| Server → client | `saved` | `snapshotVersion`, `at` | A snapshot was stored (drives the “Saved” indicator) |
+| Server → client | `saved` | `snapshotVersion`, `at`, `flushId` | A snapshot was stored. Only the answer to a `flush` has the `flushId` of that one |
 | Server → client | `access.changed` | `access` | Downgraded to `VIEW`, or upgraded to `EDIT` |
 | Server → client | `limit.editors` | `max` | Opened read-only because the editor limit is reached |
 | Server → client | `size.warning` | `bytes`, `softLimit` | Document over 80% of the soft limit |
 | Server → client | `comment.changed`, `document.renamed`, `thumbnail.updated` | As in Canvas’s `canvas:document-events` | Forwarded from Canvas |
 | Server → client | `readonly.redis` | – | Redis unavailable; edits paused |
-| Client → server | `flush` | – | Store a snapshot now (used before naming a version and before export); answered with `saved` |
+| Client → server | `flush` | `flushId` | Store a snapshot now (used before naming a version and before export); answered with `saved`. The client waits until its edits are confirmed before it asks. Another snapshot may have been on its way already, without the last edits, so only the answer with the same `flushId` counts |
 
 ### Close codes
 

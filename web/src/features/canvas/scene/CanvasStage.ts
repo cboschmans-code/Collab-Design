@@ -4,7 +4,7 @@ import { type Box, moved, type NodeChanges, type Point, union } from "@collab/ca
 import "pixi.js/unsafe-eval";
 import { Application } from "pixi.js";
 import { createStore } from "zustand/vanilla";
-import { type EditorStore, isPanning } from "../editorState";
+import { type EditorStore, isPanning, openPage } from "../editorState";
 import { pageBox } from "../interaction/hitTest";
 import type { CanvasSession } from "../session/CanvasSession";
 import { Decorations } from "./Decorations";
@@ -123,6 +123,13 @@ export class CanvasStage {
   show(center: Point, zoom?: number) {
     this.#parts.editor.setState({ following: null });
     this.viewport.show(center, zoom);
+  }
+
+  /** Goes to a place, also on another page. */
+  goTo(pageId: string, at: Point) {
+    openPage(this.#parts.editor, pageId);
+    this.#placedPage = pageId;
+    this.show(at);
   }
 
   /** Everything on the page, or some nodes of it. */

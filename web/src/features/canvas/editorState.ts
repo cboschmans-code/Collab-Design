@@ -1,7 +1,17 @@
 import type { Box, NodeChanges, Point } from "@collab/canvas-model";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
-export type Tool = "select" | "hand" | "rect" | "ellipse" | "text" | "frame" | "connector";
+export type Tool =
+  "select" | "hand" | "rect" | "ellipse" | "text" | "frame" | "connector" | "comment";
+
+/** What the right side of the screen shows. */
+export type SidePanel = "properties" | "comments" | "versions";
+
+/** Where a comment is: at a point of the page, or of a node, which it then follows. */
+export interface CommentPlace {
+  pageId: string;
+  anchor: { nodeId?: string | null; x: number; y: number };
+}
 
 export interface Guide {
   axis: "x" | "y";
@@ -30,6 +40,13 @@ export interface EditorState {
   guides: readonly Guide[];
   /** Whose view we follow, by awareness client. */
   following: number | null;
+  panel: SidePanel;
+  /** The comments that are open. */
+  thread: string | null;
+  /** Comments that a link asks for, until they are found. */
+  wantedThread: string | null;
+  /** Where the comment goes that is being written. */
+  draft: CommentPlace | null;
 }
 
 export type EditorStore = StoreApi<EditorState>;
@@ -50,6 +67,10 @@ export function createEditorStore(): EditorStore {
     selection: [],
     editing: null,
     following: null,
+    panel: "properties",
+    thread: null,
+    wantedThread: null,
+    draft: null,
     ...NOTHING_GOING_ON,
   }));
 }
@@ -58,7 +79,7 @@ export const clearDrawing = (editor: EditorStore) => editor.setState(NOTHING_GOI
 
 export function openPage(editor: EditorStore, pageId: string) {
   if (editor.getState().pageId === pageId) return;
-  editor.setState({ pageId, selection: [], editing: null, ...NOTHING_GOING_ON });
+  editor.setState({ pageId, selection: [], editing: null, draft: null, ...NOTHING_GOING_ON });
 }
 
 export const isPanning = ({ tool, spaceDown }: EditorState) => tool === "hand" || spaceDown;

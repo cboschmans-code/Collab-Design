@@ -117,6 +117,40 @@ export function deletePage(doc: Y.Doc, id: string): void {
   });
 }
 
+/**
+ * Makes the pages and nodes the same as those of another document, such as an older version of this
+ * one. The ids stay, so links and comments still find their node. What is the same already is left
+ * alone: that keeps the document small, and spares who is typing there.
+ */
+export function replaceContent(doc: Y.Doc, source: Y.Doc): void {
+  const to = canvasRoots(doc);
+  const from = canvasRoots(source);
+  const wanted = readPages(source);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const nodeIn = (roots: typeof to, id: string) => {
+    const get = getterOf(roots.nodes.get(id));
+    return get && readNode(id, get);
+  };
+  edit(doc, () => {
+    for (const id of [...to.nodes.keys()]) if (!nodeIn(from, id)) to.nodes.delete(id);
+    for (const id of from.nodes.keys()) {
+      const node = nodeIn(from, id);
+      if (node && !same(node, nodeIn(to, id))) insert(doc, id, node);
+    }
+    const ids = wanted.map((it) => it.id);
+    for (const id of [...to.pages.keys()]) if (!ids.includes(id)) to.pages.delete(id);
+    for (const page of wanted) {
+      if (!same(page, readPage(page.id, to.pages.get(page.id)))) {
+        to.pages.set(page.id, new Y.Map(Object.entries(page)));
+      }
+    }
+    if (!same(to.pageOrder.toJSON(), ids)) {
+      to.pageOrder.delete(0, to.pageOrder.length);
+      to.pageOrder.push(ids);
+    }
+  });
+}
+
 export function createNode(doc: Y.Doc, node: NewNode): string {
   const id = newId();
   edit(doc, () => {

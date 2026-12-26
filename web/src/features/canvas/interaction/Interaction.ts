@@ -16,6 +16,7 @@ import { type Commands, FILL, INK } from "../commands";
 import { clearDrawing, type EditorStore, isPanning } from "../editorState";
 import type { CanvasSession } from "../session/CanvasSession";
 import type { PresenceSender } from "../session/presence";
+import { anchorAt } from "./commentPlace";
 import { type Corner, handleAt, resized, selectionFrame, type Side, turned } from "./handles";
 import { type Hits, isFree, isShown, nearestAnchor, nodeAt, nodesIn, pageBox } from "./hitTest";
 import { snap } from "./snapping";
@@ -64,6 +65,7 @@ export class Interaction {
     this.cancel();
     this.editor.setState({ editing: null });
     if (state.tool === "select") this.#gesture = this.#select(at, keys);
+    else if (state.tool === "comment") this.#gesture = this.#comment(state.pageId);
     else if (this.session.readOnly()) this.editor.setState({ tool: "select" });
     else if (state.tool === "connector") this.#gesture = this.#connect(at);
     else if (state.tool === "text") this.#gesture = this.#write();
@@ -304,6 +306,22 @@ export class Interaction {
           this.frameAt(at),
         );
         this.editor.setState({ tool: "select", editing: id });
+      },
+    };
+  }
+
+  /** Who can only look may comment too. */
+  #comment(pageId: string): Gesture {
+    return {
+      move: () => undefined,
+      end: (at) => {
+        const anchor = anchorAt(at, nodeAt(at, this.#hits()), this.#lookup);
+        this.editor.setState({
+          tool: "select",
+          panel: "comments",
+          thread: null,
+          draft: { pageId, anchor },
+        });
       },
     };
   }

@@ -19,7 +19,7 @@ export function openCanvas(access: "EDIT" | "VIEW" = "EDIT") {
     { id: ADA, name: "Ada" },
     ({ onEvent }) => {
       tell = onEvent;
-      return { status, connect: () => undefined, disconnect };
+      return { status, connect: () => undefined, flush: () => Promise.resolve(), disconnect };
     },
   );
   // Someone else made the page.
@@ -73,3 +73,24 @@ export function drag(
 
 export const click = (interaction: Interaction, at: [number, number], keys: Partial<Keys> = {}) =>
   drag(interaction, at, at, keys);
+
+export const workspace = {
+  id: id(1),
+  name: "Acme",
+  slug: "acme",
+  role: "MEMBER" as const,
+  legalHold: false,
+};
+export const canvas = {
+  id: id(1),
+  workspaceId: id(1),
+  title: "Plan",
+  ownerId: ADA,
+  myAccess: "EDIT" as const,
+  canShare: true,
+  canManage: true,
+  collaborationEnabled: false,
+  snapshotVersion: 1,
+  sizeBytes: 1,
+  lastEditedAt: "2026-12-26T10:00:00Z",
+};

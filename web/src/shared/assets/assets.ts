@@ -1,7 +1,7 @@
 import type { ApiClients, Asset } from "@collab/api-client";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { unwrap, useApi } from "../api";
-import { batchLoader } from "../lib";
+import { batchLoader, startDownload } from "../lib";
 
 export const assetsKeys = {
   byId: (id: string) => ["assets", id] as const,
@@ -68,8 +68,5 @@ export async function downloadAsset(api: ApiClients, id: string): Promise<void> 
       params: { path: { id }, query: { redirect: false } },
     }),
   );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "";
-  link.click();
+  startDownload(url);
 }

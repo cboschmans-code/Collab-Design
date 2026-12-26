@@ -23,6 +23,8 @@ export type TransportEvent =
   /** The server cannot store edits for a moment. */
   | { type: "paused" }
   | { type: "large" }
+  /** Someone wrote, changed or resolved a comment. */
+  | { type: "comments" }
   | { type: "renamed"; title: string };
 
 export interface TransportStatus {
@@ -35,6 +37,11 @@ export interface TransportStatus {
 export interface SyncTransport {
   readonly status: StoreApi<TransportStatus>;
   connect(): void;
+  /**
+   * Makes a stored version of what is on the screen now, for what the server does with the latest
+   * version. Fails when that takes too long.
+   */
+  flush(): Promise<void>;
   /** Sends what it still can. */
   disconnect(): Promise<void>;
 }

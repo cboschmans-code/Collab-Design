@@ -59,6 +59,8 @@ test("knows whether the user is looking at it already", () => {
   expect(isOnScreen("/w/a/c/1?m=9", at("/w/a/c/1?m=3"))).toBe(false); // somewhere in the past
   expect(isOnScreen("/w/a/c/1?thread=5&m=9", at("/w/a/c/1"))).toBe(false);
   expect(isOnScreen("/w/a/c/1?thread=5&m=9", at("/w/a/c/1?thread=5"))).toBe(true);
+  expect(isOnScreen("/w/a/canvas/1?comment=5", at("/w/a/canvas/1?page=2"))).toBe(false);
+  expect(isOnScreen("/w/a/canvas/1?comment=5", at("/w/a/canvas/1?comment=5"))).toBe(true);
 });
 
 test("a push never leads out of the app, and always has something to show", () => {

@@ -3,5 +3,8 @@ export { ChannelScreen } from "./ChannelScreen";
 export { ChannelIcon, ChannelLabel } from "./channels/ChannelName";
 export { Sidebar } from "./channels/Sidebar";
 export { type NamedChannel, useNamedChannels } from "./channels/useNamedChannels";
+export { MentionField, type MentionValue } from "./messages/MentionField";
+export { MessageText } from "./messages/MessageText";
+export { decodeMentions, encodeMentions } from "./model/mentions";
 export { ChatProvider } from "./ChatProvider";
 export { useOutbox } from "./context";

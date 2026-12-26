@@ -11,6 +11,7 @@ export const TOOL_KEYS: Record<Tool, string> = {
   text: "T",
   frame: "F",
   connector: "C",
+  comment: "M",
 };
 const TOOLS = new Map(
   (Object.entries(TOOL_KEYS) as [Tool, string][]).map(([tool, key]) => [key.toLowerCase(), tool]),
@@ -31,6 +32,8 @@ export interface ShortcutTarget {
   zoomBy: (factor: number) => void;
   zoomTo: (zoom: number) => void;
   chooseImage: () => void;
+  /** Not in an old version. */
+  canComment: boolean;
 }
 
 /** Whether a key is meant for something else on the page: a field, a menu, a dialog. */
@@ -77,14 +80,15 @@ export function onShortcut(event: KeyboardEvent, on: ShortcutTarget): boolean {
   }
   const tool = TOOLS.get(key);
   if (tool && !event.shiftKey) {
-    if (canEdit || tool === "select" || tool === "hand") editor.setState({ tool });
+    if (tool === "comment" ? on.canComment : canEdit || tool === "select" || tool === "hand")
+      editor.setState({ tool });
     return true;
   }
   switch (key) {
     case "Escape":
       if (on.interaction.isBusy) on.interaction.cancel();
       else if (editor.getState().tool === "select") commands.select([]);
-      editor.setState({ tool: "select", following: null });
+      editor.setState({ tool: "select", following: null, draft: null });
       return true;
     case "Delete":
     case "Backspace":

@@ -4,7 +4,8 @@ export type ServerMessage =
       type: "server.info";
       data: { yjsVersion: string; protocolVersion: number; snapshotVersion: number };
     }
-  | { type: "saved"; data: { snapshotVersion: number; at: string } }
+  /** With a `flushId`, it is the answer to that `flush`. */
+  | { type: "saved"; data: { snapshotVersion: number; at: string; flushId?: string } }
   | { type: "access.changed"; data: { access: "EDIT" | "VIEW" } }
   | { type: "limit.editors"; data: { max: number } }
   | { type: "size.warning"; data: { bytes: number; softLimit: number } }
@@ -19,16 +20,16 @@ export const DOCUMENT_EVENTS = [
 ] as const;
 export type DocumentEventType = (typeof DOCUMENT_EVENTS)[number];
 
-export function isFlush(payload: string): boolean {
+const MAX_FLUSH_ID = 64;
+
+/** What a client asks for with `flush`. Null for anything else. */
+export function flushOf(payload: string): { flushId?: string } | null {
   try {
-    const message: unknown = JSON.parse(payload);
-    return (
-      typeof message === "object" &&
-      message !== null &&
-      "type" in message &&
-      message.type === "flush"
-    );
+    const message = JSON.parse(payload) as { type?: unknown; data?: { flushId?: unknown } } | null;
+    if (message?.type !== "flush") return null;
+    const flushId = message.data?.flushId;
+    return typeof flushId === "string" && flushId.length <= MAX_FLUSH_ID ? { flushId } : {};
   } catch {
-    return false;
+    return null;
   }
 }

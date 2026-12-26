@@ -5,4 +5,5 @@ export { dateTimeOf, dayLabel, dayOf, shortTimeOf, timeOf, whenOf } from "./date
 export { reloadNewestVersion } from "./newestVersion";
 export { personColour } from "./personColour";
 export { remember, remembered } from "./remembered";
+export { startDownload } from "./startDownload";
 export { uuid7 } from "./uuid7";

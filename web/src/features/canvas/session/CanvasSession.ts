@@ -23,6 +23,8 @@ export interface SessionState {
   editorLimit: number | null;
   paused: boolean;
   isLarge: boolean;
+  /** Goes up when the comments may be different from what we have. */
+  commentsVersion: number;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -62,6 +64,7 @@ export class CanvasSession {
       editorLimit: null,
       paused: false,
       isLarge: false,
+      commentsVersion: 0,
       canUndo: false,
       canRedo: false,
     }));
@@ -128,11 +131,19 @@ export class CanvasSession {
     if (!this.readOnly()) ensurePage(this.doc);
   }
 
+  #commentsChanged() {
+    this.state.setState((it) => ({ commentsVersion: it.commentsVersion + 1 }));
+  }
+
   #on(event: TransportEvent) {
     switch (event.type) {
       case "synced":
         this.state.setState({ ready: true, paused: false });
         this.#prepare();
+        this.#commentsChanged(); // nothing told us while we were away
+        break;
+      case "comments":
+        this.#commentsChanged();
         break;
       case "ended":
         this.state.setState({ ended: event.why });

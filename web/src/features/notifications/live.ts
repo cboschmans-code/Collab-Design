@@ -43,12 +43,15 @@ export function useLiveNotifications() {
   }, [socket, queryClient]);
 }
 
-/** Whether the user is looking at the channel or thread that a link goes to. */
+/** Whether the user is looking at the channel, thread or comment that a link goes to. */
 export function isOnScreen(link: string, at: { pathname: string; search: string }): boolean {
   const target = new URL(link, window.location.origin);
   const thread = target.searchParams.get("thread");
   const here = new URLSearchParams(at.search);
   if (target.pathname !== at.pathname) return false;
+  // Who has a canvas open does not see every comment on it.
+  const comment = target.searchParams.get("comment");
+  if (comment) return here.get("comment") === comment;
   // Around an older message, the newest ones are not on the screen.
   return thread ? here.get("thread") === thread : !here.has("m");
 }

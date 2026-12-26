@@ -1,10 +1,15 @@
+import type { Workspace } from "@collab/api-client";
 import {
   ArrowLeft,
   Circle,
+  Download,
   Frame,
   Hand,
+  History,
   Image,
   type LucideIcon,
+  MessageCircle,
+  MessagesSquare,
   MousePointer2,
   Redo2,
   Spline,
@@ -12,18 +17,20 @@ import {
   Type,
   Undo2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useStore } from "zustand";
 import { errorText, useApi } from "@/shared/api";
-import { IconButton, Menu, MenuItem, toast } from "@/shared/ui";
+import { Button, IconButton, Menu, MenuItem, toast } from "@/shared/ui";
 import { UserAvatar } from "@/shared/users";
 import { useCanEdit, useEditor, useEditorState, useSessionState } from "./context";
-import type { Tool } from "./editorState";
+import type { SidePanel, Tool } from "./editorState";
+import { ExportDialog } from "./ExportDialog";
 import { TOOL_KEYS } from "./interaction/shortcuts";
 import { EditableName } from "./panels/Panel";
 import { renameCanvas } from "./queries";
 import type { CanvasStage } from "./scene/CanvasStage";
+import { ShareDialog } from "./ShareDialog";
 
 const TOOLS: [Tool, string, LucideIcon][] = [
   ["select", "Select", MousePointer2],
@@ -33,16 +40,19 @@ const TOOLS: [Tool, string, LucideIcon][] = [
   ["ellipse", "Ellipse", Circle],
   ["text", "Text", Type],
   ["connector", "Connector", Spline],
+  ["comment", "Comment", MessageCircle],
 ];
+/** Also for who can only look. */
+const FOR_ALL: Tool[] = ["select", "hand", "comment"];
 const MAX_AVATARS = 5;
 const ZOOMS = [0.5, 1, 2];
 
 export function EditorHeader({
-  back,
+  workspace,
   stage,
   onChooseImage,
 }: {
-  back: string;
+  workspace: Workspace;
   stage: CanvasStage | null;
   onChooseImage: () => void;
 }) {
@@ -50,10 +60,11 @@ export function EditorHeader({
   const canEdit = useCanEdit();
   const canUndo = useSessionState((it) => it.canUndo);
   const canRedo = useSessionState((it) => it.canRedo);
+  const [isSharing, setSharing] = useState(false);
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b border-slate-200 px-2">
       <Link
-        to={back}
+        to={`/w/${workspace.slug}/canvas`}
         aria-label="All canvases"
         title="All canvases"
         className="rounded p-1.5 text-slate-500 hover:bg-slate-200"
@@ -68,7 +79,7 @@ export function EditorHeader({
             key={tool}
             tool={tool}
             label={label}
-            disabled={!canEdit && tool !== "select" && tool !== "hand"}
+            disabled={!canEdit && !FOR_ALL.includes(tool)}
           >
             <Icon size={18} />
           </ToolButton>
@@ -94,7 +105,62 @@ export function EditorHeader({
       </div>
       <People />
       {stage && <Zoom stage={stage} />}
+      <PanelButton panel="comments" label="Comments">
+        <MessagesSquare size={18} />
+      </PanelButton>
+      <PanelButton panel="versions" label="Versions">
+        <History size={18} />
+      </PanelButton>
+      <ExportButton />
+      <Button look="primary" onClick={() => setSharing(true)}>
+        Share
+      </Button>
+      {isSharing && (
+        <ShareDialog
+          documentId={session.documentId}
+          workspace={workspace}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </header>
+  );
+}
+
+function PanelButton({
+  panel,
+  label,
+  children,
+}: {
+  panel: SidePanel;
+  label: string;
+  children: ReactNode;
+}) {
+  const { editor } = useEditor();
+  const isOpen = useEditorState((it) => it.panel === panel);
+  return (
+    <IconButton
+      label={label}
+      aria-pressed={isOpen}
+      onClick={() => editor.setState({ panel: isOpen ? "properties" : panel })}
+      className={isOpen ? "bg-accent-soft text-slate-900" : ""}
+    >
+      {children}
+    </IconButton>
+  );
+}
+
+function ExportButton() {
+  const [isOpen, setOpen] = useState(false);
+  const [exportId, setExportId] = useState<string | null>(null);
+  return (
+    <>
+      <IconButton label="Export" onClick={() => setOpen(true)}>
+        <Download size={18} />
+      </IconButton>
+      {isOpen && (
+        <ExportDialog exportId={exportId} onExport={setExportId} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }
 

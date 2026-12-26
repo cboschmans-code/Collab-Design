@@ -234,6 +234,7 @@ describe("keys", () => {
         fit: () => done.push("fit"),
         zoomBy: () => done.push("zoom"),
         zoomTo: () => done.push("zoom to"),
+        canComment: true,
         chooseImage: () => done.push("image"),
       });
     return { ...canvas, press, done };
