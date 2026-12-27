@@ -191,9 +191,12 @@ class LiveChatTests {
           .until(() -> to.events("message.created").stream().anyMatch(it -> has(it, client)));
       assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(1));
 
-      var ack = from.acks(2).getLast();
-      assertThat(ack.<String>read("$.clientId")).isEqualTo(client.toString());
-      var created = to.events("message.created").getLast();
+      var ack = ack(from, client);
+      var created =
+          to.events("message.created").stream()
+              .filter(it -> has(it, client))
+              .findFirst()
+              .orElseThrow();
       assertThat(created.<String>read("$.data.id")).isEqualTo(ack.read("$.messageId"));
       var stored = rest("GET", grace, "/channels/" + channel + "/messages?limit=1", null);
       assertThat(created.<String>read("$.data.text"))
@@ -201,8 +204,13 @@ class LiveChatTests {
       assertThat(created.<String>read("$.data.createdAt"))
           .isEqualTo(JsonPath.read(stored, "$.items[0].createdAt"));
 
-      var activity = to.events("channel.activity", 2).getLast();
-      assertThat(activity.<Boolean>read("$.data.mentionsYou")).isTrue();
+      await("the mention")
+          .until(() -> to.events("channel.activity").stream().anyMatch(LiveChatTests::mentionsYou));
+      var activity =
+          to.events("channel.activity").stream()
+              .filter(LiveChatTests::mentionsYou)
+              .findFirst()
+              .orElseThrow();
       assertThat(activity.<String>read("$.id")).isNotEqualTo(created.read("$.id"));
       assertThat(from.events("channel.activity")).as("their own message").isEmpty();
 
@@ -397,7 +405,10 @@ class LiveChatTests {
       var heard = removed.events("message.created").size();
       var activity = removed.events("channel.activity").size();
       send(ada, "secret", null);
-      stays.events("message.created", heard + 1);
+      await("the secret")
+          .until(() ->
+              stays.events("message.created").stream()
+                  .anyMatch(it -> it.<String>read("$.data.text").equals("secret")));
       Thread.sleep(300);
       assertThat(removed.events("message.created")).hasSize(heard);
       assertThat(removed.events("channel.activity")).hasSize(activity);
@@ -600,7 +611,7 @@ class LiveChatTests {
       redis.getDockerClient().pauseContainerCmd(redis.getContainerId()).exec();
       try {
         from.send(messages(), message(client, "without redis"));
-        assertThat(from.acks(2).getLast().body()).contains("messageId");
+        assertThat(ack(from, client).body()).contains("messageId");
         // Long enough for both to notice.
         Thread.sleep(9_000);
       } finally {
@@ -631,11 +642,27 @@ class LiveChatTests {
     return StompClient.connect(port, token(user));
   }
 
-  /** A subscription has no answer, so send until something arrives. */
+  /** A subscription has no answer, so send until something arrives. That can take several. */
   private void warmUp(StompClient from, StompClient to) throws Exception {
-    from.send(messages(), message(UUID.randomUUID(), "first"));
-    from.acks(1);
+    for (int i = 0; i < 20 && to.events("message.created").isEmpty(); i++) {
+      from.send(messages(), message(UUID.randomUUID(), "first"));
+      for (int j = 0; j < 25 && to.events("message.created").isEmpty(); j++) {
+        Thread.sleep(20);
+      }
+    }
     to.event("message.created");
+    from.acks(1);
+  }
+
+  private static StompClient.Frame ack(StompClient from, UUID client) {
+    await("ack")
+        .atMost(Duration.ofSeconds(10))
+        .until(() -> from.acks(1).stream().anyMatch(it -> isAckOf(it, client)));
+    return from.acks(1).stream().filter(it -> isAckOf(it, client)).findFirst().orElseThrow();
+  }
+
+  private static boolean isAckOf(StompClient.Frame ack, UUID client) {
+    return ack.<String>read("$.clientId").equals(client.toString());
   }
 
   private String messages() {
@@ -644,6 +671,10 @@ class LiveChatTests {
 
   private static String message(UUID client, String text) {
     return "{\"clientId\": \"%s\", \"text\": \"%s\"}".formatted(client, text);
+  }
+
+  private static boolean mentionsYou(StompClient.Frame activity) {
+    return activity.<Boolean>read("$.data.mentionsYou");
   }
 
   private static boolean has(StompClient.Frame event, UUID client) {
