@@ -6,11 +6,26 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaAccess;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import io.vavr.control.Either;
+import io.vavr.control.Validation;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -133,6 +148,155 @@ class LayerRulesTests {
         .should()
         .beMetaAnnotatedWith(RequestMapping.class)
         .check(CLASSES);
+  }
+
+  /** Use cases that may ignore a refusal, and why. */
+  private static final Map<String, String> MAY_IGNORE_A_REFUSAL =
+      Map.of(
+          "AssetRetentionService.expireStaleUploads",
+          "the upload was completed in the meantime",
+          "ProcessingResultService.failStuckScans",
+          "the result of the scan came in the meantime",
+          "FileLocationService.ownedBy",
+          "a file without a thumbnail is a normal answer",
+          "FileLocationService.readableBy",
+          "a file without a thumbnail is a normal answer");
+
+  @Test
+  void useCasesReturnFailuresOnlyInAnEither() {
+    methods()
+        .that()
+        .areDeclaredInClassesThat()
+        .resideInAPackage(ROOT + "*.application.port.in..")
+        .should(returnFailuresOnlyInAnEither())
+        .andShould(declareNoExceptions())
+        .because("the signature has to show that a use case can be refused")
+        .check(CLASSES);
+  }
+
+  /** Something that a use case calls can say no, but its own signature does not show that. */
+  @Test
+  void useCasesWithoutEitherHideNoRefusal() {
+    methods()
+        .that()
+        .areDeclaredInClassesThat()
+        .resideInAPackage(ROOT + "*.application.service..")
+        .and()
+        .doNotHaveRawReturnType(Either.class)
+        .should(hideNoRefusal())
+        .because("a use case that can be refused returns Either")
+        .check(CLASSES);
+  }
+
+  @Test
+  void everyListedUseCaseStillIgnoresARefusal() {
+    var ignoring =
+        CLASSES.stream()
+            .flatMap(it -> it.getMethods().stream())
+            .filter(it -> it.getOwner().getPackageName().contains(".application.service"))
+            .filter(it -> !it.getRawReturnType().isEquivalentTo(Either.class))
+            .filter(it -> isUseCase(it) && !refusableCalls(it).isEmpty())
+            .map(LayerRulesTests::nameOf)
+            .toList();
+
+    assertThat(ignoring).containsAll(MAY_IGNORE_A_REFUSAL.keySet());
+  }
+
+  private static String nameOf(JavaMethod method) {
+    return method.getOwner().getSimpleName() + "." + method.getName();
+  }
+
+  private static ArchCondition<JavaMethod> returnFailuresOnlyInAnEither() {
+    return new ArchCondition<>("return failures only in an Either") {
+      @Override
+      public void check(JavaMethod method, ConditionEvents events) {
+        var hasFailure =
+            method.getReturnType().getAllInvolvedRawTypes().stream()
+                .anyMatch(LayerRulesTests::isFailure);
+        if (hasFailure && !method.getRawReturnType().isEquivalentTo(Either.class)) {
+          events.add(
+              SimpleConditionEvent.violated(
+                  method, method.getFullName() + " returns a failure without an Either"));
+        }
+      }
+    };
+  }
+
+  /** {@code notDeclareThrowableOfType} does not see subclasses. */
+  private static ArchCondition<JavaMethod> declareNoExceptions() {
+    return new ArchCondition<>("declare no exceptions") {
+      @Override
+      public void check(JavaMethod method, ConditionEvents events) {
+        if (!method.getExceptionTypes().isEmpty()) {
+          events.add(
+              SimpleConditionEvent.violated(
+                  method, method.getFullName() + " declares an exception"));
+        }
+      }
+    };
+  }
+
+  private static boolean isFailure(JavaClass type) {
+    return type.getPackageName().contains(".application.port.in")
+        && Stream.concat(Stream.of(type), type.getAllRawInterfaces().stream())
+            .anyMatch(it -> it.getSimpleName().endsWith("Failure"));
+  }
+
+  private static ArchCondition<JavaMethod> hideNoRefusal() {
+    return new ArchCondition<>("not call anything that can be refused") {
+      @Override
+      public void check(JavaMethod method, ConditionEvents events) {
+        var name = nameOf(method);
+        if (!isUseCase(method) || MAY_IGNORE_A_REFUSAL.containsKey(name)) {
+          return;
+        }
+        refusableCalls(method)
+            .forEach(it ->
+                events.add(
+                    SimpleConditionEvent.violated(
+                        method, name + " hides a refusal: " + it.getDescription())));
+      }
+    };
+  }
+
+  private static boolean isUseCase(JavaMethod method) {
+    return method.getOwner().getAllRawInterfaces().stream()
+        .filter(it -> it.getPackageName().contains(".application.port.in"))
+        .anyMatch(it ->
+            it.tryGetMethod(
+                    method.getName(),
+                    method.getRawParameterTypes().stream()
+                        .map(JavaClass::getName)
+                        .toArray(String[]::new))
+                .isPresent());
+  }
+
+  /** Also those in other methods of the same class that the use case leads to. */
+  private static List<JavaAccess<?>> refusableCalls(JavaMethod useCase) {
+    var found = new ArrayList<JavaAccess<?>>();
+    var seen = new HashSet<JavaCodeUnit>();
+    var open = new ArrayDeque<JavaCodeUnit>(List.of(useCase));
+    while (!open.isEmpty()) {
+      var unit = open.pop();
+      if (!seen.add(unit)) {
+        continue;
+      }
+      Stream.concat(
+              unit.getMethodCallsFromSelf().stream(), unit.getMethodReferencesFromSelf().stream())
+          .forEach(call -> {
+            var target = call.getTarget();
+            if (!target.getOwner().getPackageName().startsWith("com.schippernaasttilde.")) {
+              return;
+            }
+            if (target.getRawReturnType().isEquivalentTo(Either.class)
+                || target.getRawReturnType().isEquivalentTo(Validation.class)) {
+              found.add(call);
+            } else if (target.getOwner().equals(useCase.getOwner())) {
+              target.resolveMember().ifPresent(open::add);
+            }
+          });
+    }
+    return found;
   }
 
   @Test
