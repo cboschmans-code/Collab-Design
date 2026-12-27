@@ -14,7 +14,7 @@ This repo holds the whole Collab app (Slack-style chat plus a Figma-style shared
 - `canvas-render/` is built.
 - `sync/` is built. Its load test ran on one computer, with a stand-in for the app; repeat it on the cluster before Beta. It uses Hocuspocus, with our own relay between pods instead of its Redis extension (see the ADR). `sync/trial/` holds the code of the co-editing trial, which is not production code.
 - `web/` is built. Texts are inline English until the languages at launch are decided.
-- CI is in `.github/workflows/` for GitHub, and has not run there yet: there is no repository. It builds no images for a registry and deploys nothing.
+- CI is in `.github/workflows/`, and runs on GitHub on every push. The repository is public. It builds no images for a registry and deploys nothing.
 
 Update this file as parts are built.
 
@@ -156,6 +156,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - `web/src/features/chat/model/realtime.ts` is the only place that turns live events into cache changes. Messages are sent through `Outbox`, never directly on the socket, so that a retry keeps its `clientId`.
 - The server does not say when a subscription starts. Whoever listens to a topic in `web/` uses `useTopic` with `useCatchUp`, which fetches again a second later; otherwise an event is sometimes lost.
 - The Playwright tests all sign in as `ada` and `grace`, who share the rate limits: a test that sends much must pace itself. They share profile, bell and sessions too: do not rename them, or sign out sessions that a test did not start.
+- In a Playwright test, do not call `getNotifications()` while a notification is being shown: Chromium then forgets it. Wait a second first, as in `e2e/more.spec.ts`.
 - The Playwright tests need full Chromium (`channel: "chromium"`): the headless shell has no notifications.
 - Search, settings and admin are separate bundles, loaded on demand. Import them only with `import()`, because the first load has to stay below 300 KB.
 - `web/src/shared/assets` reads files, `web/src/features/assets` uploads and shows them. Look up single users and files only with the hooks there and in `shared/users`: they put many ids in one request.
@@ -184,7 +185,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - In `sync/`, load a document from the log first and the snapshot second. The other way round, an edit that is stored in between is in neither.
 - `sync/test/support/canvas.ts` stands in for the app. Change it together with `canvas-internal.yaml`; `contract.test.ts` checks it.
 - In `sync/` and `canvas-render/`, `start.ts` and `main.ts` may import nothing that leads to `metrics.ts`, except types. Metrics that are made before the telemetry starts are silently lost.
-- CI must also pass on a runner of a private repository: 2 CPUs and 8 GB. To try a change to `ci.yml` before pushing, run its commands in a fresh clone under `taskset -c 0,1`, with nothing else running, or `SearchTests` is slow.
+- Keep CI able to pass on 2 CPUs and 8 GB, the runner of a private repository. To try a change to `ci.yml` before pushing, run its commands in a fresh clone under `taskset -c 0,1`, with nothing else running, or `SearchTests` is slow.
 - Actions in `.github/workflows/` are pinned to a commit, with the version behind it. A new version of pnpm, Node or Java comes from the files of the repository, except `java-version`.
 - Never use ids of users or documents as metric labels. A new metric belongs in `metrics.ts` and in the doc of the service.
 - Telemetry of `web/` goes only through `shared/telemetry`. Do not add instrumentations of OpenTelemetry or messages of errors: they contain texts of users and signed addresses. The same goes for spans of downloads in `canvas-render`.

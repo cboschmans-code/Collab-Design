@@ -7,7 +7,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: true,
   workers: 3,
-  reporter: "list",
+  // On GitHub, failures also show on the page of the run, which needs no sign-in.
+  reporter: process.env["GITHUB_ACTIONS"] ? [["list"], ["github"]] : "list",
   outputDir: "build/e2e",
   use: {
     baseURL: process.env["COLLAB_URL"] ?? "http://localhost:8000",

@@ -150,26 +150,22 @@ test("the bell rings, and pushes open what they are about", async ({ browser }) 
   await createChannel(ada, "random", ["Grace"]);
   await expect(grace.getByRole("link", { name: /random/ })).toBeVisible();
 
+  // Other tests notify Grace too, so look for this one.
+  const text = `look here ${workspace}`;
   await test.step("a mention elsewhere", async () => {
     const message = ada.getByRole("textbox", { name: "Message #random" });
-    await message.pressSequentially("look here @gra");
+    await message.pressSequentially(`${text} @gra`);
     await expect(ada.getByRole("option", { name: "Grace Hopper" })).toBeVisible();
     await message.press("Enter");
     await message.press("Enter");
-    // Other tests notify Grace too, so look for this one.
     const bell = grace.getByRole("button", { name: /^Notifications, \d+ unread/ });
     await expect(bell).toBeVisible(PATIENCE);
     await bell.click();
-    await grace
-      .getByRole("button", { name: /look here/ })
-      .first()
-      .click();
+    await grace.getByRole("button", { name: text }).first().click();
     await expect(grace.getByRole("heading", { name: "random" })).toBeVisible();
-    await expect(messageOf(grace, "look here")).toBeInViewport();
+    await expect(messageOf(grace, text)).toBeInViewport();
     await grace.getByRole("button", { name: /^Notifications/ }).click();
-    await expect(grace.getByRole("button", { name: /look here/ }).first()).not.toContainText(
-      "Unread",
-    );
+    await expect(grace.getByRole("button", { name: text }).first()).not.toContainText("Unread");
     await grace.keyboard.press("Escape");
   });
 
@@ -184,19 +180,22 @@ test("the bell rings, and pushes open what they are about", async ({ browser }) 
       }),
     );
     await cdp.send("ServiceWorker.enable");
-    await cdp.send("ServiceWorker.deliverPushMessage", {
+    const push = {
       origin,
       registrationId: await registered,
       data: JSON.stringify({ title: "Ada mentioned you", body: "", link: design }),
-    });
-    await expect
-      .poll(() =>
-        grace.evaluate(async () => {
-          const shown = await (await navigator.serviceWorker.ready).getNotifications();
-          return shown.map((it) => [it.title, it.tag]);
-        }),
-      )
-      .toEqual([["Ada mentioned you", design]]);
+    };
+    // Chromium forgets a notification if asked for the list while it is still showing it. So
+    // leave it alone for a moment, and send the push again if that was too short.
+    await expect(async () => {
+      await cdp.send("ServiceWorker.deliverPushMessage", push);
+      await grace.waitForTimeout(1000);
+      const shown = await grace.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        return (await registration.getNotifications()).map((it) => [it.title, it.tag]);
+      });
+      expect(shown).toEqual([["Ada mentioned you", design]]);
+    }).toPass({ timeout: 20_000 });
     // Nothing can click a system notification here, so this is what the worker sends on a click.
     await grace.evaluate((link) => {
       const data = { type: "open-link", link };
