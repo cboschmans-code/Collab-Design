@@ -5,8 +5,6 @@ import static org.awaitility.Awaitility.await;
 
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -122,9 +120,6 @@ class RequestLimitTests {
   }
 
   private String tokenOf(UUID user) {
-    return "Bearer "
-        + signer
-            .accessToken(new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of())
-            .value();
+    return "Bearer " + signer.accessToken(user, UUID.randomUUID(), "Test", Map.of()).value();
   }
 }

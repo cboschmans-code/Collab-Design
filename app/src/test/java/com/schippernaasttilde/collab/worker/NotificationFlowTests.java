@@ -6,8 +6,6 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.events.DocumentRole;
 import com.schippernaasttilde.collab.events.DocumentShared;
 import com.schippernaasttilde.collab.events.EventHeader;
@@ -419,10 +417,7 @@ class NotificationFlowTests {
   }
 
   private String token(UUID user) {
-    return "Bearer "
-        + signer
-            .accessToken(new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of())
-            .value();
+    return "Bearer " + signer.accessToken(user, UUID.randomUUID(), "Test", Map.of()).value();
   }
 
   private UUID user(String name) {

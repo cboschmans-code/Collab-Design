@@ -8,8 +8,6 @@ import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.CollabApplication;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
 import com.schippernaasttilde.collab.messaging.application.view.PresenceView;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -655,8 +653,8 @@ class LiveChatTests {
   private String token(UUID user) {
     return signer
         .accessToken(
-            new UserId(user),
-            new SessionId(UUID.randomUUID()),
+            user,
+            UUID.randomUUID(),
             "Test",
             java.util.Map.of(workspace, com.schippernaasttilde.collab.auth.WorkspaceRole.MEMBER))
         .value();

@@ -1,9 +1,6 @@
 package com.schippernaasttilde.collab.auth.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.auth.domain.model.UserStatus;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -23,8 +20,7 @@ class UserEntity {
   public UUID avatarAssetId;
   public String timezone;
 
-  @Enumerated(EnumType.STRING)
-  public UserStatus status;
+  public String status;
 
   public Instant lastLoginAt;
   public Instant createdAt;

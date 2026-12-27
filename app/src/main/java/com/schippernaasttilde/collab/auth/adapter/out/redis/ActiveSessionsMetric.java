@@ -34,8 +34,8 @@ class ActiveSessionsMetric {
   void measure() {
     try {
       var sessions = redis.opsForZSet();
-      sessions.removeRangeByScore(RedisSessionRepository.ACTIVE, 0, clock.millis());
-      var count = sessions.zCard(RedisSessionRepository.ACTIVE);
+      sessions.removeRangeByScore(RedisSessionRecords.ACTIVE, 0, clock.millis());
+      var count = sessions.zCard(RedisSessionRecords.ACTIVE);
       active = count == null ? Double.NaN : count;
     } catch (DataAccessException e) {
       active = Double.NaN;

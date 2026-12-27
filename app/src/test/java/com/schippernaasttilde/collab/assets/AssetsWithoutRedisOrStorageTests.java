@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -48,11 +46,7 @@ class AssetsWithoutRedisOrStorageTests {
     jdbc.sql("insert into auth.workspace_members values (?, ?, 'MEMBER', null, now())")
         .params(workspace, user)
         .update();
-    var token =
-        "Bearer "
-            + signer
-                .accessToken(new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of())
-                .value();
+    var token = "Bearer " + signer.accessToken(user, UUID.randomUUID(), "Test", Map.of()).value();
 
     var announced =
         mvc.post()

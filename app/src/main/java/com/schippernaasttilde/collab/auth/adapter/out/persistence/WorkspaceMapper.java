@@ -1,11 +1,11 @@
 package com.schippernaasttilde.collab.auth.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.auth.domain.model.Workspace;
+import com.schippernaasttilde.collab.auth.application.port.out.WorkspaceRecord;
 import org.mapstruct.Mapper;
 
 @Mapper
 interface WorkspaceMapper {
-  WorkspaceEntity toEntity(Workspace.State state);
+  WorkspaceEntity toEntity(WorkspaceRecord workspace);
 
-  Workspace.State toState(WorkspaceEntity entity);
+  WorkspaceRecord toRecord(WorkspaceEntity entity);
 }

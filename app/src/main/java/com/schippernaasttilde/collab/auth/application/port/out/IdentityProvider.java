@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.auth.application.port.out;
 
-import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import java.net.URI;
 import java.util.Optional;
 
@@ -31,7 +30,8 @@ public interface IdentityProvider {
   URI endSessionUrl();
 
   record Identity(
-      IdentityLink link,
+      String issuer,
+      String subject,
       String email,
       boolean emailVerified,
       String displayName,

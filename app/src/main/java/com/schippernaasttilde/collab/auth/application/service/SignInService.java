@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.RefreshToken;
 import com.schippernaasttilde.collab.auth.application.port.in.SignIn;
 import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider;
@@ -59,12 +60,13 @@ public class SignInService implements SignIn {
   }
 
   @Override
-  public Either<AuthError, LoginStarted> startLogin(String returnTo, String browser) {
+  public Either<AuthFailure, LoginStarted> startLogin(String returnTo, String browser) {
     return ReturnToPath.validateThenCreate(returnTo)
         .toEither()
         .<AuthError>mapLeft(error -> new InvalidRequest(List.of(error)))
         .map(path ->
-            start(path, browser == null || browser.isBlank() ? RandomTokens.next() : browser));
+            start(path, browser == null || browser.isBlank() ? RandomTokens.next() : browser))
+        .mapLeft(AuthFailures::of);
   }
 
   private LoginStarted start(ReturnToPath returnTo, String browser) {
@@ -78,20 +80,21 @@ public class SignInService implements SignIn {
   }
 
   @Override
-  public Either<AuthError, SignedIn> completeLogin(CompleteLogin command) {
+  public Either<AuthFailure, SignedIn> completeLogin(CompleteLogin command) {
     return Either.narrow(
-        startedLogin(command)
-            .flatMap(login ->
-                identityProvider
-                    .exchangeCode(command.code(), login.nonce(), login.codeVerifier())
-                    .<Either<AuthError, SignedIn>>map(identity ->
-                        provisioning
-                            .signIn(identity)
-                            .map(userId ->
-                                new SignedIn(
-                                    startSession(userId, identity, command.userAgent()),
-                                    login.returnTo()))))
-            .orElseGet(() -> Either.left(new LoginExpired())));
+            startedLogin(command)
+                .flatMap(login ->
+                    identityProvider
+                        .exchangeCode(command.code(), login.nonce(), login.codeVerifier())
+                        .<Either<AuthError, SignedIn>>map(identity ->
+                            provisioning
+                                .signIn(identity)
+                                .map(userId ->
+                                    new SignedIn(
+                                        startSession(userId, identity, command.userAgent()),
+                                        login.returnTo()))))
+                .orElseGet(() -> Either.left(new LoginExpired())))
+        .mapLeft(AuthFailures::of);
   }
 
   private Optional<LoginState> startedLogin(CompleteLogin command) {

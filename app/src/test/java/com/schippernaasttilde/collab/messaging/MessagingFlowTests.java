@@ -6,8 +6,6 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import java.time.Duration;
 import java.time.Instant;
@@ -718,8 +716,7 @@ class MessagingFlowTests {
   }
 
   private MvcTestResult call(HttpMethod method, UUID user, String path, String body) {
-    var token =
-        signer.accessToken(new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of());
+    var token = signer.accessToken(user, UUID.randomUUID(), "Test", Map.of());
     var request =
         mvc.method(method)
             .uri("/api/v1" + path)

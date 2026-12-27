@@ -7,6 +7,11 @@ import com.schippernaasttilde.collab.auth.application.service.RestorePolicy;
 import com.schippernaasttilde.collab.auth.application.service.ServiceTokenService;
 import com.schippernaasttilde.collab.auth.application.service.SessionService;
 import com.schippernaasttilde.collab.auth.application.service.SignInService;
+import com.schippernaasttilde.collab.auth.application.service.StoredInvitationRepository;
+import com.schippernaasttilde.collab.auth.application.service.StoredMembershipRepository;
+import com.schippernaasttilde.collab.auth.application.service.StoredSessionRepository;
+import com.schippernaasttilde.collab.auth.application.service.StoredUserRepository;
+import com.schippernaasttilde.collab.auth.application.service.StoredWorkspaceRepository;
 import com.schippernaasttilde.collab.auth.application.service.UserProfileService;
 import com.schippernaasttilde.collab.auth.application.service.UserProvisioning;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceAccess;
@@ -32,6 +37,11 @@ import org.springframework.security.web.SecurityFilterChain;
 @Profile("app")
 @EnableConfigurationProperties(AuthProperties.class)
 @Import({
+  StoredUserRepository.class,
+  StoredWorkspaceRepository.class,
+  StoredMembershipRepository.class,
+  StoredInvitationRepository.class,
+  StoredSessionRepository.class,
   UserProvisioning.class,
   InvitationService.class,
   MembershipService.class,

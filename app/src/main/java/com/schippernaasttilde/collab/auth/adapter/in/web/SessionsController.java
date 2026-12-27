@@ -1,9 +1,9 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionRevoked;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageSession;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageSession.Profile;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionRevoked;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import com.schippernaasttilde.contracts.auth.api.SessionsApi;
@@ -48,7 +48,7 @@ class SessionsController implements SessionsApi {
                 refreshed.accessToken(), refreshed.expiresAt(), toUser(refreshed.user())));
   }
 
-  private ErrorResponseException refreshFailed(AuthError error) {
+  private ErrorResponseException refreshFailed(AuthFailure error) {
     count(AuthProblems.code(error));
     if (error instanceof SessionRevoked) {
       meters.counter("auth.refresh.reuse.detected").increment();

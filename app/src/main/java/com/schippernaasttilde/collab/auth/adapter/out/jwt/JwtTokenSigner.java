@@ -11,8 +11,6 @@ import com.nimbusds.jwt.SignedJWT;
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
 import com.schippernaasttilde.collab.auth.config.AuthProperties;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -46,14 +44,14 @@ class JwtTokenSigner implements TokenSigner {
 
   @Override
   public SignedToken accessToken(
-      UserId userId, SessionId sessionId, String displayName, Map<UUID, WorkspaceRole> workspaces) {
+      UUID userId, UUID sessionId, String displayName, Map<UUID, WorkspaceRole> workspaces) {
     var roles = new HashMap<String, String>();
     workspaces.forEach(
         (id, role) -> roles.put(id.toString(), role.name().toLowerCase(Locale.ROOT)));
     return sign(
         new JWTClaimsSet.Builder()
-            .subject(userId.value().toString())
-            .claim("sid", sessionId.value().toString())
+            .subject(userId.toString())
+            .claim("sid", sessionId.toString())
             .claim("name", displayName)
             .claim("ws", roles),
         properties.accessTtl());

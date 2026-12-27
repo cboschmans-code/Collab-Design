@@ -1,8 +1,8 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.SignIn;
 import com.schippernaasttilde.collab.auth.application.port.in.SignIn.CompleteLogin;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import com.schippernaasttilde.contracts.auth.api.SignInApi;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -42,9 +42,9 @@ class SignInController implements SignInApi {
 
   /** Leaves the generated method, whose response has no body, with an error page. */
   private static final class SignInFailed extends RuntimeException {
-    private final transient AuthError error;
+    private final transient AuthFailure error;
 
-    SignInFailed(AuthError error) {
+    SignInFailed(AuthFailure error) {
       super(null, null, false, false);
       this.error = error;
     }

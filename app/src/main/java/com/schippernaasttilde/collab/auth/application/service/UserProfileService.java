@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
 import com.schippernaasttilde.collab.auth.UserSummary;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageProfile;
 import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
 import com.schippernaasttilde.collab.auth.application.port.out.WorkspaceQueries;
@@ -32,17 +33,18 @@ public class UserProfileService implements ManageProfile {
   }
 
   @Override
-  public Either<AuthError, Me> me(UUID userId) {
+  public Either<AuthFailure, Me> me(UUID userId) {
     return members.users(List.of(userId)).stream()
         .findFirst()
         .<Either<AuthError, Me>>map(
             user -> Either.right(new Me(user, workspaces.workspacesOf(userId))))
-        .orElseGet(() -> Either.left(new NotFound()));
+        .orElseGet(() -> Either.left(new NotFound()))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> updateProfile(UpdateProfile command) {
+  public Either<AuthFailure, Void> updateProfile(UpdateProfile command) {
     return users
         .findById(new UserId(command.userId()))
         .<Either<AuthError, User>>map(Either::right)
@@ -53,7 +55,8 @@ public class UserProfileService implements ManageProfile {
                     command.avatarAssetId(),
                     command.timezone(),
                     clock.instant())
-                .peek(ok -> users.save(user)));
+                .peek(ok -> users.save(user)))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override

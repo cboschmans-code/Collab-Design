@@ -146,18 +146,18 @@ public sealed interface AuthError {
 | `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `WorkspaceDirectoryService` |
 | `RetainWorkspaces`, `RecordAudit` | Back the `WorkspaceRetention` and `AuditApi` module APIs, which the Worker doc defines | `WorkspaceRetentionService` |
 
-Results follow the shared contracts: commands return `Either<AuthError, Void>`, and use cases that return data return `Either<AuthError, T>`. `QueryWorkspaceDirectory` returns plain values, because its module API does.
+Results follow the shared contracts: commands return `Either<AuthFailure, Void>`, and use cases that return data return `Either<AuthFailure, T>`. `AuthFailure` is in `port/in`; the application layer maps `AuthError` to it. `QueryWorkspaceDirectory` returns plain values, because its module API does.
 
 - `invite` validates every email before it writes, so one response lists all invalid ones.
 - `acceptPendingFor` runs at every sign-in, because an email address can change later. It skips expired and revoked invitations instead of returning `Left`, so sign-in never fails on an old invitation.
-- `refresh` deletes the session and returns `Left(SessionRevoked)` when a retired token is reused. That deletion must survive the `Left`. It does, because sessions live in Redis, outside the database transaction. Keep Redis transaction support off for `SessionRepository`.
+- `refresh` deletes the session and returns `Left(SessionRevoked)` when a retired token is reused. That deletion must survive the `Left`. It does, because sessions live in Redis, outside the database transaction. Keep Redis transaction support off for `RedisSessionRecords`.
 
 ### Outbound ports and adapters
 
 | Port | Kind | Adapter |
 | --- | --- | --- |
-| `UserRepository`, `WorkspaceRepository`, `MembershipRepository`, `InvitationRepository` | Domain repository | `adapter.out.persistence` (JPA + MapStruct) |
-| `SessionRepository` | Domain repository | `adapter.out.redis` (hash + refresh-token keys) |
+| `UserRecords`, `WorkspaceRecords`, `MembershipRecords`, `InvitationRecords` | Secondary port: plain records, behind the domain repositories that the application layer implements (`StoredUserRepository` and so on) | `adapter.out.persistence` (JPA + MapStruct) |
+| `SessionRecords` | Secondary port, the same for `SessionRepository` | `adapter.out.redis` (hash + refresh-token keys) |
 | `MemberQueries`, `AuditQueries` | Query port | `adapter.out.persistence` (`JdbcClient`) |
 | `AuditLog` | Secondary port | `adapter.out.persistence` |
 | `IdentityProvider` | Secondary port: authorize URL, code exchange, ID-token validation, Keycloak refresh, logout-token validation | `adapter.out.keycloak` (Nimbus OAuth SDK) |

@@ -1,6 +1,6 @@
 package com.schippernaasttilde.collab.auth.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.auth.domain.model.Role;
+import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -17,7 +17,7 @@ class InvitationEntity {
   public String email;
 
   @Enumerated(EnumType.STRING)
-  public Role role;
+  public WorkspaceRole role;
 
   public UUID invitedBy;
   public Instant expiresAt;

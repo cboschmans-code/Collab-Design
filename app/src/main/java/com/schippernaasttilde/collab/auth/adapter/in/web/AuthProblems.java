@@ -1,27 +1,21 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
-import com.schippernaasttilde.collab.auth.domain.error.AuthError;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidDisplayName;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidEmail;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidLegalHoldReason;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidReturnTo;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidSlug;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidTimezone;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput.InvalidWorkspaceName;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.EmailInUse;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.InvalidClient;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.InvalidLogoutToken;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.LoginExpired;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionInvalid;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionRevoked;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.UserDisabled;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.LastOwner;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.LegalHold;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotPermitted;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.SlugTaken;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.Email;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.EmailInUse;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.Field;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.InvalidClient;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.InvalidLogoutToken;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.InvalidRequest;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.LastOwner;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.LegalHold;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.LoginExpired;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.NotFound;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.NotPermitted;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionInvalid;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionRevoked;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SlugTaken;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.UserDisabled;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -35,15 +29,14 @@ final class AuthProblems {
 
   private AuthProblems() {}
 
-  static ErrorResponseException exception(AuthError error) {
-    var problem = of(error);
+  static ErrorResponseException exception(AuthFailure failure) {
+    var problem = of(failure);
     return new ErrorResponseException(HttpStatus.valueOf(problem.getStatus()), problem, null);
   }
 
-  static ProblemDetail of(AuthError error) {
-    return switch (error) {
-      case InvalidRequest it -> invalid(it.errors());
-      case InvalidInput it -> invalid(List.of(it));
+  static ProblemDetail of(AuthFailure failure) {
+    return switch (failure) {
+      case InvalidRequest it -> invalid(it.fields());
       case LoginExpired it -> Problems.of(HttpStatus.BAD_REQUEST, "LOGIN_EXPIRED");
       case InvalidLogoutToken it -> Problems.of(HttpStatus.BAD_REQUEST, "INVALID_LOGOUT_TOKEN");
       case SessionInvalid it -> Problems.of(HttpStatus.UNAUTHORIZED, "SESSION_INVALID");
@@ -59,25 +52,25 @@ final class AuthProblems {
     };
   }
 
-  private static ProblemDetail invalid(List<InvalidInput> errors) {
+  private static ProblemDetail invalid(List<AuthFailure.InvalidField> fields) {
     var problem = Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
-    problem.setProperty("errors", errors.stream().map(AuthProblems::field).toList());
+    problem.setProperty("errors", fields.stream().map(AuthProblems::field).toList());
     return problem;
   }
 
-  private static InvalidField field(InvalidInput error) {
-    return switch (error) {
-      case InvalidDisplayName it -> new InvalidField("displayName", "INVALID_DISPLAY_NAME");
-      case InvalidWorkspaceName it -> new InvalidField("name", "INVALID_WORKSPACE_NAME");
-      case InvalidSlug it -> new InvalidField("slug", "INVALID_SLUG");
-      case InvalidTimezone it -> new InvalidField("timezone", "INVALID_TIMEZONE");
-      case InvalidLegalHoldReason it -> new InvalidField("reason", "INVALID_LEGAL_HOLD_REASON");
-      case InvalidEmail it -> new InvalidField("emails[" + it.index() + "]", "INVALID_EMAIL");
-      case InvalidReturnTo it -> new InvalidField("returnTo", "INVALID_RETURN_TO");
+  private static InvalidField field(AuthFailure.InvalidField invalid) {
+    return switch (invalid) {
+      case Field.DISPLAY_NAME -> new InvalidField("displayName", "INVALID_DISPLAY_NAME");
+      case Field.WORKSPACE_NAME -> new InvalidField("name", "INVALID_WORKSPACE_NAME");
+      case Field.SLUG -> new InvalidField("slug", "INVALID_SLUG");
+      case Field.TIMEZONE -> new InvalidField("timezone", "INVALID_TIMEZONE");
+      case Field.LEGAL_HOLD_REASON -> new InvalidField("reason", "INVALID_LEGAL_HOLD_REASON");
+      case Email it -> new InvalidField("emails[" + it.index() + "]", "INVALID_EMAIL");
+      case Field.RETURN_TO -> new InvalidField("returnTo", "INVALID_RETURN_TO");
     };
   }
 
-  static String code(AuthError error) {
-    return String.valueOf(of(error).getProperties().get("code"));
+  static String code(AuthFailure failure) {
+    return String.valueOf(of(failure).getProperties().get("code"));
   }
 }

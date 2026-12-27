@@ -6,8 +6,6 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.application.port.in.RetainCanvas;
 import com.schippernaasttilde.collab.worker.WorkerInstance;
 import java.io.ByteArrayOutputStream;
@@ -754,9 +752,7 @@ class CanvasFlowTests {
   }
 
   private String token(UUID user) {
-    return signer
-        .accessToken(new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of())
-        .value();
+    return signer.accessToken(user, UUID.randomUUID(), "Test", Map.of()).value();
   }
 
   private String serviceToken() {

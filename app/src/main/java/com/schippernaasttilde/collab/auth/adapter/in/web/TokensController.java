@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.InvalidClient;
 import com.schippernaasttilde.collab.auth.application.port.in.IssueServiceToken;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.InvalidClient;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import com.schippernaasttilde.contracts.auth.api.TokensApi;
 import com.schippernaasttilde.contracts.auth.model.ServiceToken;

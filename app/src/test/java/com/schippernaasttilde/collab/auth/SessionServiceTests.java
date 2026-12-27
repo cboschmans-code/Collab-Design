@@ -3,13 +3,13 @@ package com.schippernaasttilde.collab.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.NotFound;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionInvalid;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionRevoked;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageSession.Refreshed;
 import com.schippernaasttilde.collab.auth.application.port.out.SecretCipher;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
 import com.schippernaasttilde.collab.auth.application.service.SessionService;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionInvalid;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionRevoked;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
 import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
 import com.schippernaasttilde.collab.auth.domain.model.Session;
@@ -240,7 +240,7 @@ class SessionServiceTests {
   private final class FakeSigner implements TokenSigner {
     @Override
     public SignedToken accessToken(
-        UserId userId, SessionId id, String displayName, Map<UUID, WorkspaceRole> workspaces) {
+        UUID userId, UUID id, String displayName, Map<UUID, WorkspaceRole> workspaces) {
       return new SignedToken("access", now.plusSeconds(600), Duration.ofMinutes(10));
     }
 

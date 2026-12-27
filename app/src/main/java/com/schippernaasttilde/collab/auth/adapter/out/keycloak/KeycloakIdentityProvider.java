@@ -37,7 +37,6 @@ import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator;
 import com.nimbusds.openid.connect.sdk.validators.LogoutTokenValidator;
 import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider;
 import com.schippernaasttilde.collab.auth.config.AuthProperties;
-import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -127,7 +126,8 @@ class KeycloakIdentityProvider implements IdentityProvider {
       var claims = known.idTokens().validate(tokens.getIDToken(), nonce);
       return Optional.of(
           new Identity(
-              new IdentityLink(claims.getIssuer().getValue(), claims.getSubject().getValue()),
+              claims.getIssuer().getValue(),
+              claims.getSubject().getValue(),
               claims.getStringClaim("email"),
               Boolean.TRUE.equals(claims.getBooleanClaim("email_verified")),
               displayName(

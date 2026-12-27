@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.auth.application.port.in;
 
-import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import io.vavr.control.Either;
 import java.net.URI;
 import java.time.Instant;
@@ -10,7 +9,7 @@ import java.util.UUID;
 
 public interface ManageSession {
 
-  Either<AuthError, Refreshed> refresh(String token);
+  Either<AuthFailure, Refreshed> refresh(String token);
 
   /**
    * Also succeeds without a session.
@@ -19,12 +18,12 @@ public interface ManageSession {
    */
   Optional<URI> logout(String token);
 
-  Either<AuthError, Void> backchannelLogout(String logoutToken);
+  Either<AuthFailure, Void> backchannelLogout(String logoutToken);
 
   /** Last used first. */
   List<SessionView> listSessions(UUID userId);
 
-  Either<AuthError, Void> revokeSession(UUID userId, UUID sessionId);
+  Either<AuthFailure, Void> revokeSession(UUID userId, UUID sessionId);
 
   record Refreshed(
       RefreshToken refreshToken, String accessToken, Instant expiresAt, Profile user) {}

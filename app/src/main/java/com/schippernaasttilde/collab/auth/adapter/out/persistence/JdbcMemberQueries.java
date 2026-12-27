@@ -4,7 +4,6 @@ import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
 import com.schippernaasttilde.collab.auth.application.view.MemberView;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -24,7 +23,7 @@ class JdbcMemberQueries implements MemberQueries {
   }
 
   @Override
-  public Map<UUID, WorkspaceRole> rolesOf(UserId userId) {
+  public Map<UUID, WorkspaceRole> rolesOf(UUID userId) {
     var roles = new HashMap<UUID, WorkspaceRole>();
     jdbc.sql(
             """
@@ -33,7 +32,7 @@ class JdbcMemberQueries implements MemberQueries {
             join auth.workspaces w on w.id = m.workspace_id
             where m.user_id = :userId and w.deleted_at is null
             """)
-        .param("userId", userId.value())
+        .param("userId", userId)
         .query(row -> {
           roles.put(
               row.getObject("workspace_id", UUID.class),

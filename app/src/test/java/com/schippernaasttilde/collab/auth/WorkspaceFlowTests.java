@@ -6,8 +6,6 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import java.time.Duration;
 import java.time.Instant;
@@ -414,9 +412,7 @@ class WorkspaceFlowTests {
   // Requests
 
   private MvcTestResult call(UUID user, HttpMethod method, String uri, String body) {
-    var token =
-        signer.accessToken(
-            new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of()); // roles unused
+    var token = signer.accessToken(user, UUID.randomUUID(), "Test", Map.of()); // roles unused
     var request =
         mvc.method(method).uri(uri).header(HttpHeaders.AUTHORIZATION, "Bearer " + token.value());
     if (body != null) {

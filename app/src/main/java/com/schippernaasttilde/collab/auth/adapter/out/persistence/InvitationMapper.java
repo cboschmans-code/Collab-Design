@@ -1,11 +1,11 @@
 package com.schippernaasttilde.collab.auth.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.auth.domain.model.Invitation;
+import com.schippernaasttilde.collab.auth.application.port.out.InvitationRecord;
 import org.mapstruct.Mapper;
 
 @Mapper
 interface InvitationMapper {
-  InvitationEntity toEntity(Invitation.State state);
+  InvitationEntity toEntity(InvitationRecord invitation);
 
-  Invitation.State toState(InvitationEntity entity);
+  InvitationRecord toRecord(InvitationEntity entity);
 }

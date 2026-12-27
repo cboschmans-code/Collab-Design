@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.worker.application.port.out.search.SearchIndex;
 import com.schippernaasttilde.collab.worker.domain.model.search.SearchEntry;
 import java.time.Instant;
@@ -385,10 +383,7 @@ class SearchTests {
   }
 
   private String token(UUID user) {
-    return "Bearer "
-        + signer
-            .accessToken(new UserId(user), new SessionId(UUID.randomUUID()), "Test", Map.of())
-            .value();
+    return "Bearer " + signer.accessToken(user, UUID.randomUUID(), "Test", Map.of()).value();
   }
 
   // The index

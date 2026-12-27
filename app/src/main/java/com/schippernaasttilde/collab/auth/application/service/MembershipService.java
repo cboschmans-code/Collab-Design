@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageMembers;
 import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceAccess.Access;
@@ -45,16 +46,17 @@ public class MembershipService implements ManageMembers {
   }
 
   @Override
-  public Either<AuthError, List<MemberView>> listMembers(
+  public Either<AuthFailure, List<MemberView>> listMembers(
       UUID actorId, UUID workspaceId, String query, UUID after, int limit) {
     return access
         .member(actorId, workspaceId)
-        .map(it -> queries.members(workspaceId, query, after, limit));
+        .map(it -> queries.members(workspaceId, query, after, limit))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> changeRole(
+  public Either<AuthFailure, Void> changeRole(
       UUID actorId, UUID workspaceId, UUID userId, WorkspaceRole role) {
     var newRole = Roles.toDomain(role);
     return access
@@ -73,12 +75,13 @@ public class MembershipService implements ManageMembers {
                         memberships.save(member);
                         return finish(it, member);
                       });
-                }));
+                }))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> remove(UUID actorId, UUID workspaceId, UUID userId) {
+  public Either<AuthFailure, Void> remove(UUID actorId, UUID workspaceId, UUID userId) {
     var leaving = actorId.equals(userId);
     return (leaving ? access.member(actorId, workspaceId) : access.manager(actorId, workspaceId))
         .flatMap(it ->
@@ -92,7 +95,8 @@ public class MembershipService implements ManageMembers {
                           member.leave(new UserId(actorId));
                           memberships.delete(member);
                           return finish(it, member);
-                        })));
+                        })))
+        .mapLeft(AuthFailures::of);
   }
 
   private Either<AuthError, Membership> find(Access it, UUID userId) {

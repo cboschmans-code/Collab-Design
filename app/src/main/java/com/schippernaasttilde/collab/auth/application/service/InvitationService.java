@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageInvitations;
 import com.schippernaasttilde.collab.auth.application.port.out.WorkspaceQueries;
 import com.schippernaasttilde.collab.auth.application.view.InvitationView;
@@ -70,14 +71,15 @@ public class InvitationService implements ManageInvitations {
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Invited> invite(
+  public Either<AuthFailure, Invited> invite(
       UUID actorId, UUID workspaceId, List<String> emails, WorkspaceRole role) {
     var newRole = Roles.toDomain(role);
     return access
         .manager(actorId, workspaceId)
         .flatMap(it -> RolePolicy.mayGrantOrRemove(it.role(), newRole))
         .flatMap(ok -> validate(emails))
-        .map(valid -> inviteAll(new UserId(actorId), new WorkspaceId(workspaceId), valid, newRole));
+        .map(valid -> inviteAll(new UserId(actorId), new WorkspaceId(workspaceId), valid, newRole))
+        .mapLeft(AuthFailures::of);
   }
 
   private static Either<AuthError, Collection<EmailAddress>> validate(List<String> emails) {
@@ -135,15 +137,16 @@ public class InvitationService implements ManageInvitations {
   }
 
   @Override
-  public Either<AuthError, List<InvitationView>> list(UUID actorId, UUID workspaceId) {
+  public Either<AuthFailure, List<InvitationView>> list(UUID actorId, UUID workspaceId) {
     return access
         .manager(actorId, workspaceId)
-        .map(it -> queries.pendingInvitations(workspaceId, clock.instant()));
+        .map(it -> queries.pendingInvitations(workspaceId, clock.instant()))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> revoke(UUID actorId, UUID workspaceId, UUID invitationId) {
+  public Either<AuthFailure, Void> revoke(UUID actorId, UUID workspaceId, UUID invitationId) {
     return access
         .manager(actorId, workspaceId)
         .flatMap(it ->
@@ -152,13 +155,14 @@ public class InvitationService implements ManageInvitations {
                 .filter(found -> found.workspaceId().equals(it.workspace().id()))
                 .<Either<AuthError, Invitation>>map(Either::right)
                 .orElseGet(() -> Either.left(new NotFound())))
-        .flatMap(invitation ->
+        .<Void>flatMap(invitation ->
             invitation
                 .revoke(new UserId(actorId), clock.instant())
                 .flatMap(ok -> {
                   save(invitation);
                   return Either.right(null);
-                }));
+                }))
+        .mapLeft(AuthFailures::of);
   }
 
   /**

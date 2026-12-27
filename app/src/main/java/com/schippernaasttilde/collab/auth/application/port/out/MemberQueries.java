@@ -3,7 +3,6 @@ package com.schippernaasttilde.collab.auth.application.port.out;
 import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.view.MemberView;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +12,7 @@ import java.util.UUID;
 /** Deleted workspaces have no members here. */
 public interface MemberQueries {
 
-  Map<UUID, WorkspaceRole> rolesOf(UserId userId);
+  Map<UUID, WorkspaceRole> rolesOf(UUID userId);
 
   Optional<WorkspaceRole> roleOf(UUID userId, UUID workspaceId);
 

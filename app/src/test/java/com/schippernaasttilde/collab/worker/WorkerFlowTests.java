@@ -6,8 +6,6 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.events.AssetOwnerType;
 import com.schippernaasttilde.collab.events.AssetUploaded;
 import com.schippernaasttilde.collab.events.EventHeader;
@@ -565,10 +563,7 @@ class WorkerFlowTests {
   }
 
   private String token() {
-    return "Bearer "
-        + signer
-            .accessToken(new UserId(ada), new SessionId(UUID.randomUUID()), "Test", Map.of())
-            .value();
+    return "Bearer " + signer.accessToken(ada, UUID.randomUUID(), "Test", Map.of()).value();
   }
 
   private Map<String, Object> result(UUID asset) {

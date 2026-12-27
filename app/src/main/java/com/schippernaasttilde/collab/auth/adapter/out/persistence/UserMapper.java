@@ -1,11 +1,11 @@
 package com.schippernaasttilde.collab.auth.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.auth.domain.model.User;
+import com.schippernaasttilde.collab.auth.application.port.out.UserRecord;
 import org.mapstruct.Mapper;
 
 @Mapper
 interface UserMapper {
-  UserEntity toEntity(User.State state);
+  UserEntity toEntity(UserRecord user);
 
-  User.State toState(UserEntity entity);
+  UserRecord toRecord(UserEntity entity);
 }

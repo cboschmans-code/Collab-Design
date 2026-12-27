@@ -4,7 +4,6 @@ import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
 import com.schippernaasttilde.collab.auth.application.view.MemberView;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +14,7 @@ import java.util.UUID;
 public class NoMembers implements MemberQueries {
 
   @Override
-  public Map<UUID, WorkspaceRole> rolesOf(UserId userId) {
+  public Map<UUID, WorkspaceRole> rolesOf(UUID userId) {
     return Map.of();
   }
 

@@ -1,12 +1,9 @@
 package com.schippernaasttilde.collab.auth.adapter.out.redis;
 
-import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
-import com.schippernaasttilde.collab.auth.domain.model.Session;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
-import com.schippernaasttilde.collab.auth.domain.model.SessionPolicy;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
-import com.schippernaasttilde.collab.auth.domain.repository.SessionRepository;
+import com.schippernaasttilde.collab.auth.application.port.out.SessionRecord;
+import com.schippernaasttilde.collab.auth.application.port.out.SessionRecords;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,7 +24,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Profile("app")
-class RedisSessionRepository implements SessionRepository {
+class RedisSessionRecords implements SessionRecords {
 
   static final String ACTIVE = "collab:auth:active-sessions";
 
@@ -56,46 +53,42 @@ class RedisSessionRepository implements SessionRepository {
 
   private final StringRedisTemplate redis;
   private final HashOperations<String, String, String> hashes;
-  private final SessionPolicy policy;
   private final Clock clock;
 
-  RedisSessionRepository(StringRedisTemplate redis, SessionPolicy policy, Clock clock) {
+  RedisSessionRecords(StringRedisTemplate redis, Clock clock) {
     this.redis = redis;
     this.hashes = redis.opsForHash();
-    this.policy = policy;
     this.clock = clock;
   }
 
   @Override
-  public Optional<Session> findById(SessionId id) {
-    return find(id.value().toString());
+  public Optional<SessionRecord> findById(UUID id) {
+    return find(id.toString());
   }
 
   @Override
-  public Optional<Session> findByToken(RefreshTokenHash hash) {
-    return Optional.ofNullable(redis.opsForValue().get(tokenKey(hash.value()))).flatMap(this::find);
+  public Optional<SessionRecord> findByToken(String hash) {
+    return Optional.ofNullable(redis.opsForValue().get(tokenKey(hash))).flatMap(this::find);
   }
 
   @Override
-  public List<Session> findByUser(UserId userId) {
-    return findAll(userKey(userId.value()));
+  public List<SessionRecord> findByUser(UUID userId) {
+    return findAll(userKey(userId));
   }
 
   @Override
-  public List<Session> findByIdentitySession(String identitySession) {
+  public List<SessionRecord> findByIdentitySession(String identitySession) {
     return findAll(identityKey(identitySession));
   }
 
   @Override
-  public boolean save(Session session) {
-    var state = session.state();
-    var ttl = policy.timeToLive();
+  public boolean save(SessionRecord session, Duration timeToLive) {
     var args = new ArrayList<String>();
-    args.add(Long.toString(state.version()));
-    args.add(Long.toString(ttl.toMillis()));
-    args.add(state.id().toString());
-    args.add(Long.toString(clock.instant().plus(ttl).toEpochMilli()));
-    toHash(state)
+    args.add(Long.toString(session.version()));
+    args.add(Long.toString(timeToLive.toMillis()));
+    args.add(session.id().toString());
+    args.add(Long.toString(clock.instant().plus(timeToLive).toEpochMilli()));
+    toHash(session)
         .forEach((field, value) -> {
           args.add(field);
           args.add(value);
@@ -104,10 +97,10 @@ class RedisSessionRepository implements SessionRepository {
         redis.execute(
             SAVE,
             List.of(
-                sessionKey(state.id().toString()),
-                tokenKey(state.currentHash()),
-                userKey(state.userId()),
-                identityKey(state.identitySession()),
+                sessionKey(session.id().toString()),
+                tokenKey(session.currentHash()),
+                userKey(session.userId()),
+                identityKey(session.identitySession()),
                 ACTIVE),
             args.toArray());
     return Objects.equals(stored, 1L);
@@ -115,18 +108,17 @@ class RedisSessionRepository implements SessionRepository {
 
   /** Keys of replaced tokens stay until they expire. They lead nowhere now. */
   @Override
-  public void delete(Session session) {
-    var state = session.state();
-    var id = state.id().toString();
-    redis.delete(List.of(sessionKey(id), tokenKey(state.currentHash())));
-    redis.opsForSet().remove(userKey(state.userId()), id);
-    redis.opsForSet().remove(identityKey(state.identitySession()), id);
+  public void delete(SessionRecord session) {
+    var id = session.id().toString();
+    redis.delete(List.of(sessionKey(id), tokenKey(session.currentHash())));
+    redis.opsForSet().remove(userKey(session.userId()), id);
+    redis.opsForSet().remove(identityKey(session.identitySession()), id);
     redis.opsForZSet().remove(ACTIVE, id);
   }
 
-  private List<Session> findAll(String indexKey) {
+  private List<SessionRecord> findAll(String indexKey) {
     var ids = redis.opsForSet().members(indexKey);
-    var found = new ArrayList<Session>();
+    var found = new ArrayList<SessionRecord>();
     for (var id : ids == null ? List.<String>of() : ids) {
       // A session that expired is still in the index.
       find(id).ifPresentOrElse(found::add, () -> redis.opsForSet().remove(indexKey, id));
@@ -134,39 +126,37 @@ class RedisSessionRepository implements SessionRepository {
     return found;
   }
 
-  private Optional<Session> find(String id) {
+  private Optional<SessionRecord> find(String id) {
     var hash = hashes.entries(sessionKey(id));
-    return hash.isEmpty()
-        ? Optional.empty()
-        : Optional.of(Session.restore(toState(UUID.fromString(id), hash)));
+    return hash.isEmpty() ? Optional.empty() : Optional.of(toRecord(UUID.fromString(id), hash));
   }
 
-  private static Map<String, String> toHash(Session.State state) {
+  private static Map<String, String> toHash(SessionRecord session) {
     var hash = new LinkedHashMap<String, String>();
-    hash.put("version", Long.toString(state.version() + 1));
-    hash.put("userId", state.userId().toString());
-    hash.put("createdAt", millis(state.createdAt()));
-    hash.put("lastUsedAt", millis(state.lastUsedAt()));
-    if (state.userAgent() != null) {
-      hash.put("userAgent", state.userAgent());
+    hash.put("version", Long.toString(session.version() + 1));
+    hash.put("userId", session.userId().toString());
+    hash.put("createdAt", millis(session.createdAt()));
+    hash.put("lastUsedAt", millis(session.lastUsedAt()));
+    if (session.userAgent() != null) {
+      hash.put("userAgent", session.userAgent());
     }
-    hash.put("idpSid", state.identitySession());
-    hash.put("idpToken", state.identityToken());
-    hash.put("idpCheckedAt", millis(state.identityCheckedAt()));
-    hash.put("tokenHash", state.currentHash());
-    hash.put("token", state.currentToken());
-    state.retired().forEach((retired, at) -> hash.put("retired:" + retired, millis(at)));
+    hash.put("idpSid", session.identitySession());
+    hash.put("idpToken", session.identityToken());
+    hash.put("idpCheckedAt", millis(session.identityCheckedAt()));
+    hash.put("tokenHash", session.currentHash());
+    hash.put("token", session.currentToken());
+    session.retired().forEach((retired, at) -> hash.put("retired:" + retired, millis(at)));
     return hash;
   }
 
-  private static Session.State toState(UUID id, Map<String, String> hash) {
+  private static SessionRecord toRecord(UUID id, Map<String, String> hash) {
     var retired = new LinkedHashMap<String, Instant>();
     hash.forEach((field, value) -> {
       if (field.startsWith("retired:")) {
         retired.put(field.substring("retired:".length()), instant(value));
       }
     });
-    return new Session.State(
+    return new SessionRecord(
         id,
         UUID.fromString(hash.get("userId")),
         hash.get("userAgent"),

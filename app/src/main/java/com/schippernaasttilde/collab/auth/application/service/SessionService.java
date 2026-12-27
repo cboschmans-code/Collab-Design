@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageSession;
 import com.schippernaasttilde.collab.auth.application.port.in.RefreshToken;
 import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider;
@@ -7,11 +8,9 @@ import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
 import com.schippernaasttilde.collab.auth.application.port.out.SecretCipher;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.InvalidLogoutToken;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionInvalid;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.SessionRevoked;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.UserDisabled;
-import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
 import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
 import com.schippernaasttilde.collab.auth.domain.model.Session;
 import com.schippernaasttilde.collab.auth.domain.model.SessionId;
@@ -69,7 +68,11 @@ public class SessionService implements ManageSession {
   }
 
   @Override
-  public Either<AuthError, Refreshed> refresh(String token) {
+  public Either<AuthFailure, Refreshed> refresh(String token) {
+    return refreshOrEnd(token).mapLeft(AuthFailures::of);
+  }
+
+  private Either<AuthError, Refreshed> refreshOrEnd(String token) {
     if (token == null || token.isBlank()) {
       return Either.left(new SessionInvalid());
     }
@@ -168,7 +171,7 @@ public class SessionService implements ManageSession {
     var state = user.state();
     var accessToken =
         signer.accessToken(
-            user.id(), session.id(), state.displayName(), members.rolesOf(user.id()));
+            state.id(), session.id().value(), state.displayName(), members.rolesOf(state.id()));
     return new Refreshed(
         new RefreshToken(token, policy.timeToLive()),
         accessToken.value(),
@@ -196,10 +199,10 @@ public class SessionService implements ManageSession {
   }
 
   @Override
-  public Either<AuthError, Void> backchannelLogout(String logoutToken) {
+  public Either<AuthFailure, Void> backchannelLogout(String logoutToken) {
     var identitySession = identityProvider.validateLogoutToken(logoutToken);
     if (identitySession.isEmpty()) {
-      return Either.left(new InvalidLogoutToken());
+      return Either.left(new AuthFailure.InvalidLogoutToken());
     }
     sessions
         .findByIdentitySession(identitySession.get())
@@ -217,13 +220,13 @@ public class SessionService implements ManageSession {
   }
 
   @Override
-  public Either<AuthError, Void> revokeSession(UUID userId, UUID sessionId) {
+  public Either<AuthFailure, Void> revokeSession(UUID userId, UUID sessionId) {
     var session =
         sessions
             .findById(new SessionId(sessionId))
             .filter(it -> it.userId().value().equals(userId));
     if (session.isEmpty()) {
-      return Either.left(new NotFound());
+      return Either.left(new AuthFailure.NotFound());
     }
     // Or that browser would be signed in again at its next visit, without a password.
     identityProvider.endSession(

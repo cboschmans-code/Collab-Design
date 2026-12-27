@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
 import com.schippernaasttilde.collab.auth.application.port.in.ManageWorkspaces;
 import com.schippernaasttilde.collab.auth.application.port.out.AuditQueries;
 import com.schippernaasttilde.collab.auth.application.port.out.WorkspaceQueries;
@@ -60,7 +61,7 @@ public class WorkspaceService implements ManageWorkspaces {
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, WorkspaceView> create(UUID actorId, String name, String slug) {
+  public Either<AuthFailure, WorkspaceView> create(UUID actorId, String name, String slug) {
     var owner = new UserId(actorId);
     return Workspace.validateThenCreate(
             new WorkspaceId(ids.next()), name, slug, owner, clock.instant())
@@ -69,7 +70,8 @@ public class WorkspaceService implements ManageWorkspaces {
         .flatMap(workspace ->
             workspaces.isSlugTaken(workspace.slug())
                 ? Either.left(new SlugTaken())
-                : Either.right(store(workspace, owner)));
+                : Either.right(store(workspace, owner)))
+        .mapLeft(AuthFailures::of);
   }
 
   private WorkspaceView store(Workspace workspace, UserId owner) {
@@ -86,29 +88,31 @@ public class WorkspaceService implements ManageWorkspaces {
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> rename(UUID actorId, UUID workspaceId, String name) {
+  public Either<AuthFailure, Void> rename(UUID actorId, UUID workspaceId, String name) {
     return access
         .manager(actorId, workspaceId)
         .flatMap(it ->
             it.workspace()
                 .rename(name, new UserId(actorId), clock.instant())
-                .flatMap(ok -> save(it.workspace())));
+                .flatMap(ok -> save(it.workspace())))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> delete(UUID actorId, UUID workspaceId) {
+  public Either<AuthFailure, Void> delete(UUID actorId, UUID workspaceId) {
     return access
         .owner(actorId, workspaceId)
         .flatMap(it ->
             it.workspace()
                 .delete(new UserId(actorId), clock.instant())
-                .flatMap(ok -> save(it.workspace())));
+                .flatMap(ok -> save(it.workspace())))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> restore(UUID actorId, UUID workspaceId) {
+  public Either<AuthFailure, Void> restore(UUID actorId, UUID workspaceId) {
     var id = new WorkspaceId(workspaceId);
     var actor = new UserId(actorId);
     var now = clock.instant();
@@ -124,7 +128,8 @@ public class WorkspaceService implements ManageWorkspaces {
           it.restore(actor, now);
           return save(it);
         })
-        .orElseGet(() -> Either.left(new NotFound()));
+        .orElseGet(() -> Either.left(new NotFound()))
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
@@ -136,7 +141,7 @@ public class WorkspaceService implements ManageWorkspaces {
 
   @Override
   @UseCaseTransaction
-  public Either<AuthError, Void> setLegalHold(
+  public Either<AuthFailure, Void> setLegalHold(
       UUID actorId, UUID workspaceId, boolean enabled, String reason) {
     var actor = new UserId(actorId);
     return access
@@ -149,7 +154,8 @@ public class WorkspaceService implements ManageWorkspaces {
           }
           it.workspace().liftLegalHold(actor, clock.instant());
           return save(it.workspace());
-        });
+        })
+        .mapLeft(AuthFailures::of);
   }
 
   @Override
@@ -158,11 +164,12 @@ public class WorkspaceService implements ManageWorkspaces {
   }
 
   @Override
-  public Either<AuthError, List<AuditEntryView>> listAuditEntries(
+  public Either<AuthFailure, List<AuditEntryView>> listAuditEntries(
       UUID actorId, UUID workspaceId, String action, UUID before, int limit) {
     return access
         .manager(actorId, workspaceId)
-        .map(it -> auditQueries.entries(workspaceId, action, before, limit));
+        .map(it -> auditQueries.entries(workspaceId, action, before, limit))
+        .mapLeft(AuthFailures::of);
   }
 
   private Either<AuthError, Void> save(Workspace workspace) {

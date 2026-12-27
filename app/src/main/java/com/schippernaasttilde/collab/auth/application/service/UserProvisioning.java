@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.EmailInUse;
 import com.schippernaasttilde.collab.auth.domain.model.DisplayName;
 import com.schippernaasttilde.collab.auth.domain.model.EmailAddress;
+import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import com.schippernaasttilde.collab.auth.domain.model.User;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.auth.domain.repository.UserRepository;
@@ -37,7 +38,7 @@ public class UserProvisioning {
   @UseCaseTransaction
   public Either<AuthError, UserId> signIn(Identity identity) {
     return users
-        .findByIdentityForUpdate(identity.link())
+        .findByIdentityForUpdate(link(identity))
         .map(user -> update(user, identity))
         .orElseGet(() -> create(identity));
   }
@@ -45,7 +46,7 @@ public class UserProvisioning {
   private Either<AuthError, UserId> create(Identity identity) {
     return User.validateThenCreate(
             new UserId(ids.next()),
-            identity.link(),
+            link(identity),
             identity.email(),
             identity.emailVerified(),
             shorten(identity.displayName()),
@@ -70,6 +71,10 @@ public class UserProvisioning {
     users.save(user);
     invitations.acceptPendingFor(user);
     return Either.right(user.id());
+  }
+
+  private static IdentityLink link(Identity identity) {
+    return new IdentityLink(identity.issuer(), identity.subject());
   }
 
   private static Either<AuthError, UserId> emailInUse() {

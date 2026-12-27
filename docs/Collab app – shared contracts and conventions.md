@@ -97,13 +97,13 @@ messaging/                         # one module; the same shape for auth, canvas
 | `adapter.out` | `application.port.out`, `domain.repository`, `domain.model`, frameworks | `application.port.in`, `application.service` |
 | Module root (API) | `shared` only; plain records and interfaces | Domain, application or Vavr types in signatures |
 
-**Decided 27 Dec 2026:** the domain is closed to everything but the application layer, and jMolecules enforces it. All four `domain` packages carry `@Application`, so ports and adapters cannot use their types:
+**Decided 27 Dec 2026** ([ADR](adr/261227-map-domain-types-in-the-application-layer.md)): the domain is closed to everything but the application layer, and jMolecules enforces it. All four `domain` packages carry `@Application`, so ports and adapters cannot use their types:
 
 - `port/in` has its own failure type (`AssetFailure`). A class in `application/service` maps the domain errors to it, with an exhaustive `switch`, and `adapter.in` maps it to problem-details codes.
 - `port/out` works with ids, module API types and records of plain values (`AssetRecord`, saved through `AssetRecords`). The repository interface stays in the domain, and `application/service` implements it (`StoredAssetRepository`).
 - The mappers in `application` are written by hand (`AssetRecordMapper`), each with a test that no field is lost or swapped. MapStruct stays in `adapter.out.persistence`: the core does not depend on it.
 
-So far this holds for `assets`. The other modules move one by one; until then the table above applies to them. `LayerRulesTests` lists the modules that are done.
+So far this holds for `auth` and `assets`. The other modules move one by one; until then the table above applies to them. `LayerRulesTests` lists the modules that are done.
 
 ### Building blocks
 
@@ -114,7 +114,7 @@ So far this holds for `assets`. The other modules move one by one; until then th
 - **Application services** implement one or more use cases from `port/in`: load aggregates through repository ports, call domain methods and services, save, then publish. They return `Either<E, Void>`, or `Either<E, T>` when the caller needs data back. They own transactions and authorisation checks.
 - **Integration events** (the records in the module root, listed in the Kafka section) are made by the application service from domain events and published through the `IntegrationEventPublisher` port. Its adapter calls Spring’s `ApplicationEventPublisher` inside the transaction, so Spring Modulith’s registry (for module listeners) and the outbox (for Kafka) both record the event with the change.
 - **Reads:** list and search screens use query ports in `port/out` (for example `ChannelQueries`) that return DTOs straight from SQL, instead of loading aggregates (light CQRS).
-- **Persistence:** JPA entities live only in `adapter.out.persistence`, mapped to and from aggregates with MapStruct. Aggregates keep a `version` that the mapper copies to the entity for optimistic locking. **Decided 21 Dec 2026:** the domain stays framework-free, at the cost of a second class per aggregate.
+- **Persistence:** JPA entities live only in `adapter.out.persistence`, mapped with MapStruct: to and from stored records where the domain is closed (see “Layer rules”), and to and from aggregates in the other modules. Aggregates keep a `version` that the mapper copies to the entity for optimistic locking. **Decided 21 Dec 2026:** the domain stays framework-free, at the cost of a second class per aggregate.
 - **Calls between modules:** a module never imports another module’s API directly in its application layer. It defines an outbound port (for example `WorkspaceMembership` in messaging) and an adapter in `adapter.out.modules` that calls the other module’s API. Events from other modules arrive in `adapter.in.events` (`@ApplicationModuleListener`) and become commands on `port/in`.
 
 ### Errors and transactions
