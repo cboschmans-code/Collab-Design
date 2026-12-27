@@ -3,7 +3,6 @@ package com.schippernaasttilde.collab.canvas.adapter.out.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.schippernaasttilde.collab.canvas.config.CanvasProperties;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
@@ -16,7 +15,7 @@ class JsonProjectionInspectorTests {
 
   private static final int LIMIT = 300_000;
 
-  private final DocumentId id = new DocumentId(UUID.randomUUID());
+  private final UUID id = UUID.randomUUID();
   private final JsonProjectionInspector inspector =
       new JsonProjectionInspector(
           JsonMapper.shared(),
@@ -60,7 +59,7 @@ class JsonProjectionInspectorTests {
         "{\"documentId\": \"another\", \"schemaVersion\": 1, \"pages\": []}"
       })
   void refusesWhatIsNotAProjectionOfThisDocument(String json) {
-    assertThat(inspector.inspect(id, json.formatted(id.value()).getBytes())).isEmpty();
+    assertThat(inspector.inspect(id, json.formatted(id).getBytes())).isEmpty();
   }
 
   @Test
@@ -76,7 +75,7 @@ class JsonProjectionInspectorTests {
     {"documentId": "%s", "schemaVersion": 1,
      "pages": [{"id": "p", "name": "Page 1", "layers": [%s]}]}
     """
-        .formatted(id.value(), layers);
+        .formatted(id, layers);
   }
 
   private static String layer(String name, String x, String text) {

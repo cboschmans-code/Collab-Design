@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
 import com.schippernaasttilde.collab.canvas.ExportRequested;
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageExports;
 import com.schippernaasttilde.collab.canvas.application.port.out.ExportQueries;
 import com.schippernaasttilde.collab.canvas.application.port.out.IntegrationEventPublisher;
@@ -68,10 +69,11 @@ public class ExportService implements ManageExports {
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, UUID> request(NewExport it) {
+  public Either<CanvasFailure, UUID> request(NewExport it) {
     return gate.viewable(it.userId(), it.documentId())
         .flatMap(
-            access -> page(it.pageId()).flatMap(page -> request(it, access, page.orElse(null))));
+            access -> page(it.pageId()).flatMap(page -> request(it, access, page.orElse(null))))
+        .mapLeft(CanvasFailures::of);
   }
 
   private static Either<CanvasError, Optional<PageId>> page(String id) {
@@ -113,7 +115,7 @@ public class ExportService implements ManageExports {
   }
 
   @Override
-  public Either<CanvasError, ExportView> get(UUID userId, UUID exportId) {
+  public Either<CanvasFailure, ExportView> get(UUID userId, UUID exportId) {
     var id = new ExportId(exportId);
     return exports
         .findById(id)
@@ -124,7 +126,8 @@ public class ExportService implements ManageExports {
                 .map(access -> view(it, access.document()))
                 .toJavaOptional())
         .<Either<CanvasError, ExportView>>map(Either::right)
-        .orElseGet(() -> Either.left(new ExportNotFound(id)));
+        .orElseGet(() -> Either.left(new ExportNotFound(id)))
+        .mapLeft(CanvasFailures::of);
   }
 
   private ExportView view(CanvasExport it, CanvasDocument document) {

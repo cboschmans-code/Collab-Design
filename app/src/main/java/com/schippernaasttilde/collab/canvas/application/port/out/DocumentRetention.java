@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.canvas.application.port.out;
 
-import com.schippernaasttilde.collab.canvas.domain.model.AutomaticSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -31,7 +30,10 @@ public interface DocumentRetention {
 
   record Thinnable(UUID documentId, UUID workspaceId, long latestVersion) {}
 
-  List<AutomaticSnapshot> automaticSnapshots(UUID documentId);
+  /** One that nobody gave a name. */
+  record Automatic(long version, Instant createdAt) {}
+
+  List<Automatic> automaticSnapshots(UUID documentId);
 
   /** Skips what was named, or became the latest, in the meantime. */
   int deleteSnapshots(UUID documentId, List<Long> versions);

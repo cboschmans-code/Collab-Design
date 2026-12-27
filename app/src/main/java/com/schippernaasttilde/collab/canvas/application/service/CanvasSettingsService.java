@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageCanvasSettings;
 import com.schippernaasttilde.collab.canvas.application.port.out.AuditTrail;
 import com.schippernaasttilde.collab.canvas.application.port.out.CanvasSettings;
 import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
-import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.NotPermitted;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.WorkspaceNotFound;
@@ -21,7 +21,7 @@ public class CanvasSettingsService implements ManageCanvasSettings {
 
   private final CanvasSettings settings;
   private final DocumentViews views;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final SyncNotifier sync;
   private final AuditTrail audit;
   private final Clock clock;
@@ -29,7 +29,7 @@ public class CanvasSettingsService implements ManageCanvasSettings {
   public CanvasSettingsService(
       CanvasSettings settings,
       DocumentViews views,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       SyncNotifier sync,
       AuditTrail audit,
       Clock clock) {
@@ -42,31 +42,33 @@ public class CanvasSettingsService implements ManageCanvasSettings {
   }
 
   @Override
-  public Either<CanvasError, Boolean> isCollaborationEnabled(UUID userId, UUID workspaceId) {
+  public Either<CanvasFailure, Boolean> isCollaborationEnabled(UUID userId, UUID workspaceId) {
     var workspace = new WorkspaceId(workspaceId);
-    return role(userId, workspace).map(it -> views.isCollaborationOn(workspace));
+    return role(userId, workspace)
+        .map(it -> views.isCollaborationOn(workspace))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> setCollaboration(
+  public Either<CanvasFailure, Void> setCollaboration(
       UUID userId, UUID workspaceId, boolean enabled) {
     var workspace = new WorkspaceId(workspaceId);
     return role(userId, workspace)
         .filterOrElse(WorkspaceRole::isAdmin, it -> new NotPermitted())
-        .map(role -> {
+        .<Void>map(role -> {
           if (views.isCollaborationOn(workspace) != enabled) {
-            var user = new UserId(userId);
-            settings.setCollaboration(workspace, enabled, user, clock.instant());
+            settings.setCollaboration(workspaceId, enabled, userId, clock.instant());
             audit.record(
-                workspace,
-                user,
+                workspaceId,
+                userId,
                 "CANVAS_COLLABORATION_CHANGED",
                 Map.of("enabled", String.valueOf(enabled)));
-            sync.collaborationChanged(workspace, enabled);
+            sync.collaborationChanged(workspaceId, enabled);
           }
           return null;
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   private Either<CanvasError, WorkspaceRole> role(UUID userId, WorkspaceId workspace) {

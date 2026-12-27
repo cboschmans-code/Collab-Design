@@ -4,7 +4,6 @@ import com.schippernaasttilde.collab.canvas.SnapshotData;
 import com.schippernaasttilde.collab.canvas.application.view.DocumentSummaryView;
 import com.schippernaasttilde.collab.canvas.application.view.StateView;
 import com.schippernaasttilde.collab.canvas.application.view.VersionView;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +17,8 @@ public interface DocumentQueries {
    *
    * @param role never null
    */
-  record Reader(UUID userId, UUID workspaceId, WorkspaceRole role, Set<UUID> joinedChannels) {}
+  record Reader(
+      UUID userId, UUID workspaceId, WorkspaceMembership.Role role, Set<UUID> joinedChannels) {}
 
   record Filter(String title, boolean owned, Instant beforeEditedAt, UUID beforeId, int limit) {}
 

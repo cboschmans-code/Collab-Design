@@ -5,7 +5,6 @@ import com.schippernaasttilde.collab.canvas.application.port.in.ResolveAccess;
 import com.schippernaasttilde.collab.canvas.application.port.out.AccessCache;
 import com.schippernaasttilde.collab.canvas.application.port.out.ChannelMembership;
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentQueries;
-import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.domain.repository.DocumentRepository;
@@ -25,7 +24,7 @@ class AccessService implements ResolveAccess {
   private final DocumentRepository documents;
   private final DocumentGate gate;
   private final DocumentQueries queries;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final ChannelMembership channels;
   private final AccessCache cache;
 
@@ -33,7 +32,7 @@ class AccessService implements ResolveAccess {
       DocumentRepository documents,
       DocumentGate gate,
       DocumentQueries queries,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       ChannelMembership channels,
       AccessCache cache) {
     this.documents = documents;

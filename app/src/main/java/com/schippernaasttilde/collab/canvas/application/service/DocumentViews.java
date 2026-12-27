@@ -32,6 +32,8 @@ public class DocumentViews {
   }
 
   boolean isCollaborationOn(WorkspaceId workspaceId) {
-    return settings.collaborationEnabled(workspaceId).orElse(policy.collaborationByDefault());
+    return settings
+        .collaborationEnabled(workspaceId.value())
+        .orElse(policy.collaborationByDefault());
   }
 }

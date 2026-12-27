@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
 import com.schippernaasttilde.collab.canvas.DocumentAccessLevel;
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageComments;
 import com.schippernaasttilde.collab.canvas.application.port.in.ResolveAccess;
 import com.schippernaasttilde.collab.canvas.application.port.out.CommentQueries;
@@ -60,15 +61,16 @@ public class CommentService implements ManageComments {
   }
 
   @Override
-  public Either<CanvasError, List<CommentThreadView>> list(
+  public Either<CanvasFailure, List<CommentThreadView>> list(
       UUID userId, UUID documentId, Boolean resolved, UUID after, int limit) {
     return gate.viewable(userId, documentId)
-        .map(it -> queries.threads(documentId, resolved, after, limit));
+        .map(it -> queries.threads(documentId, resolved, after, limit))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, CommentThreadView> create(NewThread it) {
+  public Either<CanvasFailure, CommentThreadView> create(NewThread it) {
     return gate.viewable(it.userId(), it.documentId())
         .flatMap(found ->
             Validation.combine(
@@ -82,7 +84,8 @@ public class CommentService implements ManageComments {
                   save(thread);
                   announce(found.document(), thread, thread.comments().getFirst());
                   return view(thread);
-                }));
+                }))
+        .mapLeft(CanvasFailures::of);
   }
 
   /** To who is mentioned or takes part in the thread, and can open the document. */
@@ -119,7 +122,7 @@ public class CommentService implements ManageComments {
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, CommentThreadView.CommentView> reply(
+  public Either<CanvasFailure, CommentThreadView.CommentView> reply(
       UUID userId, UUID threadId, String text) {
     return find(userId, threadId)
         .flatMap(it ->
@@ -132,41 +135,49 @@ public class CommentService implements ManageComments {
                   save(it.thread());
                   announce(it.access().document(), it.thread(), comment);
                   return view(comment);
-                }));
+                }))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> edit(UUID userId, UUID threadId, UUID commentId, String text) {
+  public Either<CanvasFailure, Void> edit(UUID userId, UUID threadId, UUID commentId, String text) {
     return change(
-        userId,
-        threadId,
-        it ->
-            body(text)
-                .flatMap(body ->
-                    it.thread()
-                        .edit(
-                            new CommentId(commentId), it.access().user(), body, clock.instant())));
+            userId,
+            threadId,
+            it ->
+                body(text)
+                    .flatMap(body ->
+                        it.thread()
+                            .edit(
+                                new CommentId(commentId),
+                                it.access().user(),
+                                body,
+                                clock.instant())))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> delete(UUID userId, UUID threadId, UUID commentId) {
+  public Either<CanvasFailure, Void> delete(UUID userId, UUID threadId, UUID commentId) {
     return change(
-        userId,
-        threadId,
-        it -> it.thread().delete(new CommentId(commentId), it.access().user(), clock.instant()));
+            userId,
+            threadId,
+            it -> it.thread().delete(new CommentId(commentId), it.access().user(), clock.instant()))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> setResolved(UUID userId, UUID threadId, boolean resolved) {
+  public Either<CanvasFailure, Void> setResolved(UUID userId, UUID threadId, boolean resolved) {
     return change(
-        userId,
-        threadId,
-        it ->
-            it.thread()
-                .setResolved(resolved, it.access().user(), it.access().level(), clock.instant()));
+            userId,
+            threadId,
+            it ->
+                it.thread()
+                    .setResolved(
+                        resolved, it.access().user(), it.access().level(), clock.instant()))
+        .mapLeft(CanvasFailures::of);
   }
 
   private record Found(CommentThread thread, DocumentGate.Access access) {}
@@ -198,7 +209,7 @@ public class CommentService implements ManageComments {
 
   private void save(CommentThread thread) {
     threads.save(thread);
-    sync.commentChanged(thread.documentId(), thread.id());
+    sync.commentChanged(thread.documentId().value(), thread.id().value());
   }
 
   private static Either<CanvasError, CommentBody> body(String text) {

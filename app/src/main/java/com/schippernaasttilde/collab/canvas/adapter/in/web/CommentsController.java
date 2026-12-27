@@ -1,8 +1,8 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageComments;
 import com.schippernaasttilde.collab.canvas.application.view.CommentThreadView;
-import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Cursors;
 import com.schippernaasttilde.contracts.canvas.api.CommentsApi;
@@ -88,7 +88,7 @@ class CommentsController implements CommentsApi {
     return done(comments.delete(CurrentUser.get().id(), threadId, commentId));
   }
 
-  private static ResponseEntity<Void> done(Either<CanvasError, Void> result) {
+  private static ResponseEntity<Void> done(Either<CanvasFailure, Void> result) {
     result.getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.noContent().build();
   }

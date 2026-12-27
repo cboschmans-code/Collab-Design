@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageThumbnails;
 import com.schippernaasttilde.collab.canvas.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
@@ -28,13 +29,14 @@ public class ThumbnailService implements ManageThumbnails {
   }
 
   @Override
-  public Either<CanvasError, SignedLink> link(UUID userId, UUID documentId) {
+  public Either<CanvasFailure, SignedLink> link(UUID userId, UUID documentId) {
     return gate.viewable(userId, documentId)
         .flatMap(it ->
             it.document()
                 .thumbnailKey()
                 .<Either<CanvasError, SignedLink>>map(key -> Either.right(store.thumbnail(key)))
-                .orElseGet(() -> Either.left(new ThumbnailNotFound(it.document().id()))));
+                .orElseGet(() -> Either.left(new ThumbnailNotFound(it.document().id()))))
+        .mapLeft(CanvasFailures::of);
   }
 
   /** Also of a deleted document: retention has to know the file to delete it. */
@@ -47,7 +49,7 @@ public class ThumbnailService implements ManageThumbnails {
           it.setThumbnail(objectKey);
           documents.save(it);
           if (!it.isDeleted()) {
-            sync.thumbnailUpdated(it.id(), snapshotVersion);
+            sync.thumbnailUpdated(documentId, snapshotVersion);
           }
         });
   }

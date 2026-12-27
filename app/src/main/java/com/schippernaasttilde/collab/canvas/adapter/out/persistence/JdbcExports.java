@@ -1,15 +1,9 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.ExportQueries;
-import com.schippernaasttilde.collab.canvas.domain.model.CanvasExport;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
-import com.schippernaasttilde.collab.canvas.domain.model.ExportFormat;
-import com.schippernaasttilde.collab.canvas.domain.model.ExportId;
-import com.schippernaasttilde.collab.canvas.domain.model.ExportStatus;
-import com.schippernaasttilde.collab.canvas.domain.model.PageId;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
-import com.schippernaasttilde.collab.canvas.domain.repository.ExportRepository;
+import com.schippernaasttilde.collab.canvas.application.port.out.ExportRecord;
+import com.schippernaasttilde.collab.canvas.application.port.out.ExportRecords;
+import com.schippernaasttilde.collab.canvas.application.view.ExportView;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-class JdbcExports implements ExportRepository, ExportQueries {
+class JdbcExports implements ExportRecords, ExportQueries {
 
   private static final String EXPORT =
       """
@@ -36,38 +30,36 @@ class JdbcExports implements ExportRepository, ExportQueries {
   }
 
   @Override
-  public Optional<CanvasExport> findById(ExportId id) {
+  public Optional<ExportRecord> findById(UUID id) {
     return find(EXPORT, id);
   }
 
   @Override
-  public Optional<CanvasExport> findAndLock(ExportId id) {
+  public Optional<ExportRecord> findAndLock(UUID id) {
     return find(EXPORT + " for update", id);
   }
 
-  private Optional<CanvasExport> find(String sql, ExportId id) {
+  private Optional<ExportRecord> find(String sql, UUID id) {
     return jdbc.sql(sql)
-        .param("id", id.value())
-        .query((row, number) -> {
-          var page = row.getString("page_id");
-          return new CanvasExport(
-              id,
-              new WorkspaceId(Rows.uuid(row, "workspace_id")),
-              new DocumentId(Rows.uuid(row, "document_id")),
-              row.getLong("snapshot_version"),
-              ExportFormat.valueOf(row.getString("format").toUpperCase(Locale.ROOT)),
-              page == null ? null : new PageId(page),
-              new UserId(Rows.uuid(row, "requested_by")),
-              Rows.instant(row, "created_at"),
-              ExportStatus.valueOf(row.getString("status")),
-              row.getString("object_key"),
-              row.getString("error"));
-        })
+        .param("id", id)
+        .query((row, number) ->
+            new ExportRecord(
+                id,
+                Rows.uuid(row, "workspace_id"),
+                Rows.uuid(row, "document_id"),
+                row.getLong("snapshot_version"),
+                ExportView.Format.valueOf(row.getString("format").toUpperCase(Locale.ROOT)),
+                row.getString("page_id"),
+                Rows.uuid(row, "requested_by"),
+                Rows.instant(row, "created_at"),
+                ExportView.Status.valueOf(row.getString("status")),
+                row.getString("object_key"),
+                row.getString("error")))
         .optional();
   }
 
   @Override
-  public void save(CanvasExport it) {
+  public void save(ExportRecord it) {
     jdbc.sql(
             """
             insert into canvas.exports
@@ -79,16 +71,16 @@ class JdbcExports implements ExportRepository, ExportQueries {
             on conflict (id) do update set status = excluded.status,
               object_key = excluded.object_key, error = excluded.error, updated_at = now()
             """)
-        .param("id", it.id().value())
-        .param("workspace", it.workspaceId().value())
-        .param("document", it.documentId().value())
+        .param("id", it.id())
+        .param("workspace", it.workspaceId())
+        .param("document", it.documentId())
         .param("version", it.snapshotVersion())
         .param("format", it.format().name().toLowerCase(Locale.ROOT))
-        .param("page", it.page() == null ? null : it.page().value(), Types.VARCHAR)
+        .param("page", it.pageId(), Types.VARCHAR)
         .param("status", it.status().name())
         .param("key", it.objectKey(), Types.VARCHAR)
         .param("error", it.error(), Types.VARCHAR)
-        .param("by", it.requestedBy().value())
+        .param("by", it.requestedBy())
         .param("created", Rows.utc(it.createdAt()))
         .update();
   }

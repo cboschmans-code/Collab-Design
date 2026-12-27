@@ -6,7 +6,6 @@ import com.networknt.schema.SchemaRegistryConfig;
 import com.networknt.schema.SpecificationVersion;
 import com.schippernaasttilde.collab.canvas.application.port.out.ProjectionInspector;
 import com.schippernaasttilde.collab.canvas.config.CanvasProperties;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -53,7 +53,7 @@ class JsonProjectionInspector implements ProjectionInspector {
   }
 
   @Override
-  public Optional<Inspected> inspect(DocumentId documentId, byte[] projection) {
+  public Optional<Inspected> inspect(UUID documentId, byte[] projection) {
     if (projection == null || projection.length > maxBytes) {
       return Optional.empty();
     }
@@ -63,7 +63,7 @@ class JsonProjectionInspector implements ProjectionInspector {
       var schema = schemas.get(version);
       if (schema == null
           || !schema.validate(root).isEmpty()
-          || !documentId.value().toString().equals(root.path("documentId").asString())) {
+          || !documentId.toString().equals(root.path("documentId").asString())) {
         return Optional.empty();
       }
       var storable = storable(root);

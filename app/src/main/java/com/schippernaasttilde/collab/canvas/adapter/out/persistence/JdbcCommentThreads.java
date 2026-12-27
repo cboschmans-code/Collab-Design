@@ -1,17 +1,10 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.CommentQueries;
+import com.schippernaasttilde.collab.canvas.application.port.out.CommentRecord;
+import com.schippernaasttilde.collab.canvas.application.port.out.CommentThreadRecord;
+import com.schippernaasttilde.collab.canvas.application.port.out.CommentThreadRecords;
 import com.schippernaasttilde.collab.canvas.application.view.CommentThreadView;
-import com.schippernaasttilde.collab.canvas.domain.model.Comment;
-import com.schippernaasttilde.collab.canvas.domain.model.CommentAnchor;
-import com.schippernaasttilde.collab.canvas.domain.model.CommentBody;
-import com.schippernaasttilde.collab.canvas.domain.model.CommentId;
-import com.schippernaasttilde.collab.canvas.domain.model.CommentThread;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
-import com.schippernaasttilde.collab.canvas.domain.model.PageId;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
-import com.schippernaasttilde.collab.canvas.domain.repository.CommentThreadRepository;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -25,7 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-class JdbcCommentThreads implements CommentThreadRepository, CommentQueries {
+class JdbcCommentThreads implements CommentThreadRecords, CommentQueries {
 
   private static final String THREADS =
       """
@@ -42,38 +35,38 @@ class JdbcCommentThreads implements CommentThreadRepository, CommentQueries {
   }
 
   @Override
-  public Optional<CommentThread> findAndLock(CommentId id) {
+  public Optional<CommentThreadRecord> findAndLock(UUID id) {
     return jdbc.sql(THREADS + " where t.id = :id for update")
-        .param("id", id.value())
-        .query((row, number) -> {
-          var resolvedBy = Rows.uuid(row, "resolved_by");
-          return new CommentThread(
-              id,
-              new WorkspaceId(Rows.uuid(row, "workspace_id")),
-              new DocumentId(Rows.uuid(row, "document_id")),
-              new PageId(row.getString("page_id")),
-              new CommentAnchor(row.getString("node_id"), row.getDouble("x"), row.getDouble("y")),
-              new UserId(Rows.uuid(row, "created_by")),
-              Rows.instant(row, "created_at"),
-              Rows.instant(row, "resolved_at"),
-              resolvedBy == null ? null : new UserId(resolvedBy),
-              comments(id));
-        })
+        .param("id", id)
+        .query((row, number) ->
+            new CommentThreadRecord(
+                id,
+                Rows.uuid(row, "workspace_id"),
+                Rows.uuid(row, "document_id"),
+                row.getString("page_id"),
+                row.getString("node_id"),
+                row.getDouble("x"),
+                row.getDouble("y"),
+                Rows.uuid(row, "created_by"),
+                Rows.instant(row, "created_at"),
+                Rows.instant(row, "resolved_at"),
+                Rows.uuid(row, "resolved_by"),
+                comments(id)))
         .optional();
   }
 
-  private List<Comment> comments(CommentId thread) {
+  private List<CommentRecord> comments(UUID thread) {
     return jdbc.sql(
             """
             select id, author_id, body, created_at, edited_at, deleted_at
             from canvas.comments where thread_id = ? order by id
             """)
-        .param(thread.value())
+        .param(thread)
         .query((row, number) ->
-            new Comment(
-                new CommentId(Rows.uuid(row, "id")),
-                new UserId(Rows.uuid(row, "author_id")),
-                new CommentBody(row.getString("body")),
+            new CommentRecord(
+                Rows.uuid(row, "id"),
+                Rows.uuid(row, "author_id"),
+                row.getString("body"),
                 Rows.instant(row, "created_at"),
                 Rows.instant(row, "edited_at"),
                 Rows.instant(row, "deleted_at")))
@@ -81,7 +74,7 @@ class JdbcCommentThreads implements CommentThreadRepository, CommentQueries {
   }
 
   @Override
-  public void save(CommentThread it) {
+  public void save(CommentThreadRecord it) {
     jdbc.sql(
             """
             insert into canvas.comment_threads
@@ -95,17 +88,17 @@ class JdbcCommentThreads implements CommentThreadRepository, CommentQueries {
               resolved_by = excluded.resolved_by, updated_at = now(),
               version = canvas.comment_threads.version + 1
             """)
-        .param("id", it.id().value())
-        .param("workspace", it.workspaceId().value())
-        .param("document", it.documentId().value())
-        .param("page", it.page().value())
-        .param("node", it.anchor().nodeId(), Types.VARCHAR)
-        .param("x", it.anchor().x())
-        .param("y", it.anchor().y())
-        .param("by", it.startedBy().value())
+        .param("id", it.id())
+        .param("workspace", it.workspaceId())
+        .param("document", it.documentId())
+        .param("page", it.pageId())
+        .param("node", it.nodeId(), Types.VARCHAR)
+        .param("x", it.x())
+        .param("y", it.y())
+        .param("by", it.startedBy())
         .param("created", Rows.utc(it.createdAt()))
         .param("resolvedAt", utc(it.resolvedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
-        .param("resolvedBy", it.resolvedBy() == null ? null : it.resolvedBy().value(), Types.OTHER)
+        .param("resolvedBy", it.resolvedBy(), Types.OTHER)
         .update();
     var stored = Set.copyOf(comments(it.id()));
     it.comments().stream()
@@ -113,7 +106,7 @@ class JdbcCommentThreads implements CommentThreadRepository, CommentQueries {
         .forEach(comment -> save(it.id(), comment));
   }
 
-  private void save(CommentId thread, Comment it) {
+  private void save(UUID thread, CommentRecord it) {
     jdbc.sql(
             """
             insert into canvas.comments
@@ -122,10 +115,10 @@ class JdbcCommentThreads implements CommentThreadRepository, CommentQueries {
             on conflict (id) do update set body = excluded.body, edited_at = excluded.edited_at,
               deleted_at = excluded.deleted_at
             """)
-        .param("id", it.id().value())
-        .param("thread", thread.value())
-        .param("author", it.author().value())
-        .param("body", it.body().value())
+        .param("id", it.id())
+        .param("thread", thread)
+        .param("author", it.authorId())
+        .param("body", it.body())
         .param("created", Rows.utc(it.createdAt()))
         .param("edited", utc(it.editedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
         .param("deleted", utc(it.deletedAt()), Types.TIMESTAMP_WITH_TIMEZONE)

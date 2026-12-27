@@ -2,10 +2,10 @@ package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.canvas.SnapshotData;
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentQueries;
+import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.canvas.application.view.DocumentSummaryView;
 import com.schippernaasttilde.collab.canvas.application.view.StateView;
 import com.schippernaasttilde.collab.canvas.application.view.VersionView;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceRole;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -82,8 +82,8 @@ class JdbcDocumentQueries implements DocumentQueries {
     return jdbc.sql(sql)
         .param("workspace", reader.workspaceId())
         .param("user", reader.userId())
-        .param("seesAll", reader.role() == WorkspaceRole.OWNER)
-        .param("guest", reader.role() == WorkspaceRole.GUEST)
+        .param("seesAll", reader.role() == WorkspaceMembership.Role.OWNER)
+        .param("guest", reader.role() == WorkspaceMembership.Role.GUEST)
         .param("channels", reader.joinedChannels().toArray(UUID[]::new));
   }
 

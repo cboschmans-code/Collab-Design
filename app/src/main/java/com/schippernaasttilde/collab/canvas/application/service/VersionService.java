@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageVersions;
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentQueries;
 import com.schippernaasttilde.collab.canvas.application.view.StateView;
@@ -29,15 +30,17 @@ public class VersionService implements ManageVersions {
   }
 
   @Override
-  public Either<CanvasError, List<VersionView>> list(
+  public Either<CanvasFailure, List<VersionView>> list(
       UUID userId, UUID documentId, Long before, int limit) {
-    return gate.viewable(userId, documentId).map(it -> queries.versions(documentId, before, limit));
+    return gate.viewable(userId, documentId)
+        .map(it -> queries.versions(documentId, before, limit))
+        .mapLeft(CanvasFailures::of);
   }
 
   /** The lock keeps the latest version the latest until it has its name. */
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, VersionView> name(UUID userId, UUID documentId, String name) {
+  public Either<CanvasFailure, VersionView> name(UUID userId, UUID documentId, String name) {
     return gate.lockForEditing(userId, documentId)
         .flatMap(access ->
             VersionName.validateThenCreate(name)
@@ -51,7 +54,8 @@ public class VersionService implements ManageVersions {
                   }
                   snapshots.name(document.id(), version, valid, access.user());
                   return Either.right(view(snapshots.find(document.id(), version).orElseThrow()));
-                }));
+                }))
+        .mapLeft(CanvasFailures::of);
   }
 
   private static VersionView view(Snapshot it) {
@@ -65,12 +69,13 @@ public class VersionService implements ManageVersions {
   }
 
   @Override
-  public Either<CanvasError, StateView> state(UUID userId, UUID documentId, long version) {
+  public Either<CanvasFailure, StateView> state(UUID userId, UUID documentId, long version) {
     return gate.viewable(userId, documentId)
         .flatMap(it ->
             queries
                 .state(documentId, version)
                 .<Either<CanvasError, StateView>>map(Either::right)
-                .orElseGet(() -> Either.left(new VersionNotFound(version))));
+                .orElseGet(() -> Either.left(new VersionNotFound(version))))
+        .mapLeft(CanvasFailures::of);
   }
 }

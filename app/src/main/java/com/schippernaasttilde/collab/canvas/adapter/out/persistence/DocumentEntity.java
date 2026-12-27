@@ -1,11 +1,8 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.canvas.domain.model.ProjectionStatus;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -34,8 +31,7 @@ class DocumentEntity {
   public long currentSnapshotVersion;
   public long stateBytes;
 
-  @Enumerated(EnumType.STRING)
-  public ProjectionStatus projectionStatus;
+  public String projectionStatus;
 
   public Instant lastEditedAt;
   public String thumbnailKey;

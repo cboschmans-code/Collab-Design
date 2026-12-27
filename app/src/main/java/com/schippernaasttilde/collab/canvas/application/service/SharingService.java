@@ -1,19 +1,18 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ShareDocuments;
 import com.schippernaasttilde.collab.canvas.application.port.out.AccessCache;
 import com.schippernaasttilde.collab.canvas.application.port.out.AuditTrail;
 import com.schippernaasttilde.collab.canvas.application.port.out.ChannelMembership;
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentQueries;
 import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
-import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.canvas.application.view.GrantView;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.SubjectNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput.InvalidGrants;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidRequest;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasDocument;
-import com.schippernaasttilde.collab.canvas.domain.model.ChannelId;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.Grant;
 import com.schippernaasttilde.collab.canvas.domain.model.GrantRole;
@@ -42,7 +41,7 @@ public class SharingService implements ShareDocuments {
   private final DocumentRepository documents;
   private final DocumentQueries queries;
   private final DocumentGate gate;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final ChannelMembership channels;
   private final DocumentAnnouncer announcer;
   private final SyncNotifier sync;
@@ -55,7 +54,7 @@ public class SharingService implements ShareDocuments {
       DocumentRepository documents,
       DocumentQueries queries,
       DocumentGate gate,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       ChannelMembership channels,
       DocumentAnnouncer announcer,
       SyncNotifier sync,
@@ -77,7 +76,7 @@ public class SharingService implements ShareDocuments {
   }
 
   @Override
-  public Either<CanvasError, List<GrantView>> listGrants(UUID userId, UUID documentId) {
+  public Either<CanvasFailure, List<GrantView>> listGrants(UUID userId, UUID documentId) {
     return gate.viewable(userId, documentId)
         .map(access -> {
           var grants = access.document().grants();
@@ -96,23 +95,22 @@ public class SharingService implements ShareDocuments {
                       switch (it.subject().type()) {
                         case USER -> names.get(it.subject().id());
                         case CHANNEL ->
-                            channels
-                                .nameFor(access.user(), new ChannelId(it.subject().id()))
-                                .orElse(null);
+                            channels.nameFor(access.user().value(), it.subject().id()).orElse(null);
                         case WORKSPACE -> null;
                       },
                       GrantView.Role.valueOf(it.role().name()),
                       it.grantedAt()))
               .toList();
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> replaceGrants(
+  public Either<CanvasFailure, Void> replaceGrants(
       UUID userId, UUID documentId, List<NewGrant> grants) {
     return gate.lockForSharing(userId, documentId)
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var document = access.document();
           var before = roles(document);
           return wanted(grants, document.workspaceId())
@@ -128,7 +126,8 @@ public class SharingService implements ShareDocuments {
                 }
                 return null;
               });
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   private static Map<GrantSubject, GrantRole> roles(CanvasDocument document) {
@@ -160,7 +159,7 @@ public class SharingService implements ShareDocuments {
             switch (it.type()) {
               case USER -> !members.contains(new UserId(it.id()));
               case CHANNEL ->
-                  !channels.canShareWith(access.user(), new ChannelId(it.id()), workspace);
+                  !channels.canShareWith(access.user().value(), it.id(), workspace.value());
               case WORKSPACE -> false;
             })
         .findFirst()
@@ -183,8 +182,8 @@ public class SharingService implements ShareDocuments {
     gained(access, before, after)
         .forEach((role, users) -> announcer.shared(document, access.user(), users, role));
     audit.record(
-        document.workspaceId(),
-        access.user(),
+        document.workspaceId().value(),
+        access.user().value(),
         "DOCUMENT_SHARING_CHANGED",
         Map.of(
             "documentId",
@@ -197,9 +196,10 @@ public class SharingService implements ShareDocuments {
     var people = Set.copyOf(users(changed));
     people.forEach(it -> cache.evict(it.value(), document.workspaceId().value()));
     if (people.size() == changed.size()) {
-      sync.accessChanged(document.id(), people);
+      sync.accessChanged(
+          document.id().value(), people.stream().map(UserId::value).collect(Collectors.toSet()));
     } else {
-      sync.accessChangedForEveryone(document.id());
+      sync.accessChangedForEveryone(document.id().value());
     }
   }
 
@@ -239,7 +239,10 @@ public class SharingService implements ShareDocuments {
       var found =
           switch (subject.type()) {
             case USER -> Set.of(new UserId(subject.id()));
-            case CHANNEL -> channels.membersOf(new ChannelId(subject.id()));
+            case CHANNEL ->
+                channels.membersOf(subject.id()).stream()
+                    .map(UserId::new)
+                    .collect(Collectors.toSet());
             case WORKSPACE -> Set.<UserId>of();
           };
       found.forEach(

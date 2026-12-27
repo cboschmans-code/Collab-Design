@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageDocuments;
 import com.schippernaasttilde.collab.canvas.application.port.out.AccessCache;
 import com.schippernaasttilde.collab.canvas.application.port.out.AuditTrail;
 import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
-import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.canvas.application.view.DocumentView;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.DocumentNotFound;
@@ -35,7 +35,7 @@ public class DocumentService implements ManageDocuments {
   private final DocumentRepository documents;
   private final SnapshotRepository snapshots;
   private final DocumentGate gate;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final DocumentViews views;
   private final DocumentAnnouncer announcer;
   private final SyncNotifier sync;
@@ -49,7 +49,7 @@ public class DocumentService implements ManageDocuments {
       DocumentRepository documents,
       SnapshotRepository snapshots,
       DocumentGate gate,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       DocumentViews views,
       DocumentAnnouncer announcer,
       SyncNotifier sync,
@@ -74,7 +74,7 @@ public class DocumentService implements ManageDocuments {
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, DocumentView> create(UUID userId, UUID workspaceId, String title) {
+  public Either<CanvasFailure, DocumentView> create(UUID userId, UUID workspaceId, String title) {
     var owner = new UserId(userId);
     var workspace = new WorkspaceId(workspaceId);
     return creator(owner, workspace)
@@ -83,12 +83,13 @@ public class DocumentService implements ManageDocuments {
                     new DocumentId(ids.next()), workspace, title, owner, clock.instant())
                 .toEither()
                 .<CanvasError>mapLeft(errors -> new InvalidRequest(errors.toJavaList()))
-                .map(it -> add(it, role)));
+                .map(it -> add(it, role)))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, DocumentView> duplicate(UUID userId, UUID documentId) {
+  public Either<CanvasFailure, DocumentView> duplicate(UUID userId, UUID documentId) {
     return gate.viewable(userId, documentId)
         .flatMap(access ->
             creator(access.user(), access.document().workspaceId())
@@ -102,7 +103,8 @@ public class DocumentService implements ManageDocuments {
                         original.id(), original.snapshotVersion(), copy.id(), clock.instant());
                   }
                   return announce(copy, role);
-                }));
+                }))
+        .mapLeft(CanvasFailures::of);
   }
 
   private Either<CanvasError, WorkspaceRole> creator(UserId user, WorkspaceId workspace) {
@@ -127,9 +129,9 @@ public class DocumentService implements ManageDocuments {
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> rename(UUID userId, UUID documentId, String title) {
+  public Either<CanvasFailure, Void> rename(UUID userId, UUID documentId, String title) {
     return gate.lockForEditing(userId, documentId)
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var document = access.document();
           var before = document.title();
           return document
@@ -138,40 +140,42 @@ public class DocumentService implements ManageDocuments {
                 if (!document.title().equals(before)) {
                   documents.save(document);
                   announcer.changed(document, List.of(access.user()));
-                  sync.renamed(document.id(), document.title().value());
+                  sync.renamed(document.id().value(), document.title().value());
                 }
                 return null;
               });
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> delete(UUID userId, UUID documentId) {
+  public Either<CanvasFailure, Void> delete(UUID userId, UUID documentId) {
     return gate.lockForManaging(userId, documentId)
-        .map(access -> {
+        .<Void>map(access -> {
           var document = access.document();
           document.delete(clock.instant());
           documents.save(document);
           announcer.deleted(document, access.user());
           audit.record(
-              document.workspaceId(),
-              access.user(),
+              document.workspaceId().value(),
+              access.user().value(),
               "DOCUMENT_DELETED",
               Map.of("documentId", documentId.toString()));
-          sync.deleted(document.id());
-          sync.accessChangedForEveryone(document.id());
+          sync.deleted(documentId);
+          sync.accessChangedForEveryone(documentId);
           return null;
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, Void> transferOwnership(
+  public Either<CanvasFailure, Void> transferOwnership(
       UUID userId, UUID documentId, UUID newOwnerId) {
     var newOwner = new UserId(newOwnerId);
     return gate.lockForManaging(userId, documentId)
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var document = access.document();
           var oldOwner = document.owner();
           if (!oldOwner.equals(access.user())
@@ -193,18 +197,19 @@ public class DocumentService implements ManageDocuments {
               .map(ok -> {
                 documents.save(document);
                 audit.record(
-                    document.workspaceId(),
-                    access.user(),
+                    document.workspaceId().value(),
+                    access.user().value(),
                     "DOCUMENT_OWNER_CHANGED",
                     Map.of(
                         "documentId", documentId.toString(),
                         "from", oldOwner.value().toString(),
                         "to", newOwnerId.toString()));
                 cache.evict(newOwnerId, document.workspaceId().value());
-                sync.accessChanged(document.id(), Set.of(oldOwner, newOwner));
+                sync.accessChanged(documentId, Set.of(oldOwner.value(), newOwnerId));
                 return null;
               });
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   /** Only when its owner has left can an admin give a document to someone else. */

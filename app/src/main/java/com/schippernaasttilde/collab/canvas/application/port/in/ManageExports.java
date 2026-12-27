@@ -1,17 +1,16 @@
 package com.schippernaasttilde.collab.canvas.application.port.in;
 
 import com.schippernaasttilde.collab.canvas.application.view.ExportView;
-import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import io.vavr.control.Either;
 import java.util.UUID;
 
 public interface ManageExports {
 
   /** Of the latest stored version. Returns the id of the export. */
-  Either<CanvasError, UUID> request(NewExport export);
+  Either<CanvasFailure, UUID> request(NewExport export);
 
   /** Only for who asked for it, while they can open the document. */
-  Either<CanvasError, ExportView> get(UUID userId, UUID exportId);
+  Either<CanvasFailure, ExportView> get(UUID userId, UUID exportId);
 
   /** From the worker. Changes nothing when the export is finished or gone. */
   void complete(UUID exportId, String objectKey);

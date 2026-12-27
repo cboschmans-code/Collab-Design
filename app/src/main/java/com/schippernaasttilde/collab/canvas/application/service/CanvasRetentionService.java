@@ -2,8 +2,7 @@ package com.schippernaasttilde.collab.canvas.application.service;
 
 import com.schippernaasttilde.collab.canvas.application.port.in.RetainCanvas;
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentRetention;
-import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
+import com.schippernaasttilde.collab.canvas.domain.model.AutomaticSnapshot;
 import com.schippernaasttilde.collab.canvas.domain.service.SnapshotRetentionPolicy;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,14 +25,11 @@ class CanvasRetentionService implements RetainCanvas {
 
   private final DocumentPurge purge;
   private final DocumentRetention documents;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final Clock clock;
 
   CanvasRetentionService(
-      DocumentPurge purge,
-      DocumentRetention documents,
-      WorkspaceMembership workspaces,
-      Clock clock) {
+      DocumentPurge purge, DocumentRetention documents, Workspaces workspaces, Clock clock) {
     this.purge = purge;
     this.documents = documents;
     this.workspaces = workspaces;
@@ -79,8 +75,7 @@ class CanvasRetentionService implements RetainCanvas {
       batch = documents.withOldSnapshots(SnapshotRetentionPolicy.neverBefore(now), last, BATCH);
       for (var it : batch) {
         last = it.documentId();
-        if (!held.computeIfAbsent(
-            it.workspaceId(), id -> workspaces.isUnderLegalHold(new WorkspaceId(id)))) {
+        if (!held.computeIfAbsent(it.workspaceId(), workspaces::isUnderLegalHold)) {
           deleted += thin(it, now);
         }
       }
@@ -92,7 +87,11 @@ class CanvasRetentionService implements RetainCanvas {
     try {
       var expendable =
           SnapshotRetentionPolicy.expendable(
-              documents.automaticSnapshots(it.documentId()), it.latestVersion(), now);
+              documents.automaticSnapshots(it.documentId()).stream()
+                  .map(old -> new AutomaticSnapshot(old.version(), old.createdAt()))
+                  .toList(),
+              it.latestVersion(),
+              now);
       return expendable.isEmpty() ? 0 : documents.deleteSnapshots(it.documentId(), expendable);
     } catch (RuntimeException e) {
       LOG.error("Could not thin the snapshots of document {}", it.documentId(), e);

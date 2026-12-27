@@ -148,7 +148,7 @@ public sealed interface CanvasError {
 | `QueryDocuments` | Lists and search by title for the document browser | `DocumentQueryService` |
 | `RetainCanvas` | Snapshot pruning, purge of deleted documents | `CanvasRetentionService` |
 
-Results follow the shared contracts: commands return `Either<CanvasError, Void>`, and use cases that return data return `Either<CanvasError, T>`. `ResolveAccess` returns plain values, because `NONE` already is an answer.
+Results follow the shared contracts: commands return `Either<CanvasFailure, Void>`, and use cases that return data return `Either<CanvasFailure, T>`. `CanvasFailure` is in `port/in`; the application layer maps `CanvasError` to it. `ResolveAccess` returns plain values, because `NONE` already is an answer.
 
 - `storeSnapshot` returns `Right(StoredSnapshot(version, overSoftLimit))` for a state over the soft limit or with an invalid projection, because the snapshot must be kept. `adapter.in.internal` answers 413 when `overSoftLimit` is true. Only a stale base or a state over the hard limit is a `Left`, and those store nothing.
 - A repeated `streamId`, or `complete` on an export that is already finished, returns `Right` and changes nothing.
@@ -157,7 +157,8 @@ Results follow the shared contracts: commands return `Either<CanvasError, Void>`
 
 | Port | Adapter |
 | --- | --- |
-| `DocumentRepository`, `SnapshotRepository`, `CommentThreadRepository`, `ExportRepository`, `CanvasSettingsRepository` | `adapter.out.persistence` (JPA + MapStruct; snapshot bytes read with `JdbcClient` streaming to avoid loading them in lists) |
+| `DocumentRecords`, `SnapshotRecords`, `CommentThreadRecords`, `ExportRecords`: plain records, behind the domain repositories that the application layer implements (`StoredDocumentRepository` and so on) | `adapter.out.persistence` (JPA + MapStruct for documents, `JdbcClient` for the others; snapshot bytes are streamed when read, so that lists never load them) |
+| `CanvasSettings` | `adapter.out.persistence` |
 | `DocumentQueries` | `adapter.out.persistence` |
 | `WorkspaceMembership` | `adapter.out.modules` → `auth.WorkspaceDirectory` |
 | `ChannelMembership` | `adapter.out.modules` → `messaging.ChannelAccess` |

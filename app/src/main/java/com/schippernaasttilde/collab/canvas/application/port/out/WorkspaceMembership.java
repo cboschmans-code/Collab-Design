@@ -1,8 +1,5 @@
 package com.schippernaasttilde.collab.canvas.application.port.out;
 
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceRole;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -10,13 +7,21 @@ import java.util.UUID;
 
 public interface WorkspaceMembership {
 
-  Optional<WorkspaceRole> roleOf(UserId userId, WorkspaceId workspaceId);
+  /** As the auth module knows it. */
+  enum Role {
+    OWNER,
+    ADMIN,
+    MEMBER,
+    GUEST
+  }
+
+  Optional<Role> roleOf(UUID userId, UUID workspaceId);
 
   /** Leaves out who is not a member. */
-  Map<UserId, WorkspaceRole> rolesOf(Collection<UserId> userIds, WorkspaceId workspaceId);
+  Map<UUID, Role> rolesOf(Collection<UUID> userIds, UUID workspaceId);
 
   /** By user id. */
   Map<UUID, String> namesOf(Collection<UUID> userIds);
 
-  boolean isUnderLegalHold(WorkspaceId workspaceId);
+  boolean isUnderLegalHold(UUID workspaceId);
 }

@@ -114,7 +114,7 @@ class LayerRulesTests {
    * only for packages that carry a label. The other modules follow.
    */
   @ParameterizedTest
-  @ValueSource(strings = {"auth", "assets", "messaging"})
+  @ValueSource(strings = {"auth", "assets", "messaging", "canvas"})
   void onlyTheApplicationLayerKnowsTheDomain(String name) {
     var module = ROOT + name;
     noClasses()

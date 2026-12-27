@@ -21,7 +21,7 @@ We will map between the domain and the ports inside the application layer, and l
 - **Storage:** `port/out` has a record of plain values per aggregate, such as `AssetRecord`. The repository interface stays in the domain, and a class in the application layer implements it on top of the storage port.
 - **Mappers in the application layer are written by hand.** The core must not depend on MapStruct. Adapters may still use it, between a stored record and its entity.
 
-The modules change one at a time: `assets`, `auth` and `messaging` first, then `canvas` and `worker`.
+The modules change one at a time: `assets`, `auth`, `messaging` and `canvas` first, then `worker`.
 
 ## Consequences
 

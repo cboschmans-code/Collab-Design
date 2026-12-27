@@ -103,7 +103,7 @@ messaging/                         # one module; the same shape for auth, canvas
 - `port/out` works with ids, module API types and records of plain values (`AssetRecord`, saved through `AssetRecords`). The repository interface stays in the domain, and `application/service` implements it (`StoredAssetRepository`).
 - The mappers in `application` are written by hand (`AssetRecordMapper`), each with a test that no field is lost or swapped. MapStruct stays in `adapter.out.persistence`: the core does not depend on it.
 
-So far this holds for `auth`, `assets` and `messaging`. The other modules move one by one; until then the table above applies to them. `LayerRulesTests` lists the modules that are done.
+This holds for every module except `worker`, which follows; until then the table above applies to it. `LayerRulesTests` lists the modules that are done.
 
 ### Building blocks
 

@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.canvas.application.port.out;
 
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Checks projections against the schema. They come from browsers, so nothing in them is trusted.
@@ -15,7 +15,7 @@ public interface ProjectionInspector {
   record Inspected(String json, int schemaVersion, String plainText) {}
 
   /** Empty when it is missing, too large or not valid. */
-  Optional<Inspected> inspect(DocumentId documentId, byte[] projection);
+  Optional<Inspected> inspect(UUID documentId, byte[] projection);
 
   /** The names and texts in a projection that was stored before. */
   String plainText(String storedProjection);

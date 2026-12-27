@@ -1,7 +1,6 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.canvas.domain.model.GrantRole;
-import com.schippernaasttilde.collab.canvas.domain.model.GrantSubject;
+import com.schippernaasttilde.collab.canvas.application.view.GrantView;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,8 +9,8 @@ import java.util.UUID;
 
 @Embeddable
 record GrantRow(
-    @Enumerated(EnumType.STRING) GrantSubject.Type subjectType,
+    @Enumerated(EnumType.STRING) GrantView.SubjectType subjectType,
     UUID subjectId,
-    @Enumerated(EnumType.STRING) GrantRole role,
+    @Enumerated(EnumType.STRING) GrantView.Role role,
     UUID grantedBy,
     Instant grantedAt) {}

@@ -1,26 +1,23 @@
 package com.schippernaasttilde.collab.canvas.application.port.out;
 
-import com.schippernaasttilde.collab.canvas.domain.model.CommentId;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
 import java.util.Set;
+import java.util.UUID;
 
 /** Tells canvas sync, once the transaction has been committed. It can miss this. */
 public interface SyncNotifier {
 
-  void accessChanged(DocumentId documentId, Set<UserId> users);
+  void accessChanged(UUID documentId, Set<UUID> users);
 
-  void accessChangedForEveryone(DocumentId documentId);
+  void accessChangedForEveryone(UUID documentId);
 
-  void renamed(DocumentId documentId, String title);
+  void renamed(UUID documentId, String title);
 
-  void deleted(DocumentId documentId);
+  void deleted(UUID documentId);
 
   /** Something in this thread, or the thread is new or gone. */
-  void commentChanged(DocumentId documentId, CommentId threadId);
+  void commentChanged(UUID documentId, UUID threadId);
 
-  void thumbnailUpdated(DocumentId documentId, long snapshotVersion);
+  void thumbnailUpdated(UUID documentId, long snapshotVersion);
 
-  void collaborationChanged(WorkspaceId workspaceId, boolean enabled);
+  void collaborationChanged(UUID workspaceId, boolean enabled);
 }

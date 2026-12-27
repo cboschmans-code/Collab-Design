@@ -1,7 +1,6 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentRetention;
-import com.schippernaasttilde.collab.canvas.domain.model.AutomaticSnapshot;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -134,15 +133,15 @@ class JdbcDocumentRetention implements DocumentRetention {
   }
 
   @Override
-  public List<AutomaticSnapshot> automaticSnapshots(UUID documentId) {
+  public List<Automatic> automaticSnapshots(UUID documentId) {
     return jdbc.sql(
             """
             select version, created_at from canvas.snapshots
             where document_id = ? and kind = 'AUTO'
             """)
         .param(documentId)
-        .query((row, number) ->
-            new AutomaticSnapshot(row.getLong("version"), Rows.instant(row, "created_at")))
+        .query(
+            (row, number) -> new Automatic(row.getLong("version"), Rows.instant(row, "created_at")))
         .list();
   }
 

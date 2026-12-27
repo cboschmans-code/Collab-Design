@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.ManageDocuments;
 import com.schippernaasttilde.collab.canvas.application.port.in.QueryDocuments;
 import com.schippernaasttilde.collab.canvas.application.port.in.QueryDocuments.DocumentFilter;
@@ -7,7 +8,6 @@ import com.schippernaasttilde.collab.canvas.application.port.in.QueryDocuments.P
 import com.schippernaasttilde.collab.canvas.application.view.DocumentSummaryView;
 import com.schippernaasttilde.collab.canvas.application.view.DocumentView;
 import com.schippernaasttilde.collab.canvas.config.CanvasProperties;
-import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Cursors;
 import com.schippernaasttilde.contracts.canvas.api.DocumentsApi;
@@ -83,7 +83,7 @@ class DocumentsController implements DocumentsApi {
     return created(documents.duplicate(CurrentUser.get().id(), id));
   }
 
-  private ResponseEntity<Document> created(Either<CanvasError, DocumentView> result) {
+  private ResponseEntity<Document> created(Either<CanvasFailure, DocumentView> result) {
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(document(result.getOrElseThrow(CanvasProblems::exception)));
   }
@@ -128,7 +128,7 @@ class DocumentsController implements DocumentsApi {
     return done(documents.transferOwnership(CurrentUser.get().id(), id, request.getUserId()));
   }
 
-  private static ResponseEntity<Void> done(Either<CanvasError, Void> result) {
+  private static ResponseEntity<Void> done(Either<CanvasFailure, Void> result) {
     result.getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.noContent().build();
   }

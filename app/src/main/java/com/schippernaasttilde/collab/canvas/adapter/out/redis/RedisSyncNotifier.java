@@ -1,10 +1,6 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.redis;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.SyncNotifier;
-import com.schippernaasttilde.collab.canvas.domain.model.CommentId;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,47 +44,45 @@ class RedisSyncNotifier implements SyncNotifier {
   }
 
   @Override
-  public void accessChanged(DocumentId documentId, Set<UserId> users) {
-    var ids = users.stream().map(UserId::value).toList();
-    send(PERMISSIONS_CHANGED, new PermissionsChanged(documentId.value(), ids));
+  public void accessChanged(UUID documentId, Set<UUID> users) {
+    var ids = List.copyOf(users);
+    send(PERMISSIONS_CHANGED, new PermissionsChanged(documentId, ids));
   }
 
   @Override
-  public void accessChangedForEveryone(DocumentId documentId) {
-    send(PERMISSIONS_CHANGED, new PermissionsChanged(documentId.value(), null));
+  public void accessChangedForEveryone(UUID documentId) {
+    send(PERMISSIONS_CHANGED, new PermissionsChanged(documentId, null));
   }
 
   @Override
-  public void renamed(DocumentId documentId, String title) {
+  public void renamed(UUID documentId, String title) {
+    send(
+        DOCUMENT_EVENTS, new DocumentEvent("document.renamed", documentId, Map.of("title", title)));
+  }
+
+  @Override
+  public void deleted(UUID documentId) {
+    send(DOCUMENT_EVENTS, new DocumentEvent("document.deleted", documentId, Map.of()));
+  }
+
+  @Override
+  public void commentChanged(UUID documentId, UUID threadId) {
     send(
         DOCUMENT_EVENTS,
-        new DocumentEvent("document.renamed", documentId.value(), Map.of("title", title)));
+        new DocumentEvent("comment.changed", documentId, Map.of("threadId", threadId)));
   }
 
   @Override
-  public void deleted(DocumentId documentId) {
-    send(DOCUMENT_EVENTS, new DocumentEvent("document.deleted", documentId.value(), Map.of()));
-  }
-
-  @Override
-  public void commentChanged(DocumentId documentId, CommentId threadId) {
+  public void thumbnailUpdated(UUID documentId, long snapshotVersion) {
     send(
         DOCUMENT_EVENTS,
         new DocumentEvent(
-            "comment.changed", documentId.value(), Map.of("threadId", threadId.value())));
+            "thumbnail.updated", documentId, Map.of("snapshotVersion", snapshotVersion)));
   }
 
   @Override
-  public void thumbnailUpdated(DocumentId documentId, long snapshotVersion) {
-    send(
-        DOCUMENT_EVENTS,
-        new DocumentEvent(
-            "thumbnail.updated", documentId.value(), Map.of("snapshotVersion", snapshotVersion)));
-  }
-
-  @Override
-  public void collaborationChanged(WorkspaceId workspaceId, boolean enabled) {
-    send(COLLABORATION_CHANGED, new CollaborationChanged(workspaceId.value(), enabled));
+  public void collaborationChanged(UUID workspaceId, boolean enabled) {
+    send(COLLABORATION_CHANGED, new CollaborationChanged(workspaceId, enabled));
   }
 
   private void send(String channel, Object message) {

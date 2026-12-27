@@ -1,7 +1,6 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.ChannelMembership;
-import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.DocumentNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.NotPermitted;
@@ -17,6 +16,7 @@ import io.vavr.control.Either;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** Finds a document for someone, together with what they may do with it. */
@@ -39,11 +39,11 @@ public class DocumentGate {
   }
 
   private final DocumentRepository documents;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final ChannelMembership channels;
 
   public DocumentGate(
-      DocumentRepository documents, WorkspaceMembership workspaces, ChannelMembership channels) {
+      DocumentRepository documents, Workspaces workspaces, ChannelMembership channels) {
     this.documents = documents;
     this.workspaces = workspaces;
     this.channels = channels;
@@ -91,7 +91,12 @@ public class DocumentGate {
         role != null
             && role != WorkspaceRole.GUEST
             && document.grants().stream().anyMatch(it -> it.subject().isChannel());
-    Set<ChannelId> joined = needsChannels ? channels.joinedBy(user) : Set.of();
+    Set<ChannelId> joined =
+        needsChannels
+            ? channels.joinedBy(user.value()).stream()
+                .map(ChannelId::new)
+                .collect(Collectors.toSet())
+            : Set.of();
     return AccessResolver.resolve(document, user, role, joined);
   }
 

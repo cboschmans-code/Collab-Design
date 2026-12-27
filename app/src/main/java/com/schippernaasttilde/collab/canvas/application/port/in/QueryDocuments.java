@@ -2,7 +2,6 @@ package com.schippernaasttilde.collab.canvas.application.port.in;
 
 import com.schippernaasttilde.collab.canvas.application.view.DocumentSummaryView;
 import com.schippernaasttilde.collab.canvas.application.view.DocumentView;
-import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.List;
@@ -10,10 +9,10 @@ import java.util.UUID;
 
 public interface QueryDocuments {
 
-  Either<CanvasError, DocumentView> document(UUID userId, UUID documentId);
+  Either<CanvasFailure, DocumentView> document(UUID userId, UUID documentId);
 
   /** Those that the user can open, last edited first. */
-  Either<CanvasError, List<DocumentSummaryView>> documents(DocumentFilter filter);
+  Either<CanvasFailure, List<DocumentSummaryView>> documents(DocumentFilter filter);
 
   /**
    * @param title part of it, or null

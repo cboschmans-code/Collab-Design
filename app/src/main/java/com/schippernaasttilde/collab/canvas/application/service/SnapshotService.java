@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
+import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure;
 import com.schippernaasttilde.collab.canvas.application.port.in.StoreSnapshots;
 import com.schippernaasttilde.collab.canvas.application.port.out.CanvasMetrics;
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentQueries;
@@ -70,17 +71,20 @@ public class SnapshotService implements StoreSnapshots {
   }
 
   @Override
-  public Either<CanvasError, StateView> latestState(UUID userId, UUID documentId) {
-    return gate.viewable(userId, documentId).flatMap(it -> latest(it.document()));
+  public Either<CanvasFailure, StateView> latestState(UUID userId, UUID documentId) {
+    return gate.viewable(userId, documentId)
+        .flatMap(it -> latest(it.document()))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
-  public Either<CanvasError, StateView> latestState(UUID documentId) {
+  public Either<CanvasFailure, StateView> latestState(UUID documentId) {
     return documents
         .findById(new DocumentId(documentId))
         .filter(it -> !it.isDeleted())
         .map(this::latest)
-        .orElseGet(() -> Either.left(new DocumentNotFound(new DocumentId(documentId))));
+        .orElseGet(() -> Either.left(new DocumentNotFound(new DocumentId(documentId))))
+        .mapLeft(CanvasFailures::of);
   }
 
   private Either<CanvasError, StateView> latest(CanvasDocument document) {
@@ -96,7 +100,7 @@ public class SnapshotService implements StoreSnapshots {
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, StoredSnapshot> store(SyncedState it) {
+  public Either<CanvasFailure, StoredSnapshot> store(SyncedState it) {
     var id = new DocumentId(it.documentId());
     return documents
         .findAndLock(id)
@@ -116,12 +120,13 @@ public class SnapshotService implements StoreSnapshots {
                         it.projection(),
                         it.editorIds().stream().distinct().map(UserId::new).toList(),
                         it.yjsVersion(),
-                        it.streamId())));
+                        it.streamId())))
+        .mapLeft(CanvasFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<CanvasError, StoredSnapshot> saveSingleUser(SingleUserState it) {
+  public Either<CanvasFailure, StoredSnapshot> saveSingleUser(SingleUserState it) {
     return gate.lockForEditing(it.userId(), it.documentId())
         .flatMap(access -> {
           var document = access.document();
@@ -135,7 +140,8 @@ public class SnapshotService implements StoreSnapshots {
                   List.of(access.user()),
                   it.yjsVersion(),
                   null);
-        });
+        })
+        .mapLeft(CanvasFailures::of);
   }
 
   private Either<CanvasError, StoredSnapshot> add(
@@ -158,7 +164,7 @@ public class SnapshotService implements StoreSnapshots {
       metrics.snapshotConflict();
       return Either.left(new StaleBaseVersion(document.snapshotVersion()));
     }
-    var inspected = projections.inspect(document.id(), projection);
+    var inspected = projections.inspect(document.id().value(), projection);
     if (inspected.isEmpty()) {
       metrics.projectionInvalid();
       LOG.warn("Document {} has no valid projection", document.id().value());

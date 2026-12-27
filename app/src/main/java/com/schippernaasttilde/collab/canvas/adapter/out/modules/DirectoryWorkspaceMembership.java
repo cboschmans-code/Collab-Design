@@ -3,9 +3,6 @@ package com.schippernaasttilde.collab.canvas.adapter.out.modules;
 import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.WorkspaceDirectory;
 import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceRole;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -24,18 +21,16 @@ class DirectoryWorkspaceMembership implements WorkspaceMembership {
   }
 
   @Override
-  public Optional<WorkspaceRole> roleOf(UserId userId, WorkspaceId workspaceId) {
-    return directory
-        .roleOf(userId.value(), workspaceId.value())
-        .map(it -> WorkspaceRole.valueOf(it.name()));
+  public Optional<Role> roleOf(UUID userId, UUID workspaceId) {
+    return directory.roleOf(userId, workspaceId).map(it -> Role.valueOf(it.name()));
   }
 
   @Override
-  public Map<UserId, WorkspaceRole> rolesOf(Collection<UserId> userIds, WorkspaceId workspaceId) {
-    var roles = new HashMap<UserId, WorkspaceRole>();
+  public Map<UUID, Role> rolesOf(Collection<UUID> userIds, UUID workspaceId) {
+    var roles = new HashMap<UUID, Role>();
     directory
-        .rolesOf(userIds.stream().map(UserId::value).toList(), workspaceId.value())
-        .forEach((id, role) -> roles.put(new UserId(id), WorkspaceRole.valueOf(role.name())));
+        .rolesOf(userIds, workspaceId)
+        .forEach((id, role) -> roles.put(id, Role.valueOf(role.name())));
     return roles;
   }
 
@@ -46,7 +41,7 @@ class DirectoryWorkspaceMembership implements WorkspaceMembership {
   }
 
   @Override
-  public boolean isUnderLegalHold(WorkspaceId workspaceId) {
-    return directory.isUnderLegalHold(workspaceId.value());
+  public boolean isUnderLegalHold(UUID workspaceId) {
+    return directory.isUnderLegalHold(workspaceId);
   }
 }

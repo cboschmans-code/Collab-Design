@@ -1,10 +1,9 @@
 package com.schippernaasttilde.collab.canvas.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.CanvasSettings;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -18,16 +17,16 @@ class JdbcCanvasSettings implements CanvasSettings {
   }
 
   @Override
-  public Optional<Boolean> collaborationEnabled(WorkspaceId workspaceId) {
+  public Optional<Boolean> collaborationEnabled(UUID workspaceId) {
     return jdbc.sql(
             "select collaboration_enabled from canvas.workspace_settings where workspace_id = ?")
-        .param(workspaceId.value())
+        .param(workspaceId)
         .query(Boolean.class)
         .optional();
   }
 
   @Override
-  public void setCollaboration(WorkspaceId workspaceId, boolean enabled, UserId by, Instant now) {
+  public void setCollaboration(UUID workspaceId, boolean enabled, UUID by, Instant now) {
     jdbc.sql(
             """
             insert into canvas.workspace_settings
@@ -37,9 +36,9 @@ class JdbcCanvasSettings implements CanvasSettings {
               set collaboration_enabled = excluded.collaboration_enabled,
                   updated_by = excluded.updated_by, updated_at = excluded.updated_at
             """)
-        .param("workspace", workspaceId.value())
+        .param("workspace", workspaceId)
         .param("enabled", enabled)
-        .param("by", by.value())
+        .param("by", by)
         .param("now", Rows.utc(now))
         .update();
   }

@@ -2,9 +2,8 @@ package com.schippernaasttilde.collab.canvas.adapter.out.modules;
 
 import com.schippernaasttilde.collab.auth.AuditApi;
 import com.schippernaasttilde.collab.canvas.application.port.out.AuditTrail;
-import com.schippernaasttilde.collab.canvas.domain.model.UserId;
-import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -17,8 +16,7 @@ class AuthAuditTrail implements AuditTrail {
   }
 
   @Override
-  public void record(
-      WorkspaceId workspaceId, UserId actor, String action, Map<String, String> details) {
-    audit.record(workspaceId.value(), actor.value(), action, details);
+  public void record(UUID workspaceId, UUID actor, String action, Map<String, String> details) {
+    audit.record(workspaceId, actor, action, details);
   }
 }

@@ -118,7 +118,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 ### What the scaffold enforces
 
 - Only packages with `@ApplicationModule` are modules (`detection-strategy: explicitly-annotated`), because the Avro classes live in `com.schippernaasttilde.collab.events`. `ModularityTests` lists the modules by name.
-- Annotate every new port, adapter and `application/service` package in its `package-info.java` with the jMolecules role; the hexagonal rules skip unannotated packages. In `auth`, `assets` and `messaging`, the `domain` packages carry `@Application` too, so ports and adapters cannot use domain types: the application layer maps errors (`AssetFailures`) and stored records (`StoredAssetRepository`), by hand: MapStruct is for adapters only. A new mapper there needs a test in which all values differ, like `AuthRecordMapperTests`. The other modules follow one by one; until a module is done, leave its `domain/{model,error,service}` without a label, or the build fails. `LayerRulesTests` checks the layers by package name and lists the modules that are done.
+- Annotate every new port, adapter and `application/service` package in its `package-info.java` with the jMolecules role; the hexagonal rules skip unannotated packages. In every module except `worker`, the `domain` packages carry `@Application` too, so ports and adapters cannot use domain types: the application layer maps errors (`AssetFailures`) and stored records (`StoredAssetRepository`), by hand: MapStruct is for adapters only. A new mapper there needs a test in which all values differ, like `AuthRecordMapperTests`. `worker` follows; until then, leave its `domain/{model,error,service}` without a label, or the build fails. `LayerRulesTests` checks the layers by package name and lists the modules that are done.
 - Get the caller with `CurrentUser.get()`. `/internal/**` only accepts a service token, everything else only a user's token.
 - In-memory fakes of ports go in `app/src/testFixtures`. `SignInFlowTests` shows how to test against a real Keycloak and Redis.
 - The application layer may not use `@Profile`. Services that must not run in the worker have no `@Service` and are imported by the module's `config` class, as in `AuthConfiguration`.
@@ -176,7 +176,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - `playwright-core` and `@playwright/test` stay on one version, and Chromium in the image follows from it.
 - `canvas-render` must answer 422 only for what can never be drawn: the worker does not try those again. Only an unreadable canvas raises an alert.
 - Only show files in a thumbnail that belong to the canvas itself. Editors can put the id of any file in a document.
-- `canvas` states are up to 20 MB, so they never go through JPA: `JdbcSnapshotRepository` writes them and `StoredState` reads them a piece at a time.
+- `canvas` states are up to 20 MB, so they never go through JPA: `JdbcSnapshotRecords` writes them and `StoredState` reads them a piece at a time.
 - Every change to a document goes through `DocumentGate.lockFor...` or `findAndLock`. Read the clock after that, because the lock can take a while.
 - Canvas sync hears of changes only through `SyncNotifier`, after the commit. Its messages may get lost.
 - The projection of a canvas comes from a browser. Only what `ProjectionInspector` returns may be stored or indexed. It uses the schema in `contracts/canvas-projection`, which `packages/canvas-model` tests against too.
