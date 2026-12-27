@@ -91,8 +91,8 @@ messaging/                         # one module; the same shape for auth, canvas
 
 | Layer | May depend on | Must not use |
 | --- | --- | --- |
-| `domain` | Java, `io.vavr`, `shared.domain` (ids, `Clock`, base types) | Spring, JPA, Jackson, any adapter or application type |
-| `application` | `domain`, `shared`, `io.vavr` | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: only `@Service`. Spring’s `@Transactional` is never allowed, whatever the method returns: use `@UseCaseTransaction` from `shared` |
+| `domain` | Java, `io.vavr`, jMolecules annotations (`org.jmolecules`), `shared.domain` (ids, `Clock`, base types) | Spring, JPA, Jackson, any adapter or application type |
+| `application` | `domain`, `shared`, `io.vavr`, jMolecules annotations (`org.jmolecules`), SLF4J (`org.slf4j`) for logging | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: only `@Service`. Spring’s `@Transactional` is never allowed, whatever the method returns: use `@UseCaseTransaction` from `shared` |
 | `adapter.in` | `application.port.in`, `io.vavr`, module API types | `domain`, `application.port.out` or `application.service` |
 | `adapter.out` | `application.port.out`, frameworks | `domain`, `application.port.in` or `application.service` |
 | Module root (API) | `shared` only; plain records and interfaces | Domain, application or Vavr types in signatures |
