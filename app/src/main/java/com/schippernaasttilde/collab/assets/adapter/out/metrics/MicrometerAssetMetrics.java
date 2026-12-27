@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.assets.adapter.out.metrics;
 
+import com.schippernaasttilde.collab.assets.AssetStatus;
 import com.schippernaasttilde.collab.assets.application.port.out.AssetMetrics;
-import com.schippernaasttilde.collab.assets.domain.model.Status;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -24,7 +24,7 @@ class MicrometerAssetMetrics implements AssetMetrics {
   MicrometerAssetMetrics(MeterRegistry meters, JdbcClient jdbc) {
     this.meters = meters;
     this.jdbc = jdbc;
-    for (var status : Status.values()) {
+    for (var status : AssetStatus.values()) {
       Gauge.builder("assets.status", () -> assetsByStatus.getOrDefault(status.name(), 0L))
           .description("Assets per status. Every instance reports the same: use max, not sum")
           .tag("status", status.name())

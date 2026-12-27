@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.assets.application.service;
 
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure;
 import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssets;
 import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
 import com.schippernaasttilde.collab.assets.application.port.out.WorkspaceMembership;
@@ -32,7 +33,7 @@ public class AssetDeletionService implements DeleteAssets {
   }
 
   @Override
-  public Either<AssetError, Void> delete(UUID userId, UUID assetId) {
+  public Either<AssetFailure, Void> delete(UUID userId, UUID assetId) {
     var id = new AssetId(assetId);
     return assets
         .findById(id)
@@ -40,7 +41,8 @@ public class AssetDeletionService implements DeleteAssets {
         .orElseGet(() -> Either.left(new AssetNotFound(id)))
         .flatMap(asset -> permit(userId, asset))
         .flatMap(asset -> transitions.delete(id, new UserId(userId)))
-        .map(asset -> null);
+        .<Void>map(asset -> null)
+        .mapLeft(AssetFailures::of);
   }
 
   private Either<AssetError, Asset> permit(UUID userId, Asset asset) {
@@ -51,6 +53,8 @@ public class AssetDeletionService implements DeleteAssets {
       return Either.right(asset);
     }
     return Either.left(
-        access.canRead(userId, asset.owner()) ? new NotPermitted() : new AssetNotFound(asset.id()));
+        AssetViews.canRead(access, userId, asset.owner())
+            ? new NotPermitted()
+            : new AssetNotFound(asset.id()));
   }
 }

@@ -3,6 +3,7 @@ package com.schippernaasttilde.collab.assets.application.service;
 import com.schippernaasttilde.collab.assets.AssetStatus;
 import com.schippernaasttilde.collab.assets.AssetSummary;
 import com.schippernaasttilde.collab.assets.OwnerType;
+import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
 import com.schippernaasttilde.collab.assets.application.view.AssetView;
 import com.schippernaasttilde.collab.assets.domain.model.Asset;
 import com.schippernaasttilde.collab.assets.domain.model.Owner;
@@ -46,6 +47,10 @@ final class AssetViews {
         it.hasThumbnail(),
         it.width(),
         it.height());
+  }
+
+  static boolean canRead(OwnerAccess access, UUID userId, Owner owner) {
+    return access.canRead(userId, OwnerType.valueOf(owner.kind().name()), owner.id());
   }
 
   static Owner owner(OwnerType type, UUID id) {

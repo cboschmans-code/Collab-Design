@@ -36,7 +36,9 @@ class FileLocationService implements LocateFiles {
   @Override
   public List<StoredFile> readableBy(UUID userId, Collection<UUID> assetIds) {
     var known = new HashMap<Owner, Boolean>();
-    return find(assetIds, owner -> known.computeIfAbsent(owner, it -> access.canRead(userId, it)));
+    return find(
+        assetIds,
+        owner -> known.computeIfAbsent(owner, it -> AssetViews.canRead(access, userId, it)));
   }
 
   private List<StoredFile> find(Collection<UUID> assetIds, Predicate<Owner> accepts) {

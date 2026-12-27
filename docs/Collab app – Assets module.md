@@ -151,7 +151,7 @@ public sealed interface AssetError {
 | `CheckAttachments` | Backs `AssetsApi.checkAttachable` and `find` | `AttachmentService` |
 | `RetainAssets` | Backs `AssetRetention` (purge, expire stale uploads) | `AssetRetentionService` |
 
-Results follow the shared contracts. Commands return `Either<AssetError, Void>`; `requestUpload` returns `Either<AssetError, UploadTicket>` (asset id, URL, headers, expiry), `confirmUpload` returns `Either<AssetError, AssetView>`, and `get`, `downloadUrl` and `thumbnailUrl` return `Either<AssetError, T>` with what they read. `getMany` returns a plain list, because unreadable ids are omitted. Use cases that write carry `@UseCaseTransaction`, so a `Left` rolls back.
+Results follow the shared contracts. Use cases fail with `AssetFailure` from `port/in`, which the application layer maps from `AssetError`. Commands return `Either<AssetFailure, Void>`; `requestUpload` returns `Either<AssetFailure, UploadTicket>` (asset id, URL, headers, expiry), `confirmUpload` returns `Either<AssetFailure, AssetView>`, and `get`, `downloadUrl` and `thumbnailUrl` return `Either<AssetFailure, T>` with what they read. `getMany` returns a plain list, because unreadable ids are omitted. Use cases that write carry `@UseCaseTransaction`, so a `Left` rolls back.
 
 `failStuckScans` and expiring stale uploads handle each asset in its own transaction, so one `Left` does not undo the rest of the batch.
 
@@ -159,11 +159,11 @@ Results follow the shared contracts. Commands return `Either<AssetError, Void>`;
 
 | Port | Kind | Adapter |
 | --- | --- | --- |
-| `AssetRepository` | Domain repository | `adapter.out.persistence` (JPA + MapStruct) |
+| `AssetRecords` | Stores and finds assets as `AssetRecord`. Behind the domain repository `AssetRepository`, which `StoredAssetRepository` in the application layer implements | `adapter.out.persistence` (JPA + MapStruct) |
 | `AssetQueries` | Query port (usage per workspace, stuck scans) | `adapter.out.persistence` |
 | `AssetMetrics` | Counts and durations | `adapter.out.metrics` (Micrometer) |
 | `ObjectStore` | `presignUpload`, `presignDownload`, `presignThumbnail`, `size`, `copy`, `delete` | `adapter.out.s3` (AWS SDK v2) |
-| `OwnerAccess` | `canRead` / `canUpload` for an `Owner` | `adapter.out.modules` – picks the `AssetAccessPolicy` bean for the owner type; handles `USER` itself via `auth` |
+| `OwnerAccess` | `canRead` / `canUpload` for an owner type and id | `adapter.out.modules` – picks the `AssetAccessPolicy` bean for the owner type; handles `USER` itself via `auth` |
 | `WorkspaceMembership` | Membership and admin role | `adapter.out.modules` → `auth.WorkspaceDirectory` |
 | `IntegrationEventPublisher` | Publish `AssetUploaded`, `AssetDeleted` | `adapter.out.events` |
 

@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.assets.application.service;
 
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure;
 import com.schippernaasttilde.collab.assets.application.port.in.ReadAssets;
 import com.schippernaasttilde.collab.assets.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
@@ -31,42 +32,45 @@ public class AssetReadService implements ReadAssets {
   }
 
   @Override
-  public Either<AssetError, AssetView> get(UUID userId, UUID assetId) {
-    return readable(userId, assetId).map(AssetViews::view);
+  public Either<AssetFailure, AssetView> get(UUID userId, UUID assetId) {
+    return readable(userId, assetId).map(AssetViews::view).mapLeft(AssetFailures::of);
   }
 
   @Override
   public List<AssetView> getMany(UUID userId, Collection<UUID> assetIds) {
     var allowed = new HashMap<Owner, Boolean>();
     return assets.findAll(assetIds).stream()
-        .filter(it -> allowed.computeIfAbsent(it.owner(), owner -> access.canRead(userId, owner)))
+        .filter(it ->
+            allowed.computeIfAbsent(it.owner(), owner -> AssetViews.canRead(access, userId, owner)))
         .map(AssetViews::view)
         .toList();
   }
 
   @Override
-  public Either<AssetError, SignedUrl> downloadUrl(UUID userId, UUID assetId) {
+  public Either<AssetFailure, SignedUrl> downloadUrl(UUID userId, UUID assetId) {
     return readable(userId, assetId)
         .flatMap(asset -> asset.requireDownloadable().map(ok -> asset.state()))
         .map(it ->
             store.presignDownload(
                 it.objectKey(),
                 it.contentType(),
-                ContentDispositionFormatter.attachment(it.fileName())));
+                ContentDispositionFormatter.attachment(it.fileName())))
+        .mapLeft(AssetFailures::of);
   }
 
   @Override
-  public Either<AssetError, SignedUrl> thumbnailUrl(UUID userId, UUID assetId, int size) {
+  public Either<AssetFailure, SignedUrl> thumbnailUrl(UUID userId, UUID assetId, int size) {
     return readable(userId, assetId)
         .flatMap(asset -> asset.thumbnail(size))
-        .map(store::presignThumbnail);
+        .map(store::presignThumbnail)
+        .mapLeft(AssetFailures::of);
   }
 
   private Either<AssetError, Asset> readable(UUID userId, UUID assetId) {
     var id = new AssetId(assetId);
     return assets
         .findById(id)
-        .filter(it -> access.canRead(userId, it.owner()))
+        .filter(it -> AssetViews.canRead(access, userId, it.owner()))
         .<Either<AssetError, Asset>>map(Either::right)
         .orElseGet(() -> Either.left(new AssetNotFound(id)));
   }

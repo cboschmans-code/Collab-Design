@@ -1,11 +1,11 @@
 package com.schippernaasttilde.collab.assets.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.assets.domain.model.Asset;
+import com.schippernaasttilde.collab.assets.application.port.out.AssetRecord;
 import org.mapstruct.Mapper;
 
 @Mapper
 interface AssetMapper {
-  AssetEntity toEntity(Asset.State state);
+  AssetEntity toEntity(AssetRecord asset);
 
-  Asset.State toState(AssetEntity entity);
+  AssetRecord toRecord(AssetEntity entity);
 }

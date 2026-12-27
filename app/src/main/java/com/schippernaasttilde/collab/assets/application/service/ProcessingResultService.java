@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.assets.application.service;
 
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.AssetNotFound;
 import com.schippernaasttilde.collab.assets.application.port.in.RecordProcessing;
 import com.schippernaasttilde.collab.assets.application.port.out.AssetMetrics;
 import com.schippernaasttilde.collab.assets.application.port.out.AssetQueries;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.AssetNotFound;
 import com.schippernaasttilde.collab.assets.domain.model.AssetId;
 import com.schippernaasttilde.collab.assets.domain.model.ProcessingResult;
 import com.schippernaasttilde.collab.assets.domain.model.ScanStatus;
@@ -44,11 +44,11 @@ public class ProcessingResultService implements RecordProcessing {
   }
 
   @Override
-  public Either<AssetError, Void> applyResult(Processed command) {
+  public Either<AssetFailure, Void> applyResult(Processed command) {
     var id = new AssetId(command.assetId());
     var before = assets.findById(id);
     if (before.isEmpty()) {
-      return Either.left(new AssetNotFound(id));
+      return Either.left(new AssetNotFound());
     }
     if (before.get().status() != Status.SCANNING) {
       return Either.right(null);
@@ -66,7 +66,8 @@ public class ProcessingResultService implements RecordProcessing {
         .applyResult(id, result)
         .peek(it ->
             metrics.scanned(command.scanStatus(), Duration.between(uploaded, clock.instant())))
-        .map(it -> null);
+        .<Void>map(it -> null)
+        .mapLeft(AssetFailures::of);
   }
 
   @Override

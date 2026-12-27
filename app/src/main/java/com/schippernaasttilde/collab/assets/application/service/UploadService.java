@@ -1,5 +1,8 @@
 package com.schippernaasttilde.collab.assets.application.service;
 
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.AssetNotFound;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.NotPermitted;
 import com.schippernaasttilde.collab.assets.application.port.in.UploadAssets;
 import com.schippernaasttilde.collab.assets.application.port.out.AssetMetrics;
 import com.schippernaasttilde.collab.assets.application.port.out.AssetQueries;
@@ -8,9 +11,7 @@ import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
 import com.schippernaasttilde.collab.assets.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.assets.application.view.AssetView;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.AssetNotFound;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidUpload;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.NotPermitted;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError.UploadIncomplete;
 import com.schippernaasttilde.collab.assets.domain.model.Asset;
 import com.schippernaasttilde.collab.assets.domain.model.AssetId;
@@ -73,10 +74,10 @@ public class UploadService implements UploadAssets {
   /** Uploads at the same moment can together go over the quota by their own size. */
   @Override
   @UseCaseTransaction
-  public Either<AssetError, UploadTicket> requestUpload(RequestUpload command) {
+  public Either<AssetFailure, UploadTicket> requestUpload(RequestUpload command) {
     var owner = AssetViews.owner(command.ownerType(), command.ownerId());
     if (!membership.isMember(command.userId(), command.workspaceId())
-        || !access.canUpload(command.userId(), owner)) {
+        || !access.canUpload(command.userId(), command.ownerType(), command.ownerId())) {
       return Either.left(new NotPermitted());
     }
     return Asset.validateThenCreate(
@@ -95,7 +96,8 @@ public class UploadService implements UploadAssets {
         .map(asset -> {
           assets.save(asset);
           return ticket(asset);
-        });
+        })
+        .mapLeft(AssetFailures::of);
   }
 
   private Either<AssetError, Asset> withinQuota(Asset asset) {
@@ -114,17 +116,17 @@ public class UploadService implements UploadAssets {
 
   /** Not in a transaction: slow storage would hold on to database connections. */
   @Override
-  public Either<AssetError, AssetView> confirmUpload(UUID userId, UUID assetId) {
+  public Either<AssetFailure, AssetView> confirmUpload(UUID userId, UUID assetId) {
     var id = new AssetId(assetId);
     var found = assets.findById(id).filter(it -> it.uploadedBy().value().equals(userId));
     if (found.isEmpty()) {
-      return Either.left(new AssetNotFound(id));
+      return Either.left(new AssetNotFound());
     }
     var asset = found.get();
     return switch (asset.status()) {
-      case PENDING_UPLOAD -> store(asset).map(AssetViews::view);
+      case PENDING_UPLOAD -> store(asset).map(AssetViews::view).mapLeft(AssetFailures::of);
       case SCANNING, READY, QUARANTINED, FAILED -> Either.right(AssetViews.view(asset));
-      case DELETED -> Either.left(new AssetNotFound(id));
+      case DELETED -> Either.left(new AssetNotFound());
     };
   }
 

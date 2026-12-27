@@ -109,6 +109,23 @@ class LayerRulesTests {
         .check(CLASSES);
   }
 
+  /**
+   * The application layer maps between the domain and the ports. jMolecules checks this too, but
+   * only for packages that carry a label. The other modules follow.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"assets"})
+  void onlyTheApplicationLayerKnowsTheDomain(String name) {
+    var module = ROOT + name;
+    noClasses()
+        .that()
+        .resideInAnyPackage(module, module + ".application.port..", module + ".adapter..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(module + ".domain..")
+        .check(CLASSES);
+  }
+
   /** The generated interfaces carry the mappings, so an endpoint the spec lacks cannot exist. */
   @Test
   void endpointsOnlyComeFromTheSpec() {

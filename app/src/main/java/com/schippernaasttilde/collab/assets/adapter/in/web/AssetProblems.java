@@ -1,18 +1,14 @@
 package com.schippernaasttilde.collab.assets.adapter.in.web;
 
-import com.schippernaasttilde.collab.assets.domain.error.AssetError;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.AssetNotFound;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.AssetNotReady;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.IllegalTransition;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidInput;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidInput.InvalidContentType;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidInput.InvalidFileName;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidInput.InvalidFileSize;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidUpload;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.NotPermitted;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.QuotaExceeded;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.ThumbnailNotFound;
-import com.schippernaasttilde.collab.assets.domain.error.AssetError.UploadIncomplete;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.AssetNotFound;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.AssetNotReady;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.IllegalTransition;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.InvalidUpload;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.NotPermitted;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.QuotaExceeded;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.ThumbnailNotFound;
+import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.UploadIncomplete;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -26,15 +22,14 @@ final class AssetProblems {
 
   private AssetProblems() {}
 
-  static ErrorResponseException exception(AssetError error) {
-    var problem = of(error);
+  static ErrorResponseException exception(AssetFailure failure) {
+    var problem = of(failure);
     return new ErrorResponseException(HttpStatus.valueOf(problem.getStatus()), problem, null);
   }
 
-  private static ProblemDetail of(AssetError error) {
-    return switch (error) {
-      case InvalidUpload it -> invalid(it.errors());
-      case InvalidInput it -> invalid(List.of(it));
+  private static ProblemDetail of(AssetFailure failure) {
+    return switch (failure) {
+      case InvalidUpload it -> invalid(it.fields());
       case NotPermitted it -> Problems.of(HttpStatus.FORBIDDEN, "NOT_PERMITTED");
       case AssetNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "ASSET_NOT_FOUND");
       case ThumbnailNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "THUMBNAIL_NOT_FOUND");
@@ -45,17 +40,17 @@ final class AssetProblems {
     };
   }
 
-  private static ProblemDetail invalid(List<InvalidInput> errors) {
+  private static ProblemDetail invalid(List<AssetFailure.InvalidField> fields) {
     var problem = Problems.of(HttpStatus.BAD_REQUEST, "INVALID_UPLOAD");
-    problem.setProperty("errors", errors.stream().map(AssetProblems::field).toList());
+    problem.setProperty("errors", fields.stream().map(AssetProblems::field).toList());
     return problem;
   }
 
-  private static InvalidField field(InvalidInput error) {
-    return switch (error) {
-      case InvalidFileName it -> new InvalidField("fileName", "INVALID_FILE_NAME");
-      case InvalidContentType it -> new InvalidField("contentType", "INVALID_CONTENT_TYPE");
-      case InvalidFileSize it -> new InvalidField("sizeBytes", "INVALID_FILE_SIZE");
+  private static InvalidField field(AssetFailure.InvalidField field) {
+    return switch (field) {
+      case FILE_NAME -> new InvalidField("fileName", "INVALID_FILE_NAME");
+      case CONTENT_TYPE -> new InvalidField("contentType", "INVALID_CONTENT_TYPE");
+      case SIZE -> new InvalidField("sizeBytes", "INVALID_FILE_SIZE");
     };
   }
 }

@@ -1,6 +1,6 @@
 package com.schippernaasttilde.collab.assets.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.assets.domain.model.OwnerKind;
+import com.schippernaasttilde.collab.assets.OwnerType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -14,12 +14,12 @@ interface JpaAssets extends JpaRepository<AssetEntity, UUID> {
   @Query(
       """
       select a from AssetEntity a
-      where a.status = com.schippernaasttilde.collab.assets.domain.model.Status.DELETED
+      where a.status = com.schippernaasttilde.collab.assets.AssetStatus.DELETED
         and a.deletedAt < :cutoff and a.workspaceId not in :skipWorkspaces
       order by a.deletedAt
       """)
   List<AssetEntity> findDeletedBefore(Instant cutoff, Collection<UUID> skipWorkspaces, Limit limit);
 
   List<AssetEntity> findByWorkspaceIdAndOwnerTypeNot(
-      UUID workspaceId, OwnerKind ownerType, Limit limit);
+      UUID workspaceId, OwnerType ownerType, Limit limit);
 }

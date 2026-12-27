@@ -3,7 +3,6 @@ package com.schippernaasttilde.collab.assets.adapter.out.modules;
 import com.schippernaasttilde.collab.assets.AssetAccessPolicy;
 import com.schippernaasttilde.collab.assets.OwnerType;
 import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
-import com.schippernaasttilde.collab.assets.domain.model.Owner;
 import com.schippernaasttilde.collab.auth.WorkspaceDirectory;
 import java.util.EnumMap;
 import java.util.List;
@@ -25,20 +24,18 @@ class PolicyOwnerAccess implements OwnerAccess {
   }
 
   @Override
-  public boolean canRead(UUID userId, Owner owner) {
-    return switch (owner.kind()) {
-      case USER -> userId.equals(owner.id()) || directory.shareWorkspace(userId, owner.id());
-      case CHANNEL -> ask(OwnerType.CHANNEL, it -> it.canRead(userId, owner.id()));
-      case DOCUMENT -> ask(OwnerType.DOCUMENT, it -> it.canRead(userId, owner.id()));
+  public boolean canRead(UUID userId, OwnerType ownerType, UUID ownerId) {
+    return switch (ownerType) {
+      case USER -> userId.equals(ownerId) || directory.shareWorkspace(userId, ownerId);
+      case CHANNEL, DOCUMENT -> ask(ownerType, it -> it.canRead(userId, ownerId));
     };
   }
 
   @Override
-  public boolean canUpload(UUID userId, Owner owner) {
-    return switch (owner.kind()) {
-      case USER -> userId.equals(owner.id());
-      case CHANNEL -> ask(OwnerType.CHANNEL, it -> it.canUpload(userId, owner.id()));
-      case DOCUMENT -> ask(OwnerType.DOCUMENT, it -> it.canUpload(userId, owner.id()));
+  public boolean canUpload(UUID userId, OwnerType ownerType, UUID ownerId) {
+    return switch (ownerType) {
+      case USER -> userId.equals(ownerId);
+      case CHANNEL, DOCUMENT -> ask(ownerType, it -> it.canUpload(userId, ownerId));
     };
   }
 

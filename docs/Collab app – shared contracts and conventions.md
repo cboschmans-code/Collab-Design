@@ -97,6 +97,14 @@ messaging/                         # one module; the same shape for auth, canvas
 | `adapter.out` | `application.port.out`, `domain.repository`, `domain.model`, frameworks | `application.port.in`, `application.service` |
 | Module root (API) | `shared` only; plain records and interfaces | Domain, application or Vavr types in signatures |
 
+**Decided 27 Dec 2026:** the domain is closed to everything but the application layer, and jMolecules enforces it. All four `domain` packages carry `@Application`, so ports and adapters cannot use their types:
+
+- `port/in` has its own failure type (`AssetFailure`). A class in `application/service` maps the domain errors to it, with an exhaustive `switch`, and `adapter.in` maps it to problem-details codes.
+- `port/out` works with ids, module API types and records of plain values (`AssetRecord`, saved through `AssetRecords`). The repository interface stays in the domain, and `application/service` implements it (`StoredAssetRepository`).
+- The mappers in `application` are written by hand (`AssetRecordMapper`), each with a test that no field is lost or swapped. MapStruct stays in `adapter.out.persistence`: the core does not depend on it.
+
+So far this holds for `assets`. The other modules move one by one; until then the table above applies to them. `LayerRulesTests` lists the modules that are done.
+
 ### Building blocks
 
 - **Aggregates** are plain Java classes that protect their own invariants. State changes happen only through methods named after the business action (`message.edit(text, editor, now)`), never setters. They are created through a static `validateThenCreate(...)` that returns `Validation<Seq<E>, T>`, and a business method that can be refused returns `Either<E, Void>`. Other aggregates are referenced by id. One transaction changes one aggregate where possible; cross-aggregate rules go in domain services or are made eventually consistent through events.

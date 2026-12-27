@@ -1,8 +1,7 @@
 package com.schippernaasttilde.collab.assets.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.assets.domain.model.OwnerKind;
-import com.schippernaasttilde.collab.assets.domain.model.ScanStatus;
-import com.schippernaasttilde.collab.assets.domain.model.Status;
+import com.schippernaasttilde.collab.assets.AssetStatus;
+import com.schippernaasttilde.collab.assets.OwnerType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -20,7 +19,7 @@ class AssetEntity {
   public UUID workspaceId;
 
   @Enumerated(EnumType.STRING)
-  public OwnerKind ownerType;
+  public OwnerType ownerType;
 
   public UUID ownerId;
   public UUID uploadedBy;
@@ -30,10 +29,9 @@ class AssetEntity {
   public String objectKey;
 
   @Enumerated(EnumType.STRING)
-  public Status status;
+  public AssetStatus status;
 
-  @Enumerated(EnumType.STRING)
-  public ScanStatus scanStatus;
+  public String scanStatus;
 
   @Column(columnDefinition = "text[]")
   public String[] thumbnailKeys;
