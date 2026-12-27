@@ -1,9 +1,9 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.port.out.PermissionCache;
-import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
@@ -34,7 +34,7 @@ public class ChannelMembershipService implements ManageChannelMembers {
 
   private final ChannelMemberRepository members;
   private final ChannelGate gate;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final LiveEventBroadcaster live;
   private final PermissionCache cache;
   private final Clock clock;
@@ -42,7 +42,7 @@ public class ChannelMembershipService implements ManageChannelMembers {
   public ChannelMembershipService(
       ChannelMemberRepository members,
       ChannelGate gate,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       LiveEventBroadcaster live,
       PermissionCache cache,
       Clock clock) {
@@ -56,12 +56,12 @@ public class ChannelMembershipService implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> add(
+  public Either<MessagingFailure, Void> add(
       UUID userId, UUID channelId, Collection<UUID> newMembers) {
     var users = new LinkedHashSet<UserId>();
     newMembers.forEach(it -> users.add(new UserId(it)));
     return gate.lockForChange(userId, channelId)
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var channel = access.channel();
           var joining = users.equals(Set.of(new UserId(userId)));
           var allowed =
@@ -93,16 +93,17 @@ public class ChannelMembershipService implements ManageChannelMembers {
             cache.evict(joined.value(), channel.workspaceId().value());
           }
           return Either.right(null);
-        });
+        })
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> changeRole(
+  public Either<MessagingFailure, Void> changeRole(
       UUID userId, UUID channelId, UUID memberId, ChannelView.Role role) {
-    var newRole = ChannelRole.valueOf(role.name());
+    var newRole = ChannelMemberRecordMapper.toDomain(role);
     return gate.lockForChange(userId, channelId)
-        .flatMap(access ->
+        .<Void>flatMap(access ->
             manageable(access, false)
                 .flatMap(channel -> member(channel, memberId))
                 .flatMap(member ->
@@ -112,14 +113,15 @@ public class ChannelMembershipService implements ManageChannelMembers {
                 .map(member -> {
                   members.changeRole(access.channel().id(), member.userId(), newRole);
                   return null;
-                }));
+                }))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> mute(UUID userId, UUID channelId, boolean muted) {
+  public Either<MessagingFailure, Void> mute(UUID userId, UUID channelId, boolean muted) {
     return gate.readable(userId, channelId)
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var channel = access.channel().id();
           var member = access.member();
           if (member == null) {
@@ -130,14 +132,15 @@ public class ChannelMembershipService implements ManageChannelMembers {
             live.toUser(userId, new LiveEvent.MuteChanged(channelId, muted));
           }
           return Either.right(null);
-        });
+        })
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> remove(UUID userId, UUID channelId, UUID memberId) {
+  public Either<MessagingFailure, Void> remove(UUID userId, UUID channelId, UUID memberId) {
     return gate.lockForChange(userId, channelId)
-        .flatMap(access ->
+        .<Void>flatMap(access ->
             manageable(access, userId.equals(memberId))
                 .flatMap(channel -> member(channel, memberId))
                 .flatMap(member -> keepAnOwner(access, member))
@@ -145,12 +148,13 @@ public class ChannelMembershipService implements ManageChannelMembers {
                   members.remove(access.channel().id(), member.userId());
                   tellLeft(access.channel(), member.userId());
                   return null;
-                }));
+                }))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> removeFromWorkspace(
+  public Either<MessagingFailure, Void> removeFromWorkspace(
       UUID userId, UUID workspaceId, Instant leftAt) {
     members
         .removeFromWorkspace(new UserId(userId), new WorkspaceId(workspaceId), leftAt)
@@ -162,15 +166,14 @@ public class ChannelMembershipService implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> tellWorkspaceChanged(UUID workspaceId) {
-    var workspace = new WorkspaceId(workspaceId);
+  public Either<MessagingFailure, Void> tellWorkspaceChanged(UUID workspaceId) {
     var event =
-        workspaces.exists(workspace)
+        workspaces.exists(workspaceId)
             ? new LiveEvent.WorkspaceRestored(workspaceId)
             : new LiveEvent.WorkspaceDeleted(workspaceId);
-    for (var it : workspaces.everyoneIn(workspace)) {
-      cache.evict(it.value(), workspaceId);
-      live.toUser(it.value(), event);
+    for (var it : workspaces.everyoneIn(workspaceId)) {
+      cache.evict(it, workspaceId);
+      live.toUser(it, event);
     }
     return Either.right(null);
   }

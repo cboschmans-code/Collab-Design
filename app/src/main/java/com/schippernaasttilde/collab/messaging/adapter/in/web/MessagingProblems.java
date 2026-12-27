@@ -1,26 +1,20 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.web;
 
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.Archived;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.ChannelNotFound;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.DmNotEditable;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.LastChannelOwner;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.MemberNotFound;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.NameTaken;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput.InvalidChannelName;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput.InvalidDmMembers;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput.InvalidEmoji;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput.InvalidText;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput.InvalidTopic;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.AlreadyDeleted;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.AttachmentNotAllowed;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.EditWindowClosed;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.MessageNotFound;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.ReplyToReply;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.NotPermitted;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.WorkspaceNotFound;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.AlreadyDeleted;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.Archived;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.AttachmentNotAllowed;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.ChannelNotFound;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.DmNotEditable;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.EditWindowClosed;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.InvalidRequest;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.LastChannelOwner;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.MemberNotFound;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.MessageNotFound;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.NameTaken;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.NotPermitted;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.ReplyToReply;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.WorkspaceNotFound;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -34,19 +28,18 @@ public final class MessagingProblems {
 
   private MessagingProblems() {}
 
-  public static String code(MessagingError error) {
-    return String.valueOf(of(error).getProperties().get("code"));
+  public static String code(MessagingFailure failure) {
+    return String.valueOf(of(failure).getProperties().get("code"));
   }
 
-  static ErrorResponseException exception(MessagingError error) {
-    var problem = of(error);
+  static ErrorResponseException exception(MessagingFailure failure) {
+    var problem = of(failure);
     return new ErrorResponseException(HttpStatus.valueOf(problem.getStatus()), problem, null);
   }
 
-  private static ProblemDetail of(MessagingError error) {
-    return switch (error) {
-      case InvalidRequest it -> invalid(it.errors());
-      case InvalidInput it -> invalid(List.of(it));
+  private static ProblemDetail of(MessagingFailure failure) {
+    return switch (failure) {
+      case InvalidRequest it -> invalid(it.fields());
       case NotPermitted it -> Problems.of(HttpStatus.FORBIDDEN, "NOT_PERMITTED");
       case WorkspaceNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "WORKSPACE_NOT_FOUND");
       case ChannelNotFound it -> Problems.of(HttpStatus.NOT_FOUND, "CHANNEL_NOT_FOUND");
@@ -63,25 +56,25 @@ public final class MessagingProblems {
     };
   }
 
-  private static ProblemDetail notAttachable(AttachmentNotAllowed error) {
+  private static ProblemDetail notAttachable(AttachmentNotAllowed failure) {
     var problem = Problems.of(HttpStatus.CONFLICT, "ATTACHMENT_NOT_ALLOWED");
-    problem.setProperty("assetIds", error.assetIds());
+    problem.setProperty("assetIds", failure.assetIds());
     return problem;
   }
 
-  private static ProblemDetail invalid(List<InvalidInput> errors) {
+  private static ProblemDetail invalid(List<MessagingFailure.InvalidField> fields) {
     var problem = Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST");
-    problem.setProperty("errors", errors.stream().map(MessagingProblems::field).toList());
+    problem.setProperty("errors", fields.stream().map(MessagingProblems::field).toList());
     return problem;
   }
 
-  private static InvalidField field(InvalidInput error) {
-    return switch (error) {
-      case InvalidChannelName it -> new InvalidField("name", "INVALID_CHANNEL_NAME");
-      case InvalidTopic it -> new InvalidField("topic", "INVALID_TOPIC");
-      case InvalidText it -> new InvalidField("text", "INVALID_TEXT");
-      case InvalidEmoji it -> new InvalidField("emoji", "INVALID_EMOJI");
-      case InvalidDmMembers it -> new InvalidField("userIds", "INVALID_DM_MEMBERS");
+  private static InvalidField field(MessagingFailure.InvalidField invalid) {
+    return switch (invalid) {
+      case CHANNEL_NAME -> new InvalidField("name", "INVALID_CHANNEL_NAME");
+      case TOPIC -> new InvalidField("topic", "INVALID_TOPIC");
+      case TEXT -> new InvalidField("text", "INVALID_TEXT");
+      case EMOJI -> new InvalidField("emoji", "INVALID_EMOJI");
+      case DM_MEMBERS -> new InvalidField("userIds", "INVALID_DM_MEMBERS");
     };
   }
 }

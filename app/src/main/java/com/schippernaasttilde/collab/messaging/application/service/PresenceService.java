@@ -1,16 +1,12 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
 import com.schippernaasttilde.collab.messaging.application.port.in.CheckChannelAccess;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.port.out.PresenceStore;
-import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.application.view.PresenceView;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.WorkspaceNotFound;
-import com.schippernaasttilde.collab.messaging.domain.model.UserId;
-import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceId;
 import io.vavr.control.Either;
 import java.time.Clock;
 import java.time.Duration;
@@ -25,14 +21,14 @@ public class PresenceService implements TrackPresence {
   private final PresenceStore presence;
   private final LiveEventBroadcaster live;
   private final CheckChannelAccess access;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final Clock clock;
 
   public PresenceService(
       PresenceStore presence,
       LiveEventBroadcaster live,
       CheckChannelAccess access,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       Clock clock) {
     this.presence = presence;
     this.live = live;
@@ -43,8 +39,7 @@ public class PresenceService implements TrackPresence {
 
   @Override
   public void heartbeat(UUID userId, PresenceView.Status status) {
-    var joined =
-        workspaces.workspacesOf(new UserId(userId)).stream().map(WorkspaceId::value).toList();
+    var joined = workspaces.idsOf(userId);
     presence
         .seen(userId, joined, status, clock.instant())
         .forEach(it -> live.toWorkspace(it, new LiveEvent.PresenceChanged(userId, status)));
@@ -58,10 +53,10 @@ public class PresenceService implements TrackPresence {
   }
 
   @Override
-  public Either<MessagingError, List<PresenceView>> online(UUID userId, UUID workspaceId) {
+  public Either<MessagingFailure, List<PresenceView>> online(UUID userId, UUID workspaceId) {
     return access.isInWorkspace(userId, workspaceId)
         ? Either.right(presence.online(workspaceId, clock.instant().minus(GONE_AFTER)))
-        : Either.left(new WorkspaceNotFound());
+        : Either.left(new MessagingFailure.WorkspaceNotFound());
   }
 
   @Override

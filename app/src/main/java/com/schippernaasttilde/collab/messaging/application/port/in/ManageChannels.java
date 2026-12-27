@@ -2,20 +2,19 @@ package com.schippernaasttilde.collab.messaging.application.port.in;
 
 import com.schippernaasttilde.collab.messaging.ChannelVisibility;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import io.vavr.control.Either;
 import java.util.Collection;
 import java.util.UUID;
 
 public interface ManageChannels {
 
-  Either<MessagingError, ChannelView> create(CreateChannel command);
+  Either<MessagingFailure, ChannelView> create(CreateChannel command);
 
   /** Finds the DM of exactly these people, and creates it when needed. */
-  Either<MessagingError, ChannelView> createOrGetDm(
+  Either<MessagingFailure, ChannelView> createOrGetDm(
       UUID userId, UUID workspaceId, Collection<UUID> others);
 
-  Either<MessagingError, Void> update(UpdateChannel command);
+  Either<MessagingFailure, Void> update(UpdateChannel command);
 
   record CreateChannel(
       UUID userId,

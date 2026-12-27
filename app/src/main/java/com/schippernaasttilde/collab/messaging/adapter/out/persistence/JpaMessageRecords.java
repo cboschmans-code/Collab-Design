@@ -1,10 +1,7 @@
 package com.schippernaasttilde.collab.messaging.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.messaging.domain.model.ClientMessageId;
-import com.schippernaasttilde.collab.messaging.domain.model.Message;
-import com.schippernaasttilde.collab.messaging.domain.model.MessageId;
-import com.schippernaasttilde.collab.messaging.domain.model.UserId;
-import com.schippernaasttilde.collab.messaging.domain.repository.MessageRepository;
+import com.schippernaasttilde.collab.messaging.application.port.out.MessageRecord;
+import com.schippernaasttilde.collab.messaging.application.port.out.MessageRecords;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -17,14 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Writes at once: what follows over JDBC refers to the message. */
 @Component
-class MessageRepositoryAdapter implements MessageRepository {
+class JpaMessageRecords implements MessageRecords {
 
   private final JpaMessages messages;
   private final MessageMapper mapper;
   private final JdbcClient jdbc;
   private final TransactionLocks locks;
 
-  MessageRepositoryAdapter(
+  JpaMessageRecords(
       JpaMessages messages, MessageMapper mapper, JdbcClient jdbc, TransactionLocks locks) {
     this.messages = messages;
     this.mapper = mapper;
@@ -33,23 +30,23 @@ class MessageRepositoryAdapter implements MessageRepository {
   }
 
   @Override
-  public Optional<Message> findById(MessageId id) {
-    return messages.findById(id.value()).map(this::toDomain);
+  public Optional<MessageRecord> findById(UUID id) {
+    return messages.findById(id).map(mapper::toRecord);
   }
 
   @Override
-  public Optional<Message> findSent(UserId author, ClientMessageId clientId) {
-    locks.acquire("message:" + author.value() + ":" + clientId.value());
-    return messages.findByAuthorIdAndClientId(author.value(), clientId.value()).map(this::toDomain);
+  public Optional<MessageRecord> findSent(UUID author, UUID clientId) {
+    locks.acquire("message:" + author + ":" + clientId);
+    return messages.findByAuthorIdAndClientId(author, clientId).map(mapper::toRecord);
   }
 
   @Override
-  public void save(Message message) {
-    messages.saveAndFlush(mapper.toEntity(message.state()));
+  public void save(MessageRecord message) {
+    messages.saveAndFlush(mapper.toEntity(message));
   }
 
   @Override
-  public void recordReply(Message root, Message reply) {
+  public void recordReply(MessageRecord root, MessageRecord reply) {
     jdbc.sql(
             """
             update messaging.messages
@@ -58,34 +55,30 @@ class MessageRepositoryAdapter implements MessageRepository {
             where id = :root
             """)
         .param("repliedAt", Rows.utc(reply.createdAt()))
-        .param("root", root.id().value())
+        .param("root", root.id())
         .update();
     addParticipant(root, root);
     addParticipant(root, reply);
   }
 
-  private void addParticipant(Message root, Message message) {
+  private void addParticipant(MessageRecord root, MessageRecord message) {
     jdbc.sql(
             """
             insert into messaging.thread_participants (root_id, user_id, joined_at)
             values (:root, :user, :joinedAt) on conflict do nothing
             """)
-        .param("root", root.id().value())
-        .param("user", message.authorId().value())
+        .param("root", root.id())
+        .param("user", message.authorId())
         .param("joinedAt", Rows.utc(message.createdAt()))
         .update();
   }
 
   @Override
-  public Set<UserId> threadParticipants(MessageId rootId) {
-    return jdbc
-        .sql("select user_id from messaging.thread_participants where root_id = :root")
-        .param("root", rootId.value())
+  public Set<UUID> threadParticipants(UUID rootId) {
+    return jdbc.sql("select user_id from messaging.thread_participants where root_id = :root")
+        .param("root", rootId)
         .query(UUID.class)
-        .list()
-        .stream()
-        .map(UserId::new)
-        .collect(java.util.stream.Collectors.toSet());
+        .set();
   }
 
   /** Skips a message that someone replies to right now: it has the row locked. */
@@ -190,9 +183,5 @@ class MessageRepositoryAdapter implements MessageRepository {
 
   private int update(String sql, UUID[] ids) {
     return jdbc.sql(sql).param("ids", ids).update();
-  }
-
-  private Message toDomain(MessageEntity entity) {
-    return Message.restore(mapper.toState(entity));
   }
 }

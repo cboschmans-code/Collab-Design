@@ -1,12 +1,12 @@
 package com.schippernaasttilde.collab.messaging.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.messaging.domain.model.Channel;
+import com.schippernaasttilde.collab.messaging.application.port.out.ChannelRecord;
 import org.mapstruct.Mapper;
 
 @Mapper
 interface ChannelMapper {
 
-  ChannelEntity toEntity(Channel.State state);
+  ChannelEntity toEntity(ChannelRecord channel);
 
-  Channel.State toState(ChannelEntity entity);
+  ChannelRecord toRecord(ChannelEntity entity);
 }

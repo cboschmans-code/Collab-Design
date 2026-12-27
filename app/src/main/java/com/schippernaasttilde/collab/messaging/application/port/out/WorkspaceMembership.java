@@ -1,23 +1,29 @@
 package com.schippernaasttilde.collab.messaging.application.port.out;
 
-import com.schippernaasttilde.collab.messaging.domain.model.UserId;
-import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceId;
-import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 public interface WorkspaceMembership {
 
-  Optional<WorkspaceRole> roleOf(UserId userId, WorkspaceId workspaceId);
+  /** As the auth module knows it. */
+  enum Role {
+    OWNER,
+    ADMIN,
+    MEMBER,
+    GUEST
+  }
 
-  List<WorkspaceId> workspacesOf(UserId userId);
+  Optional<Role> roleOf(UUID userId, UUID workspaceId);
+
+  List<UUID> workspacesOf(UUID userId);
 
   /** False for a deleted workspace. */
-  boolean exists(WorkspaceId workspaceId);
+  boolean exists(UUID workspaceId);
 
   /** Also of a deleted workspace. */
-  List<UserId> everyoneIn(WorkspaceId workspaceId);
+  List<UUID> everyoneIn(UUID workspaceId);
 
-  boolean areMembers(Collection<UserId> userIds, WorkspaceId workspaceId);
+  boolean areMembers(Collection<UUID> userIds, UUID workspaceId);
 }

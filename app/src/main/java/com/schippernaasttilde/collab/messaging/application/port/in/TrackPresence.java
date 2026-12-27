@@ -1,7 +1,6 @@
 package com.schippernaasttilde.collab.messaging.application.port.in;
 
 import com.schippernaasttilde.collab.messaging.application.view.PresenceView;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import io.vavr.control.Either;
 import java.util.List;
 import java.util.UUID;
@@ -17,7 +16,7 @@ public interface TrackPresence {
 
   void typing(UUID userId, UUID channelId);
 
-  Either<MessagingError, List<PresenceView>> online(UUID userId, UUID workspaceId);
+  Either<MessagingFailure, List<PresenceView>> online(UUID userId, UUID workspaceId);
 
   /** Reports who has stopped sending heartbeats as offline. */
   void expireStale();

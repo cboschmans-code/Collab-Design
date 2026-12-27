@@ -4,9 +4,6 @@ import com.schippernaasttilde.collab.assets.AssetsApi;
 import com.schippernaasttilde.collab.assets.AttachmentCheck;
 import com.schippernaasttilde.collab.assets.OwnerType;
 import com.schippernaasttilde.collab.messaging.application.port.out.AttachmentValidator;
-import com.schippernaasttilde.collab.messaging.domain.model.ChannelId;
-import com.schippernaasttilde.collab.messaging.domain.model.UserId;
-import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceId;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -22,10 +19,9 @@ class AssetsAttachmentValidator implements AttachmentValidator {
   }
 
   @Override
-  public Set<UUID> refused(
-      WorkspaceId workspaceId, UserId userId, ChannelId channelId, List<UUID> attachments) {
+  public Set<UUID> refused(UUID workspaceId, UUID userId, UUID channelId, List<UUID> attachments) {
     return switch (assets.checkAttachable(
-        workspaceId.value(), userId.value(), OwnerType.CHANNEL, channelId.value(), attachments)) {
+        workspaceId, userId, OwnerType.CHANNEL, channelId, attachments)) {
       case AttachmentCheck.Attachable() -> Set.of();
       case AttachmentCheck.NotAttachable(var refused) -> refused;
     };

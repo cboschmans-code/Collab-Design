@@ -5,35 +5,34 @@ import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
 import com.schippernaasttilde.collab.messaging.application.view.MessagePageView;
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import io.vavr.control.Either;
 import java.util.List;
 import java.util.UUID;
 
 public interface QueryChat {
 
-  Either<MessagingError, List<ChannelView>> joinedChannels(UUID userId, UUID workspaceId);
+  Either<MessagingFailure, List<ChannelView>> joinedChannels(UUID userId, UUID workspaceId);
 
-  Either<MessagingError, List<ChannelView>> joinableChannels(UUID userId, UUID workspaceId);
+  Either<MessagingFailure, List<ChannelView>> joinableChannels(UUID userId, UUID workspaceId);
 
-  Either<MessagingError, ChannelView> channel(UUID userId, UUID channelId);
+  Either<MessagingFailure, ChannelView> channel(UUID userId, UUID channelId);
 
   /**
    * @param after null for the first page
    */
-  Either<MessagingError, List<ChannelMemberView>> members(
+  Either<MessagingFailure, List<ChannelMemberView>> members(
       UUID userId, UUID channelId, MemberPosition after, int limit);
 
-  Either<MessagingError, MessagePageView> messages(
+  Either<MessagingFailure, MessagePageView> messages(
       UUID userId, UUID channelId, Around around, UUID messageId, int limit);
 
   /** Also of a reply, whose thread a link does not always name. */
-  Either<MessagingError, MessageView> message(UUID userId, UUID messageId);
+  Either<MessagingFailure, MessageView> message(UUID userId, UUID messageId);
 
   /**
    * @param after null for the first page
    */
-  Either<MessagingError, List<MessageView>> replies(
+  Either<MessagingFailure, List<MessageView>> replies(
       UUID userId, UUID rootId, UUID after, int limit);
 
   /** Which messages, seen from the given one. {@code LATEST} needs none. */

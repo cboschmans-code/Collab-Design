@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.in.React;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
@@ -41,10 +42,10 @@ public class ReactionService implements React {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> addReaction(UUID userId, UUID messageId, String rawEmoji) {
+  public Either<MessagingFailure, Void> addReaction(UUID userId, UUID messageId, String rawEmoji) {
     return gate.readableMessage(userId, messageId)
         .map(ChannelGate.MessageAccess::message)
-        .flatMap(message ->
+        .<Void>flatMap(message ->
             message.isDeleted()
                 ? Either.<MessagingError, Void>left(new AlreadyDeleted(message.id()))
                 : change(
@@ -52,20 +53,23 @@ public class ReactionService implements React {
                     userId,
                     rawEmoji,
                     emoji ->
-                        reactions.add(message.id(), new UserId(userId), emoji, clock.instant())));
+                        reactions.add(message.id(), new UserId(userId), emoji, clock.instant())))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> removeReaction(UUID userId, UUID messageId, String rawEmoji) {
+  public Either<MessagingFailure, Void> removeReaction(
+      UUID userId, UUID messageId, String rawEmoji) {
     return gate.readableMessage(userId, messageId)
         .map(ChannelGate.MessageAccess::message)
-        .flatMap(message ->
+        .<Void>flatMap(message ->
             change(
                 message,
                 userId,
                 rawEmoji,
-                emoji -> reactions.remove(message.id(), new UserId(userId), emoji)));
+                emoji -> reactions.remove(message.id(), new UserId(userId), emoji)))
+        .mapLeft(MessagingFailures::of);
   }
 
   private Either<MessagingError, Void> change(

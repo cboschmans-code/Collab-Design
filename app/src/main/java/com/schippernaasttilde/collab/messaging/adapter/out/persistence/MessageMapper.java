@@ -1,12 +1,12 @@
 package com.schippernaasttilde.collab.messaging.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.messaging.domain.model.Message;
+import com.schippernaasttilde.collab.messaging.application.port.out.MessageRecord;
 import org.mapstruct.Mapper;
 
 @Mapper
 interface MessageMapper {
 
-  MessageEntity toEntity(Message.State state);
+  MessageEntity toEntity(MessageRecord message);
 
-  Message.State toState(MessageEntity entity);
+  MessageRecord toRecord(MessageEntity entity);
 }

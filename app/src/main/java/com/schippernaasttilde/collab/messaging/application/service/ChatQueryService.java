@@ -1,8 +1,8 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
-import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelMemberView;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
@@ -22,26 +22,28 @@ public class ChatQueryService implements QueryChat {
 
   private final ChatQueries queries;
   private final ChannelGate gate;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
 
-  public ChatQueryService(ChatQueries queries, ChannelGate gate, WorkspaceMembership workspaces) {
+  public ChatQueryService(ChatQueries queries, ChannelGate gate, Workspaces workspaces) {
     this.queries = queries;
     this.gate = gate;
     this.workspaces = workspaces;
   }
 
   @Override
-  public Either<MessagingError, List<ChannelView>> joinedChannels(UUID userId, UUID workspaceId) {
-    return role(userId, workspaceId).map(role -> queries.joinedChannels(userId, workspaceId));
+  public Either<MessagingFailure, List<ChannelView>> joinedChannels(UUID userId, UUID workspaceId) {
+    return role(userId, workspaceId)
+        .map(role -> queries.joinedChannels(userId, workspaceId))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
-  public Either<MessagingError, List<ChannelView>> joinableChannels(UUID userId, UUID workspaceId) {
+  public Either<MessagingFailure, List<ChannelView>> joinableChannels(
+      UUID userId, UUID workspaceId) {
     return role(userId, workspaceId)
-        .map(role ->
-            role == WorkspaceRole.GUEST
-                ? List.of()
-                : queries.joinableChannels(userId, workspaceId));
+        .<List<ChannelView>>map(role ->
+            role == WorkspaceRole.GUEST ? List.of() : queries.joinableChannels(userId, workspaceId))
+        .mapLeft(MessagingFailures::of);
   }
 
   private Either<MessagingError, WorkspaceRole> role(UUID userId, UUID workspaceId) {
@@ -52,18 +54,22 @@ public class ChatQueryService implements QueryChat {
   }
 
   @Override
-  public Either<MessagingError, ChannelView> channel(UUID userId, UUID channelId) {
-    return gate.readable(userId, channelId).map(access -> queries.channel(userId, channelId));
+  public Either<MessagingFailure, ChannelView> channel(UUID userId, UUID channelId) {
+    return gate.readable(userId, channelId)
+        .map(access -> queries.channel(userId, channelId))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
-  public Either<MessagingError, List<ChannelMemberView>> members(
+  public Either<MessagingFailure, List<ChannelMemberView>> members(
       UUID userId, UUID channelId, MemberPosition after, int limit) {
-    return gate.readable(userId, channelId).map(access -> queries.members(channelId, after, limit));
+    return gate.readable(userId, channelId)
+        .map(access -> queries.members(channelId, after, limit))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
-  public Either<MessagingError, MessagePageView> messages(
+  public Either<MessagingFailure, MessagePageView> messages(
       UUID userId, UUID channelId, Around around, UUID messageId, int limit) {
     return gate.readable(userId, channelId)
         .map(access ->
@@ -98,7 +104,8 @@ public class ChatQueryService implements QueryChat {
                 yield new MessagePageView(
                     items, older.size() > olderLimit, newer.size() > newerLimit);
               }
-            });
+            })
+        .mapLeft(MessagingFailures::of);
   }
 
   private static <T> List<T> first(List<T> items, int limit) {
@@ -106,14 +113,17 @@ public class ChatQueryService implements QueryChat {
   }
 
   @Override
-  public Either<MessagingError, MessageView> message(UUID userId, UUID messageId) {
-    return gate.readableMessage(userId, messageId).map(it -> queries.message(userId, messageId));
+  public Either<MessagingFailure, MessageView> message(UUID userId, UUID messageId) {
+    return gate.readableMessage(userId, messageId)
+        .map(it -> queries.message(userId, messageId))
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
-  public Either<MessagingError, List<MessageView>> replies(
+  public Either<MessagingFailure, List<MessageView>> replies(
       UUID userId, UUID rootId, UUID after, int limit) {
     return gate.readableMessage(userId, rootId)
-        .map(root -> queries.replies(userId, rootId, after, limit));
+        .map(root -> queries.replies(userId, rootId, after, limit))
+        .mapLeft(MessagingFailures::of);
   }
 }

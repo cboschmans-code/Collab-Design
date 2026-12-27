@@ -140,7 +140,7 @@ public sealed interface MessagingError {
 | `PurgeMessages` | Backs `MessagingRetention`. A deleted message that still has replies stays as an empty row until they are gone | `MessagePurgeService` |
 | `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `ChannelAccessService` |
 
-Results follow the shared contracts: commands return `Either<MessagingError, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingError, T>`. `CheckChannelAccess` returns plain values, because its module API does.
+Results follow the shared contracts: commands return `Either<MessagingFailure, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingFailure, T>`. `MessagingFailure` is in `port/in`; the application layer maps `MessagingError` to it. `CheckChannelAccess` returns plain values, because its module API does.
 
 - Repeats are a `Right`: a duplicate `clientId` returns the existing message, and marking an older message as read or removing a missing reaction changes nothing.
 - `removeFromWorkspace` runs from the `auth.MemberRemoved` event. It returns `Right` when the user is already gone, and the last-owner rule does not stop it, because that user has already left the workspace.
@@ -149,7 +149,7 @@ Results follow the shared contracts: commands return `Either<MessagingError, Voi
 
 | Port | Kind | Adapter |
 | --- | --- | --- |
-| `ChannelRepository`, `ChannelMemberRepository`, `MessageRepository`, `ReactionRepository` | Domain repository | `adapter.out.persistence` (JPA + MapStruct for channels and messages, `JdbcClient` for the others) |
+| `ChannelRecords`, `ChannelMemberRecords`, `MessageRecords`, `ReactionRecords` | Plain records, behind the domain repositories that the application layer implements (`StoredChannelRepository` and so on) | `adapter.out.persistence` (JPA + MapStruct for channels and messages, `JdbcClient` for the others) |
 | `ChatQueries` | Query port (unread counts, history, reaction summaries) | `adapter.out.persistence` (`JdbcClient`) |
 | `LiveEventBroadcaster` | Publish to a channel, a user, or a workspace’s presence | `adapter.out.redis` |
 | `PresenceStore` | Heartbeats, online lists | `adapter.out.redis` |

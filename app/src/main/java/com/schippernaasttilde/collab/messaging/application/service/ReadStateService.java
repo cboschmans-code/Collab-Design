@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.MessageNotFound;
 import com.schippernaasttilde.collab.messaging.domain.model.MessageId;
 import com.schippernaasttilde.collab.messaging.domain.model.UserId;
@@ -38,11 +38,11 @@ public class ReadStateService implements TrackReading {
   /** The message has to exist: a made-up id could mark everything that is still to come as read. */
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> markRead(
+  public Either<MessagingFailure, Void> markRead(
       UUID userId, UUID channelId, UUID lastReadMessageId) {
     var lastRead = new MessageId(lastReadMessageId);
     return gate.readable(userId, channelId)
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var channel = access.channel().id();
           if (messages.findById(lastRead).filter(it -> it.channelId().equals(channel)).isEmpty()) {
             return Either.left(new MessageNotFound(lastRead));
@@ -56,6 +56,7 @@ public class ReadStateService implements TrackReading {
                     channelId, membership.unreadCount(), membership.mentionCount()));
           }
           return Either.right(null);
-        });
+        })
+        .mapLeft(MessagingFailures::of);
   }
 }

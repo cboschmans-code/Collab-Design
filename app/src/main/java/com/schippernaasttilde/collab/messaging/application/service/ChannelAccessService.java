@@ -4,7 +4,6 @@ import com.schippernaasttilde.collab.messaging.ChannelDirectory.ChannelName;
 import com.schippernaasttilde.collab.messaging.application.port.in.CheckChannelAccess;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.PermissionCache;
-import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelId;
 import com.schippernaasttilde.collab.messaging.domain.model.UserId;
 import com.schippernaasttilde.collab.messaging.domain.model.WorkspaceId;
@@ -23,14 +22,14 @@ class ChannelAccessService implements CheckChannelAccess {
 
   private final ChannelGate gate;
   private final ChannelMemberRepository members;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final ChatQueries queries;
   private final PermissionCache cache;
 
   ChannelAccessService(
       ChannelGate gate,
       ChannelMemberRepository members,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       ChatQueries queries,
       PermissionCache cache) {
     this.gate = gate;
@@ -81,9 +80,7 @@ class ChannelAccessService implements CheckChannelAccess {
 
   @Override
   public Set<UUID> joinedChannelIds(UUID userId) {
-    return queries.joinedChannelIds(
-        userId,
-        workspaces.workspacesOf(new UserId(userId)).stream().map(WorkspaceId::value).toList());
+    return queries.joinedChannelIds(userId, workspaces.idsOf(userId));
   }
 
   @Override

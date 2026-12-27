@@ -3,10 +3,10 @@ package com.schippernaasttilde.collab.messaging.application.service;
 import com.schippernaasttilde.collab.messaging.ChannelChanged;
 import com.schippernaasttilde.collab.messaging.ChannelVisibility;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels;
+import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.IntegrationEventPublisher;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
-import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
@@ -43,7 +43,7 @@ public class ChannelService implements ManageChannels {
   private final ChannelRepository channels;
   private final ChannelMemberRepository members;
   private final ChannelGate gate;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
   private final ChatQueries queries;
   private final IntegrationEventPublisher publisher;
   private final LiveEventBroadcaster live;
@@ -55,7 +55,7 @@ public class ChannelService implements ManageChannels {
       ChannelRepository channels,
       ChannelMemberRepository members,
       ChannelGate gate,
-      WorkspaceMembership workspaces,
+      Workspaces workspaces,
       ChatQueries queries,
       IntegrationEventPublisher publisher,
       LiveEventBroadcaster live,
@@ -76,7 +76,7 @@ public class ChannelService implements ManageChannels {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, ChannelView> create(CreateChannel command) {
+  public Either<MessagingFailure, ChannelView> create(CreateChannel command) {
     var workspaceId = new WorkspaceId(command.workspaceId());
     var creator = new UserId(command.userId());
     var now = clock.instant();
@@ -107,12 +107,13 @@ public class ChannelService implements ManageChannels {
           tellJoined(channel, List.of(creator));
           publishChange(channel, creator);
           return Either.right(queries.channel(command.userId(), channel.id().value()));
-        });
+        })
+        .mapLeft(MessagingFailures::of);
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, ChannelView> createOrGetDm(
+  public Either<MessagingFailure, ChannelView> createOrGetDm(
       UUID userId, UUID workspaceId, Collection<UUID> otherIds) {
     var workspace = new WorkspaceId(workspaceId);
     var caller = new UserId(userId);
@@ -140,7 +141,8 @@ public class ChannelService implements ManageChannels {
           // Also for an existing one: someone may have left the workspace and come back.
           tellJoined(dm, members.add(dm, everyone, ChannelRole.MEMBER, clock.instant()));
           return Either.right(queries.channel(userId, dm.id().value()));
-        });
+        })
+        .mapLeft(MessagingFailures::of);
   }
 
   private Channel startDm(WorkspaceId workspace, DmKey key, UserId caller) {
@@ -157,9 +159,9 @@ public class ChannelService implements ManageChannels {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingError, Void> update(UpdateChannel command) {
+  public Either<MessagingFailure, Void> update(UpdateChannel command) {
     return gate.lockForChange(command.userId(), command.channelId())
-        .flatMap(access -> {
+        .<Void>flatMap(access -> {
           var channel = access.channel();
           if (!access.canManage()) {
             return Either.left(
@@ -190,7 +192,8 @@ public class ChannelService implements ManageChannels {
                 }
                 return null;
               });
-        });
+        })
+        .mapLeft(MessagingFailures::of);
   }
 
   private static boolean sameToReaders(Channel.State before, Channel.State after) {

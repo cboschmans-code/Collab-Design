@@ -8,7 +8,7 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Without the thread's counts, which {@link MessageRepositoryAdapter#recordReply} changes. */
+/** Without the thread's counts, which {@link JpaMessageRecords#recordReply} changes. */
 @Entity
 @Table(schema = "messaging", name = "messages")
 class MessageEntity {

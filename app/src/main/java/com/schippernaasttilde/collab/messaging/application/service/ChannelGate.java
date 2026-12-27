@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
-import com.schippernaasttilde.collab.messaging.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.ChannelNotFound;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.MessageNotFound;
@@ -44,13 +43,13 @@ public class ChannelGate {
   private final ChannelRepository channels;
   private final ChannelMemberRepository members;
   private final MessageRepository messages;
-  private final WorkspaceMembership workspaces;
+  private final Workspaces workspaces;
 
   public ChannelGate(
       ChannelRepository channels,
       ChannelMemberRepository members,
       MessageRepository messages,
-      WorkspaceMembership workspaces) {
+      Workspaces workspaces) {
     this.channels = channels;
     this.members = members;
     this.messages = messages;
