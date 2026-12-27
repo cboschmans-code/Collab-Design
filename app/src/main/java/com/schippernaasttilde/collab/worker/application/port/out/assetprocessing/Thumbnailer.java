@@ -1,13 +1,15 @@
 package com.schippernaasttilde.collab.worker.application.port.out.assetprocessing;
 
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
 import java.nio.file.Path;
 import java.util.Optional;
 
 /** Answers with nothing when it cannot read the file: such a file is not a failed job. */
 public interface Thumbnailer {
 
-  Optional<ImageSize> sizeOf(Path image);
+  /** In pixels, the way people see it: after the rotation a camera asked for. */
+  record Size(int width, int height) {}
+
+  Optional<Size> sizeOf(Path image);
 
   /**
    * @return whether there is an image now

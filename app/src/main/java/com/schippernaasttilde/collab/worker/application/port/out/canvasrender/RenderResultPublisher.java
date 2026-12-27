@@ -1,17 +1,18 @@
 package com.schippernaasttilde.collab.worker.application.port.out.canvasrender;
 
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.DueThumbnail;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.RequestedExport;
+import java.util.UUID;
 
 /** Returns when the result is safe, and throws when it is not. */
 public interface RenderResultPublisher {
 
+  record Export(UUID workspaceId, UUID exportId, UUID documentId) {}
+
   void thumbnailCreated(DueThumbnail thumbnail, long version, String key);
 
-  void exportCompleted(RequestedExport export);
+  void exportCompleted(Export export, String key);
 
   /**
    * @param reason for us, not for users
    */
-  void exportFailed(RequestedExport export, String reason);
+  void exportFailed(Export export, String reason);
 }

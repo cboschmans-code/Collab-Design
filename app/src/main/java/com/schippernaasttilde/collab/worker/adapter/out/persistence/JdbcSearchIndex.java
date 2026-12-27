@@ -1,9 +1,9 @@
 package com.schippernaasttilde.collab.worker.adapter.out.persistence;
 
+import com.schippernaasttilde.collab.worker.application.port.out.search.SearchEntry;
 import com.schippernaasttilde.collab.worker.application.port.out.search.SearchIndex;
 import com.schippernaasttilde.collab.worker.application.view.SearchHitView;
 import com.schippernaasttilde.collab.worker.application.view.SearchPosition;
-import com.schippernaasttilde.collab.worker.domain.model.search.SearchEntry;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -172,8 +172,8 @@ class JdbcSearchIndex implements SearchIndex {
         .single();
     var params = new HashMap<String, Object>();
     var filters = filters(query, params);
-    params.put("text", query.text().value());
-    params.put("like", "%" + query.text().value().replaceAll("([\\\\%_])", "\\\\$1") + "%");
+    params.put("text", query.text());
+    params.put("like", "%" + query.text().replaceAll("([\\\\%_])", "\\\\$1") + "%");
     params.put("limit", query.limit());
     params.put("headline", HEADLINE);
     var next = "";
@@ -183,7 +183,7 @@ class JdbcSearchIndex implements SearchIndex {
       params.put("createdAt", utc(query.after().createdAt()));
       params.put("id", query.after().id());
     }
-    var title = query.text().value().length() < SHORT ? TITLE_FOR_SHORT_TEXT : TITLE;
+    var title = query.text().length() < SHORT ? TITLE_FOR_SHORT_TEXT : TITLE;
     var sql =
         SEARCH
             .replace("/*filters*/", filters)

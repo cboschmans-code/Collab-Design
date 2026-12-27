@@ -1,4 +1,4 @@
-package com.schippernaasttilde.collab.worker.domain.model.assetprocessing;
+package com.schippernaasttilde.collab.worker.application.port.out.assetprocessing;
 
 public enum ScanVerdict {
   CLEAN,

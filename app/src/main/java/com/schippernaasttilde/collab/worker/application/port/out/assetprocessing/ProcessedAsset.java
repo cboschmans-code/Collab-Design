@@ -1,23 +1,22 @@
-package com.schippernaasttilde.collab.worker.domain.model.assetprocessing;
+package com.schippernaasttilde.collab.worker.application.port.out.assetprocessing;
 
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer.Size;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
  * The result, as the assets module hears it.
  *
  * @param size only for images
  */
-@ValueObject
 public record ProcessedAsset(
     UUID workspaceId,
     UUID assetId,
     UUID ownerId,
     Outcome outcome,
     List<String> thumbnailKeys,
-    Optional<ImageSize> size,
+    Optional<Size> size,
     Optional<String> sha256,
     Optional<String> contentType) {
 

@@ -1,8 +1,7 @@
 package com.schippernaasttilde.collab.worker.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.worker.domain.model.notify.NotificationSettings;
-import com.schippernaasttilde.collab.worker.domain.model.notify.QuietHours;
-import com.schippernaasttilde.collab.worker.domain.repository.NotificationSettingsRepository;
+import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationSettingsRecord;
+import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationSettingsRecords;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -13,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-class JdbcNotificationSettings implements NotificationSettingsRepository {
+class JdbcNotificationSettings implements NotificationSettingsRecords {
 
   private final JdbcClient jdbc;
 
@@ -22,27 +21,23 @@ class JdbcNotificationSettings implements NotificationSettingsRepository {
   }
 
   @Override
-  public Optional<NotificationSettings> find(UUID userId) {
+  public Optional<NotificationSettingsRecord> find(UUID userId) {
     return jdbc.sql(
             """
             select push_enabled, quiet_from, quiet_to from worker.notification_settings
             where user_id = ?
             """)
         .param(userId)
-        .query((row, number) -> {
-          var from = row.getObject("quiet_from", LocalTime.class);
-          var to = row.getObject("quiet_to", LocalTime.class);
-          return new NotificationSettings(
-              row.getBoolean("push_enabled"),
-              from == null || to == null
-                  ? Optional.empty()
-                  : Optional.of(new QuietHours(from, to)));
-        })
+        .query((row, number) ->
+            new NotificationSettingsRecord(
+                row.getBoolean("push_enabled"),
+                row.getObject("quiet_from", LocalTime.class),
+                row.getObject("quiet_to", LocalTime.class)))
         .optional();
   }
 
   @Override
-  public void save(UUID userId, NotificationSettings settings, Instant at) {
+  public void save(UUID userId, NotificationSettingsRecord settings, Instant at) {
     jdbc.sql(
             """
             insert into worker.notification_settings
@@ -54,8 +49,8 @@ class JdbcNotificationSettings implements NotificationSettingsRepository {
             """)
         .param("user", userId)
         .param("enabled", settings.pushEnabled())
-        .param("from", settings.quietHours().map(QuietHours::from).orElse(null), Types.TIME)
-        .param("to", settings.quietHours().map(QuietHours::to).orElse(null), Types.TIME)
+        .param("from", settings.quietFrom(), Types.TIME)
+        .param("to", settings.quietTo(), Types.TIME)
         .param("at", at.atOffset(ZoneOffset.UTC))
         .update();
   }

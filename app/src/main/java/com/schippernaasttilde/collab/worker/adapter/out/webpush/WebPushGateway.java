@@ -2,7 +2,7 @@ package com.schippernaasttilde.collab.worker.adapter.out.webpush;
 
 import com.nimbusds.jose.JOSEException;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushGateway;
-import com.schippernaasttilde.collab.worker.domain.model.notify.PushSubscription;
+import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecord;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -45,7 +45,7 @@ class WebPushGateway implements PushGateway {
   }
 
   @Override
-  public Result send(PushSubscription to, Push push) {
+  public Result send(PushSubscriptionRecord to, Push push) {
     var payload =
         json.writeValueAsBytes(
             new Payload(push.title(), push.body(), push.link(), push.notificationId()));

@@ -1,22 +1,25 @@
 package com.schippernaasttilde.collab.worker.application.service.assetprocessing;
 
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset;
 import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
 import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent.IndexedFile;
 import com.schippernaasttilde.collab.worker.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.DetectedType;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.JobResultPublisher;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ProcessedAsset;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ProcessedAsset.Outcome;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ScratchSpace;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ScratchSpace.Scratch;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer.Size;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.VirusScanner;
+import com.schippernaasttilde.collab.worker.application.service.WorkerFailures;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.SourceObjectMissing;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.DetectedType;
 import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ProcessedAsset;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ProcessedAsset.Outcome;
 import com.schippernaasttilde.collab.worker.domain.service.assetprocessing.ThumbnailPolicy;
 import io.vavr.control.Either;
 import java.nio.file.Path;
@@ -30,7 +33,7 @@ public class AssetProcessingService implements ProcessAsset {
 
   private static final Logger LOG = LoggerFactory.getLogger(AssetProcessingService.class);
 
-  private record Picture(Path file, Optional<ImageSize> size) {}
+  private record Picture(Path file, Optional<Size> size) {}
 
   private final ObjectStore objects;
   private final ScratchSpace scratchSpace;
@@ -61,14 +64,16 @@ public class AssetProcessingService implements ProcessAsset {
   }
 
   @Override
-  public Either<WorkerError, Void> process(UploadedFile file) {
-    return metrics.measure(
-        "assets",
-        () -> {
-          try (var scratch = scratchSpace.open()) {
-            return process(file, scratch);
-          }
-        });
+  public Either<WorkerFailure, Void> process(UploadedFile file) {
+    return metrics
+        .measure(
+            "assets",
+            () -> {
+              try (var scratch = scratchSpace.open()) {
+                return process(file, scratch);
+              }
+            })
+        .mapLeft(WorkerFailures::of);
   }
 
   private Either<WorkerError, Void> process(UploadedFile file, Scratch scratch) {
@@ -119,10 +124,10 @@ public class AssetProcessingService implements ProcessAsset {
   }
 
   private Optional<Picture> picture(Path original, DetectedType type, Scratch scratch) {
-    if (ThumbnailPolicy.isImage(type)) {
+    if (ThumbnailPolicy.isImage(type.actual())) {
       return thumbnailer.sizeOf(original).map(it -> new Picture(original, Optional.of(it)));
     }
-    if (ThumbnailPolicy.isPdf(type)) {
+    if (ThumbnailPolicy.isPdf(type.actual())) {
       var page = scratch.file("page.png");
       return thumbnailer.drawFirstPage(original, page)
           ? Optional.of(new Picture(page, Optional.empty()))
@@ -133,7 +138,7 @@ public class AssetProcessingService implements ProcessAsset {
 
   /** All of them or none. */
   private List<String> thumbnails(UploadedFile file, Picture picture, Scratch scratch) {
-    if (!picture.size().map(ThumbnailPolicy::isSmallEnough).orElse(true)) {
+    if (!picture.size().map(AssetProcessingService::isSmallEnough).orElse(true)) {
       return List.of();
     }
     var made = new LinkedHashMap<String, Path>();
@@ -148,6 +153,10 @@ public class AssetProcessingService implements ProcessAsset {
     return List.copyOf(made.keySet());
   }
 
+  private static boolean isSmallEnough(Size size) {
+    return ThumbnailPolicy.isSmallEnough(new ImageSize(size.width(), size.height()));
+  }
+
   @Override
   public void giveUp(UploadedFile file) {
     LOG.warn("Asset {} could not be scanned", file.assetId());
@@ -160,7 +169,7 @@ public class AssetProcessingService implements ProcessAsset {
       UploadedFile file,
       Outcome outcome,
       List<String> thumbnails,
-      Optional<ImageSize> size,
+      Optional<Size> size,
       Optional<String> sha256,
       Optional<String> contentType) {
     return new ProcessedAsset(

@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.worker.application.port.out.canvasrender;
 
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.DueThumbnail;
 import java.util.Optional;
 
 /**

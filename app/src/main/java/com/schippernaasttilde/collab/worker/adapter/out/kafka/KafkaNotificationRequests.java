@@ -57,7 +57,7 @@ class KafkaNotificationRequests implements NotificationRequestPublisher {
             ids.next(), clock.instant(), it.workspaceId(), null),
         it.id(),
         it.userId(),
-        com.schippernaasttilde.collab.events.NotificationKind.valueOf(it.kind().name()),
+        com.schippernaasttilde.collab.events.NotificationKind.valueOf(it.kind()),
         it.containerId(),
         request.title(),
         "",

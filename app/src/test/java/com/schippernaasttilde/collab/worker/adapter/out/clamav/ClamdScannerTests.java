@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ScanVerdict;
 import com.schippernaasttilde.collab.worker.config.WorkerProperties;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ScanVerdict;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;

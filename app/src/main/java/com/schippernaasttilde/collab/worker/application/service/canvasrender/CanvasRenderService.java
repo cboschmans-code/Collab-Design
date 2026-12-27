@@ -8,10 +8,11 @@ import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.CanvasRenderer;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.CanvasRenderer.Drawing;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.Canvases;
+import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.DueThumbnail;
+import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.Picture;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.RenderResultPublisher;
+import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.RenderResultPublisher.Export;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.ThumbnailSchedule;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.DueThumbnail;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.Picture;
 import com.schippernaasttilde.collab.worker.domain.model.canvasrender.RequestedExport;
 import com.schippernaasttilde.collab.worker.domain.service.assetprocessing.ThumbnailPolicy;
 import com.schippernaasttilde.collab.worker.domain.service.canvasrender.PicturePolicy;
@@ -115,24 +116,28 @@ public class CanvasRenderService implements RenderCanvas {
   private void make(RequestedExport it) {
     var content = canvases.version(it.documentId(), it.snapshotVersion()).orElse(null);
     if (content == null) {
-      results.exportFailed(it, "The version is gone");
+      results.exportFailed(reference(it), "The version is gone");
       return;
     }
     var links = new HashMap<UUID, URI>();
     for (var picture : canvases.picturesFor(it.requestedBy(), content.pictures())) {
-      link(picture, PicturePolicy.showsOriginal(picture), links);
+      link(picture, showsOriginal(picture), links);
     }
     try (var scratch = scratchSpace.open()) {
       var file = scratch.file("export." + it.format().extension());
       var drawing = new Drawing(content.state(), links);
-      if (!renderer.drawPage(drawing, it.format(), it.pageId(), it.scale(), file)) {
+      if (!renderer.drawPage(drawing, it.format().extension(), it.pageId(), it.scale(), file)) {
         LOG.warn("Canvas {} cannot be drawn", it.documentId());
-        results.exportFailed(it, "It cannot be drawn");
+        results.exportFailed(reference(it), "It cannot be drawn");
         return;
       }
       objects.putExport(it.key(), it.format().contentType(), file);
-      results.exportCompleted(it);
+      results.exportCompleted(reference(it), it.key());
     }
+  }
+
+  private static boolean showsOriginal(Picture it) {
+    return PicturePolicy.showsOriginal(it.contentType(), it.sizeBytes(), it.thumbnailKey() != null);
   }
 
   private void link(Picture it, boolean original, Map<UUID, URI> links) {
@@ -145,7 +150,11 @@ public class CanvasRenderService implements RenderCanvas {
 
   @Override
   public void giveUp(WantedExport it) {
-    results.exportFailed(requested(it), "Every attempt failed");
+    results.exportFailed(reference(requested(it)), "Every attempt failed");
+  }
+
+  private static Export reference(RequestedExport it) {
+    return new Export(it.workspaceId(), it.exportId(), it.documentId());
   }
 
   private static RequestedExport requested(WantedExport it) {

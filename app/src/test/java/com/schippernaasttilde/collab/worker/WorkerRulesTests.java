@@ -13,14 +13,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure.SourceObjectMissing;
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset.UploadedFile;
 import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
 import com.schippernaasttilde.collab.worker.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.DetectedType;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.JobResultPublisher;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ProcessedAsset.Outcome;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ScanVerdict;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ScratchSpace;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer.Size;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.VirusScanner;
 import com.schippernaasttilde.collab.worker.application.port.out.retention.AuditTrail;
 import com.schippernaasttilde.collab.worker.application.port.out.retention.ModuleRetention;
@@ -28,11 +33,6 @@ import com.schippernaasttilde.collab.worker.application.port.out.retention.OwnRe
 import com.schippernaasttilde.collab.worker.application.port.out.retention.Workspaces;
 import com.schippernaasttilde.collab.worker.application.service.assetprocessing.AssetProcessingService;
 import com.schippernaasttilde.collab.worker.application.service.retention.RetentionService;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError.SourceObjectMissing;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.DetectedType;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ProcessedAsset.Outcome;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ScanVerdict;
 import com.schippernaasttilde.collab.worker.domain.service.retention.RetentionSchedule;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -131,7 +131,7 @@ class WorkerRulesTests {
     when(scanner.scan(any())).thenReturn(ScanVerdict.CLEAN);
     when(types.detect(any(), any()))
         .thenReturn(new DetectedType("image/png", Optional.of("image/png")));
-    when(thumbnailer.sizeOf(any())).thenReturn(Optional.of(new ImageSize(50_001, 1_000)));
+    when(thumbnailer.sizeOf(any())).thenReturn(Optional.of(new Size(50_001, 1_000)));
 
     assets.process(file);
 

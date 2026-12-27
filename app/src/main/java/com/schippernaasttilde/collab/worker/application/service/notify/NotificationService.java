@@ -2,11 +2,11 @@ package com.schippernaasttilde.collab.worker.application.service.notify;
 
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.port.in.notify.ManageNotifications;
 import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationQueries;
+import com.schippernaasttilde.collab.worker.application.service.WorkerFailures;
 import com.schippernaasttilde.collab.worker.application.view.NotificationPosition;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError.InvalidRequest;
 import com.schippernaasttilde.collab.worker.domain.model.notify.NotificationSettings;
 import com.schippernaasttilde.collab.worker.domain.model.notify.PushServices;
 import com.schippernaasttilde.collab.worker.domain.model.notify.PushSubscription;
@@ -79,11 +79,11 @@ public class NotificationService implements ManageNotifications {
 
   @Override
   @UseCaseTransaction
-  public Either<WorkerError, Void> changeSettings(UUID userId, Settings it) {
+  public Either<WorkerFailure, Void> changeSettings(UUID userId, Settings it) {
     return NotificationSettings.validateThenCreate(it.pushEnabled(), it.quietFrom(), it.quietTo())
         .toEither()
-        .<WorkerError>mapLeft(error -> new InvalidRequest(List.of(error)))
-        .map(valid -> {
+        .mapLeft(WorkerFailures::of)
+        .<Void>map(valid -> {
           settings.save(userId, valid, clock.instant());
           return null;
         });
@@ -91,12 +91,12 @@ public class NotificationService implements ManageNotifications {
 
   @Override
   @UseCaseTransaction
-  public Either<WorkerError, Void> addBrowser(UUID userId, Browser it) {
+  public Either<WorkerFailure, Void> addBrowser(UUID userId, Browser it) {
     return PushSubscription.validateThenCreate(
             ids.next(), userId, it.endpoint(), it.p256dh(), it.auth(), pushServices)
         .toEither()
-        .<WorkerError>mapLeft(error -> new InvalidRequest(List.of(error)))
-        .map(valid -> {
+        .mapLeft(WorkerFailures::of)
+        .<Void>map(valid -> {
           subscriptions.save(valid, it.userAgent(), clock.instant());
           return null;
         });

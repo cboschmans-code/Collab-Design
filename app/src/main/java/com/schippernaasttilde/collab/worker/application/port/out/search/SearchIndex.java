@@ -2,8 +2,6 @@ package com.schippernaasttilde.collab.worker.application.port.out.search;
 
 import com.schippernaasttilde.collab.worker.application.view.SearchHitView;
 import com.schippernaasttilde.collab.worker.application.view.SearchPosition;
-import com.schippernaasttilde.collab.worker.domain.model.search.SearchEntry;
-import com.schippernaasttilde.collab.worker.domain.model.search.SearchText;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -17,7 +15,7 @@ public interface SearchIndex {
   record Query(
       UUID workspaceId,
       Set<UUID> containers,
-      SearchText text,
+      String text,
       SearchEntry.Kind kind,
       UUID authorId,
       Instant createdBefore,

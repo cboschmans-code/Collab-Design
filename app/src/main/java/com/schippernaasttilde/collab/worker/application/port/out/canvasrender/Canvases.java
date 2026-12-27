@@ -1,7 +1,5 @@
 package com.schippernaasttilde.collab.worker.application.port.out.canvasrender;
 
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.CanvasContent;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.Picture;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

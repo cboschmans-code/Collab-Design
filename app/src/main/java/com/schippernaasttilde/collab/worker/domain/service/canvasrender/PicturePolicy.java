@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.worker.domain.service.canvasrender;
 
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.Picture;
 import java.util.Set;
 
 /** Which file of a picture goes into an export. A thumbnail always shows the small one. */
@@ -14,10 +13,10 @@ public final class PicturePolicy {
 
   private PicturePolicy() {}
 
-  /** Without a thumbnail it has too many pixels, or is damaged. */
-  public static boolean showsOriginal(Picture it) {
-    return it.thumbnailKey() != null
-        && it.sizeBytes() <= MAX_BYTES
-        && IMAGES.contains(it.contentType());
+  /**
+   * @param hasThumbnail without one it has too many pixels, or is damaged
+   */
+  public static boolean showsOriginal(String contentType, long sizeBytes, boolean hasThumbnail) {
+    return hasThumbnail && sizeBytes <= MAX_BYTES && IMAGES.contains(contentType);
   }
 }

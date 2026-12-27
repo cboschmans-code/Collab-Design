@@ -49,12 +49,13 @@ The Worker is mostly orchestration, so most of its logic sits in application ser
 
 | Aggregate | Identity | Invariants |
 | --- | --- | --- |
-| `SearchEntry` | Source entity id | Only a newer `sourceVersion` may replace content; `kind` and container never change |
 | `Notification` | `NotificationId` | Unique per user, source event and kind; can be marked read once |
 | `PushSubscription` | Endpoint URL | Belongs to one user; removed when the push service answers 404 or 410 |
 | `NotificationSettings` | `UserId` | Quiet hours need both start and end |
 
-The aggregates are created through `validateThenCreate`. Replays are not failures: an older `sourceVersion`, a notification that already exists or one that is already read returns `Right` and changes nothing.
+A `SearchEntry` is not an aggregate but a record of the `SearchIndex` port, because the index itself keeps its rules: only a newer `sourceVersion` may replace the content, and `kind` and container never change.
+
+`PushSubscription` and `NotificationSettings` are created through `validateThenCreate`. Replays are not failures: an older `sourceVersion`, a notification that already exists or one that is already read returns `Right` and changes nothing.
 
 ### Errors
 
@@ -67,11 +68,12 @@ public sealed interface WorkerError {
         record InvalidPushSubscription() implements InvalidInput {}  // also when it is not of a known push service
         record InvalidSearchQuery() implements InvalidInput {}
     }
-    record InvalidRequest(List<InvalidInput> errors) implements WorkerError {} // the failed Validation, as one Left
     record WorkspaceNotFound() implements WorkerError {}                       // or the caller is no member
     record SourceObjectMissing(String objectKey) implements WorkerError {}
 }
 ```
+
+The use cases return `WorkerFailure` from `application.port.in`, without domain types and with every invalid input as an `InvalidRequest`. `WorkerFailures` maps the one to the other.
 
 ### Domain services
 
@@ -94,14 +96,14 @@ public sealed interface WorkerError {
 | `RenderCanvas` | `onCanvasChanged`, `makeNextThumbnail`, `export`, `giveUp` | `CanvasRenderService` |
 | `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
 
-Results follow the shared contracts: jobs and commands return `Either<WorkerError, Void>`, except retention, indexing, notifying, push delivery and rendering, which have no failures that their caller has to know; `search` and the notification lists return `Either<WorkerError, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
+Results follow the shared contracts: jobs and commands return `Either<WorkerFailure, Void>`, except retention, indexing, notifying, push delivery and rendering, which have no failures that their caller has to know; `search` and the notification lists return `Either<WorkerFailure, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
 
 ### Outbound ports and adapters
 
 | Port | Adapter |
 | --- | --- |
 | `SearchIndex` (upsert, delete, query with ACL filter) | `adapter.out.persistence` (PostgreSQL full text); later an OpenSearch adapter behind the same port |
-| `NotificationRepository`, `PushSubscriptionRepository`, `NotificationSettingsRepository`, `ProcessedEvents` | `adapter.out.persistence` |
+| `NotificationRecords`, `PushSubscriptionRecords`, `NotificationSettingsRecords` (below the repositories of the domain), `ProcessedEvents` | `adapter.out.persistence` |
 | `PresenceLookup`, `PushThrottle`, `LiveNotifier`, `ThumbnailSchedule` | `adapter.out.redis`. Without Redis everyone counts as away, pushes are not throttled, and canvases get no new thumbnails |
 | `PushGateway` | `adapter.out.webpush` |
 | `VirusScanner` | `adapter.out.clamav` (clamd `INSTREAM`) |

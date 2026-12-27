@@ -9,11 +9,10 @@ import com.schippernaasttilde.collab.events.ThumbnailCreated;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.JobResultPublisher;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ProcessedAsset;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer.Size;
+import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.DueThumbnail;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.RenderResultPublisher;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ProcessedAsset;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.DueThumbnail;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.RequestedExport;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
@@ -50,8 +49,8 @@ class KafkaJobResultPublisher implements JobResultPublisher, RenderResultPublish
             it.assetId(),
             ScanStatus.valueOf(it.outcome().name()),
             List.copyOf(it.thumbnailKeys()),
-            it.size().map(ImageSize::width).orElse(null),
-            it.size().map(ImageSize::height).orElse(null),
+            it.size().map(Size::width).orElse(null),
+            it.size().map(Size::height).orElse(null),
             it.sha256().orElse(null),
             it.contentType().orElse(null)));
   }
@@ -64,17 +63,16 @@ class KafkaJobResultPublisher implements JobResultPublisher, RenderResultPublish
   }
 
   @Override
-  public void exportCompleted(RequestedExport it) {
-    send(it.documentId(), completed(it, ExportStatus.COMPLETED, it.key(), null));
+  public void exportCompleted(Export it, String key) {
+    send(it.documentId(), completed(it, ExportStatus.COMPLETED, key, null));
   }
 
   @Override
-  public void exportFailed(RequestedExport it, String reason) {
+  public void exportFailed(Export it, String reason) {
     send(it.documentId(), completed(it, ExportStatus.FAILED, null, reason));
   }
 
-  private ExportCompleted completed(
-      RequestedExport it, ExportStatus status, String key, String error) {
+  private ExportCompleted completed(Export it, ExportStatus status, String key, String error) {
     return new ExportCompleted(
         header(it.workspaceId()), it.exportId(), it.documentId(), status, key, error);
   }

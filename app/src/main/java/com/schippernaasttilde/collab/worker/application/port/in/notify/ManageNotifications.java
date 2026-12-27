@@ -1,8 +1,8 @@
 package com.schippernaasttilde.collab.worker.application.port.in.notify;
 
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.view.NotificationPosition;
 import com.schippernaasttilde.collab.worker.application.view.NotificationView;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import io.vavr.control.Either;
 import java.time.LocalTime;
 import java.util.List;
@@ -34,9 +34,9 @@ public interface ManageNotifications {
 
   Settings settings(UUID userId);
 
-  Either<WorkerError, Void> changeSettings(UUID userId, Settings settings);
+  Either<WorkerFailure, Void> changeSettings(UUID userId, Settings settings);
 
-  Either<WorkerError, Void> addBrowser(UUID userId, Browser browser);
+  Either<WorkerFailure, Void> addBrowser(UUID userId, Browser browser);
 
   void removeBrowser(UUID userId, String endpoint);
 }

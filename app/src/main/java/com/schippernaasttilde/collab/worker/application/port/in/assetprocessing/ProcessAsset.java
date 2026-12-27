@@ -1,6 +1,6 @@
 package com.schippernaasttilde.collab.worker.application.port.in.assetprocessing;
 
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.UUID;
@@ -30,7 +30,7 @@ public interface ProcessAsset {
   }
 
   /** Scans the file, makes thumbnails and reports the result. Can be repeated. */
-  Either<WorkerError, Void> process(UploadedFile file);
+  Either<WorkerFailure, Void> process(UploadedFile file);
 
   /** Reports that there will be no result, so that nobody waits for it. */
   void giveUp(UploadedFile file);

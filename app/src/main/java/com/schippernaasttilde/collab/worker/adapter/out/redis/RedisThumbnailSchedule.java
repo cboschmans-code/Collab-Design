@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.worker.adapter.out.redis;
 
+import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.DueThumbnail;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.ThumbnailSchedule;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.DueThumbnail;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;

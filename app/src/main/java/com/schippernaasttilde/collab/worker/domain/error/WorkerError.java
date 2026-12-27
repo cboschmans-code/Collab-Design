@@ -1,7 +1,5 @@
 package com.schippernaasttilde.collab.worker.domain.error;
 
-import java.util.List;
-
 /** The few failures we expect. The rest is infrastructure: an exception, which is retried. */
 public sealed interface WorkerError {
 
@@ -15,9 +13,6 @@ public sealed interface WorkerError {
 
     record InvalidSearchQuery() implements InvalidInput {}
   }
-
-  /** Everything that is wrong with the input. */
-  record InvalidRequest(List<InvalidInput> errors) implements WorkerError {}
 
   /** Or the caller is not a member. */
   record WorkspaceNotFound() implements WorkerError {}

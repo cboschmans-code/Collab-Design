@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.worker.adapter.out.clamav;
 
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ScanVerdict;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.VirusScanner;
 import com.schippernaasttilde.collab.worker.config.WorkerProperties;
 import com.schippernaasttilde.collab.worker.config.WorkerProperties.Clamd;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ScanVerdict;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;

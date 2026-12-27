@@ -1,8 +1,8 @@
 package com.schippernaasttilde.collab.worker.application.port.in.search;
 
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.view.SearchHitView;
 import com.schippernaasttilde.collab.worker.application.view.SearchPosition;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.List;
@@ -33,5 +33,5 @@ public interface SearchContent {
    */
   record Page(List<SearchHitView> items, SearchPosition next) {}
 
-  Either<WorkerError, Page> search(Search search);
+  Either<WorkerFailure, Page> search(Search search);
 }

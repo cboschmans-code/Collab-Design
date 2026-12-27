@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.worker.adapter.out.persistence;
 
-import com.schippernaasttilde.collab.worker.domain.model.notify.PushSubscription;
-import com.schippernaasttilde.collab.worker.domain.repository.PushSubscriptionRepository;
+import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecord;
+import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecords;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-class JdbcPushSubscriptions implements PushSubscriptionRepository {
+class JdbcPushSubscriptions implements PushSubscriptionRecords {
 
   private final JdbcClient jdbc;
 
@@ -20,7 +20,7 @@ class JdbcPushSubscriptions implements PushSubscriptionRepository {
   }
 
   @Override
-  public List<PushSubscription> findAll(UUID userId) {
+  public List<PushSubscriptionRecord> findAll(UUID userId) {
     return jdbc.sql(
             """
             select id, user_id, endpoint, p256dh, auth from worker.push_subscriptions
@@ -28,7 +28,7 @@ class JdbcPushSubscriptions implements PushSubscriptionRepository {
             """)
         .param(userId)
         .query((row, number) ->
-            new PushSubscription(
+            new PushSubscriptionRecord(
                 row.getObject("id", UUID.class),
                 row.getObject("user_id", UUID.class),
                 row.getString("endpoint"),
@@ -38,7 +38,7 @@ class JdbcPushSubscriptions implements PushSubscriptionRepository {
   }
 
   @Override
-  public void save(PushSubscription it, String userAgent, Instant at) {
+  public void save(PushSubscriptionRecord it, String userAgent, Instant at) {
     jdbc.sql(
             """
             insert into worker.push_subscriptions

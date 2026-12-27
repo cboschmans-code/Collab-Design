@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.worker.domain.service.assetprocessing;
 
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.DetectedType;
 import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
 import java.util.List;
 import java.util.Set;
@@ -19,12 +18,12 @@ public final class ThumbnailPolicy {
   private ThumbnailPolicy() {}
 
   /** Trusts the content, never what the browser said: other image formats are riskier to read. */
-  public static boolean isImage(DetectedType type) {
-    return IMAGES.contains(type.actual());
+  public static boolean isImage(String contentType) {
+    return IMAGES.contains(contentType);
   }
 
-  public static boolean isPdf(DetectedType type) {
-    return type.actual().equals("application/pdf");
+  public static boolean isPdf(String contentType) {
+    return contentType.equals("application/pdf");
   }
 
   public static boolean isSmallEnough(ImageSize size) {

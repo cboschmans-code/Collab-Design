@@ -2,7 +2,7 @@ package com.schippernaasttilde.collab.worker.adapter.out.redis;
 
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.worker.application.port.out.notify.LiveNotifier;
-import com.schippernaasttilde.collab.worker.domain.model.notify.Notification;
+import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationRecord;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -37,7 +37,7 @@ class RedisLiveNotifier implements LiveNotifier {
   }
 
   @Override
-  public void notified(List<Notification> notifications) {
+  public void notified(List<NotificationRecord> notifications) {
     try {
       for (var it : notifications) {
         redis.convertAndSend(
@@ -50,11 +50,12 @@ class RedisLiveNotifier implements LiveNotifier {
     }
   }
 
-  private static com.schippernaasttilde.contracts.worker.model.Notification data(Notification it) {
+  private static com.schippernaasttilde.contracts.worker.model.Notification data(
+      NotificationRecord it) {
     return new com.schippernaasttilde.contracts.worker.model.Notification(
         it.id(),
         it.workspaceId(),
-        com.schippernaasttilde.contracts.worker.model.NotificationKind.valueOf(it.kind().name()),
+        com.schippernaasttilde.contracts.worker.model.NotificationKind.valueOf(it.kind()),
         it.title(),
         it.body(),
         it.link(),

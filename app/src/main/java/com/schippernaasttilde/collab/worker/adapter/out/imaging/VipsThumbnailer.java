@@ -1,7 +1,6 @@
 package com.schippernaasttilde.collab.worker.adapter.out.imaging;
 
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -23,7 +22,7 @@ class VipsThumbnailer implements Thumbnailer {
   }
 
   @Override
-  public Optional<ImageSize> sizeOf(Path image) {
+  public Optional<Size> sizeOf(Path image) {
     var header = programs.run(List.of("vipsheader", "-a", image.toString()));
     if (header.isEmpty()) {
       return Optional.empty();
@@ -37,8 +36,8 @@ class VipsThumbnailer implements Thumbnailer {
     var turned = field(header.get(), "orientation").orElse(1) >= 5;
     return Optional.of(
         turned
-            ? new ImageSize(height.getAsInt(), width.getAsInt())
-            : new ImageSize(width.getAsInt(), height.getAsInt()));
+            ? new Size(height.getAsInt(), width.getAsInt())
+            : new Size(width.getAsInt(), height.getAsInt()));
   }
 
   private static OptionalInt field(String header, String name) {

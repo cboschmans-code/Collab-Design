@@ -93,8 +93,8 @@ messaging/                         # one module; the same shape for auth, canvas
 | --- | --- | --- |
 | `domain` | Java, `io.vavr`, `shared.domain` (ids, `Clock`, base types) | Spring, JPA, Jackson, any adapter or application type |
 | `application` | `domain`, `shared`, `io.vavr` | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: `@Service`, and `@Transactional` only on methods that do not return `Either` |
-| `adapter.in` | `application.port.in`, `domain.error`, `io.vavr`, module API types | Domain repositories or `application.port.out` |
-| `adapter.out` | `application.port.out`, `domain.repository`, `domain.model`, frameworks | `application.port.in`, `application.service` |
+| `adapter.in` | `application.port.in`, `io.vavr`, module API types | `domain`, `application.port.out` or `application.service` |
+| `adapter.out` | `application.port.out`, frameworks | `domain`, `application.port.in` or `application.service` |
 | Module root (API) | `shared` only; plain records and interfaces | Domain, application or Vavr types in signatures |
 
 **Decided 27 Dec 2026** ([ADR](adr/261227-map-domain-types-in-the-application-layer.md)): the domain is closed to everything but the application layer, and jMolecules enforces it. All four `domain` packages carry `@Application`, so ports and adapters cannot use their types:
@@ -103,7 +103,7 @@ messaging/                         # one module; the same shape for auth, canvas
 - `port/out` works with ids, module API types and records of plain values (`AssetRecord`, saved through `AssetRecords`). The repository interface stays in the domain, and `application/service` implements it (`StoredAssetRepository`).
 - The mappers in `application` are written by hand (`AssetRecordMapper`), each with a test that no field is lost or swapped. MapStruct stays in `adapter.out.persistence`: the core does not depend on it.
 
-This holds for every module except `worker`, which follows; until then the table above applies to it. `LayerRulesTests` lists the modules that are done.
+This holds for every module. jMolecules checks it by the labels of the packages, and `LayerRulesTests` by their names.
 
 ### Building blocks
 
@@ -114,7 +114,7 @@ This holds for every module except `worker`, which follows; until then the table
 - **Application services** implement one or more use cases from `port/in`: load aggregates through repository ports, call domain methods and services, save, then publish. They return `Either<E, Void>`, or `Either<E, T>` when the caller needs data back. They own transactions and authorisation checks.
 - **Integration events** (the records in the module root, listed in the Kafka section) are made by the application service from domain events and published through the `IntegrationEventPublisher` port. Its adapter calls Spring’s `ApplicationEventPublisher` inside the transaction, so Spring Modulith’s registry (for module listeners) and the outbox (for Kafka) both record the event with the change.
 - **Reads:** list and search screens use query ports in `port/out` (for example `ChannelQueries`) that return DTOs straight from SQL, instead of loading aggregates (light CQRS).
-- **Persistence:** JPA entities live only in `adapter.out.persistence`, mapped with MapStruct: to and from stored records where the domain is closed (see “Layer rules”), and to and from aggregates in the other modules. Aggregates keep a `version` that the mapper copies to the entity for optimistic locking. **Decided 21 Dec 2026:** the domain stays framework-free, at the cost of a second class per aggregate.
+- **Persistence:** JPA entities live only in `adapter.out.persistence`, mapped with MapStruct: to and from the stored records of `port/out` (see “Layer rules”). Aggregates keep a `version` that the mapper copies to the entity for optimistic locking. **Decided 21 Dec 2026:** the domain stays framework-free, at the cost of a second class per aggregate.
 - **Calls between modules:** a module never imports another module’s API directly in its application layer. It defines an outbound port (for example `WorkspaceMembership` in messaging) and an adapter in `adapter.out.modules` that calls the other module’s API. Events from other modules arrive in `adapter.in.events` (`@ApplicationModuleListener`) and become commands on `port/in`.
 
 ### Errors and transactions
@@ -122,7 +122,7 @@ This holds for every module except `worker`, which follows; until then the table
 - **Expected failures are values.** Each module defines its errors as a sealed interface hierarchy of records in `domain.error`. Java requires all permitted types of a sealed interface to be in the same package here, because the app does not use Java modules, so there is one hierarchy per module and no sealed root in `shared`.
 - **Exceptions are for bugs and infrastructure failures** (database down, optimistic lock conflicts). They are not turned into `Left`.
 - **A `Left` rolls the transaction back.** Use cases that write and return `Either` are annotated with `@UseCaseTransaction` from `shared`, not Spring’s `@Transactional`, which commits when a method returns `Left`.
-- `adapter.in` maps each error to a problem-details `code` with an exhaustive `switch` (no `default`), so a new error does not compile until it is mapped.
+- The application layer maps each error to a failure of `port/in`, and `adapter.in` maps that to a problem-details `code`, both with an exhaustive `switch` (no `default`), so a new error does not compile until it is mapped.
 - **A `Left` never carries work that must be kept.** When a use case stores something and also has bad news (a snapshot over the soft limit, an infected file), that is a `Right` whose value says so.
 - **Kafka listeners** log a `Left` and acknowledge the record, because a retry gives the same answer. Only exceptions are retried and reach the dead-letter topic. A module doc may send a specific `Left` to the dead-letter topic instead.
 - **Module event listeners** (`@ApplicationModuleListener`) already run in a Spring transaction. A `Left` from the use case they call marks that transaction too, so it ends in an `UnexpectedRollbackException` and the event is resubmitted. Use cases called this way therefore return `Right` when there is nothing left to do.

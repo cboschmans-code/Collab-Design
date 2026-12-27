@@ -74,9 +74,6 @@ class LayerRulesTests {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
-            module + ".domain.model..",
-            module + ".domain.service..",
-            module + ".domain.repository..",
             module + ".application.port.out..",
             module + ".application.service..",
             module + ".adapter.out..")
@@ -89,8 +86,6 @@ class LayerRulesTests {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
-            module + ".domain.service..",
-            module + ".domain.error..",
             module + ".application.port.in..",
             module + ".application.service..",
             module + ".adapter.in..")
@@ -111,10 +106,10 @@ class LayerRulesTests {
 
   /**
    * The application layer maps between the domain and the ports. jMolecules checks this too, but
-   * only for packages that carry a label. The other modules follow.
+   * only for packages that carry a label.
    */
   @ParameterizedTest
-  @ValueSource(strings = {"auth", "assets", "messaging", "canvas"})
+  @ValueSource(strings = {"auth", "assets", "messaging", "canvas", "worker"})
   void onlyTheApplicationLayerKnowsTheDomain(String name) {
     var module = ROOT + name;
     noClasses()

@@ -2,9 +2,9 @@ package com.schippernaasttilde.collab.worker.adapter.in.kafka;
 
 import com.schippernaasttilde.collab.events.AssetUploaded;
 import com.schippernaasttilde.collab.shared.kafka.PoisonRecordException;
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset;
 import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset.UploadedFile;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.apache.avro.specific.SpecificRecord;
@@ -41,19 +41,18 @@ class UploadedAssetListener {
     if (message.value() instanceof AssetUploaded it) {
       assets
           .process(file(it))
-          .getOrElseThrow(error ->
-              switch (error) {
-                case WorkerError.SourceObjectMissing(var key) ->
+          .getOrElseThrow(failure ->
+              switch (failure) {
+                case WorkerFailure.SourceObjectMissing(var key) ->
                     new PoisonRecordException("There is no object " + key);
-                case WorkerError.InvalidInput other -> unexpected(other);
-                case WorkerError.InvalidRequest other -> unexpected(other);
-                case WorkerError.WorkspaceNotFound other -> unexpected(other);
+                case WorkerFailure.InvalidRequest other -> unexpected(other);
+                case WorkerFailure.WorkspaceNotFound other -> unexpected(other);
               });
     }
   }
 
-  private static PoisonRecordException unexpected(WorkerError error) {
-    return new PoisonRecordException("Not an error of this job: " + error);
+  private static PoisonRecordException unexpected(WorkerFailure failure) {
+    return new PoisonRecordException("Not an error of this job: " + failure);
   }
 
   /** What we gave up on, after the retries. Otherwise the uploader waits for nothing. */

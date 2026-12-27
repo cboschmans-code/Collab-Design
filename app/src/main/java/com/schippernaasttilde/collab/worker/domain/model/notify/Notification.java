@@ -19,10 +19,4 @@ public record Notification(
     String body,
     String link,
     UUID sourceEventId,
-    Instant createdAt) {
-
-  public Notification withId(UUID other) {
-    return new Notification(
-        other, workspaceId, userId, kind, containerId, title, body, link, sourceEventId, createdAt);
-  }
-}
+    Instant createdAt) {}

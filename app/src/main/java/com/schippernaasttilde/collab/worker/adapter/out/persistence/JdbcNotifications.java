@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.worker.adapter.out.persistence;
 
 import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationQueries;
+import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationRecord;
+import com.schippernaasttilde.collab.worker.application.port.out.notify.NotificationRecords;
 import com.schippernaasttilde.collab.worker.application.view.NotificationPosition;
 import com.schippernaasttilde.collab.worker.application.view.NotificationView;
-import com.schippernaasttilde.collab.worker.domain.model.notify.Notification;
-import com.schippernaasttilde.collab.worker.domain.repository.NotificationRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-class JdbcNotifications implements NotificationRepository, NotificationQueries {
+class JdbcNotifications implements NotificationRecords, NotificationQueries {
 
   private record Key(UUID userId, UUID sourceEventId, String kind) {}
 
@@ -32,7 +32,7 @@ class JdbcNotifications implements NotificationRepository, NotificationQueries {
 
   /** The update changes nothing, but makes PostgreSQL return rows that exist too. */
   @Override
-  public List<Notification> saveAll(List<Notification> notifications) {
+  public List<NotificationRecord> saveAll(List<NotificationRecord> notifications) {
     if (notifications.isEmpty()) {
       return List.of();
     }
@@ -50,14 +50,14 @@ class JdbcNotifications implements NotificationRepository, NotificationQueries {
                 on conflict (user_id, source_event_id, kind) do update set kind = old.kind
                 returning id, user_id, source_event_id, kind
                 """)
-            .param("ids", uuids(notifications, Notification::id))
-            .param("workspaces", uuids(notifications, Notification::workspaceId))
-            .param("users", uuids(notifications, Notification::userId))
-            .param("kinds", texts(notifications, it -> it.kind().name()))
-            .param("titles", texts(notifications, Notification::title))
-            .param("bodies", texts(notifications, Notification::body))
-            .param("links", texts(notifications, Notification::link))
-            .param("events", uuids(notifications, Notification::sourceEventId))
+            .param("ids", uuids(notifications, NotificationRecord::id))
+            .param("workspaces", uuids(notifications, NotificationRecord::workspaceId))
+            .param("users", uuids(notifications, NotificationRecord::userId))
+            .param("kinds", texts(notifications, NotificationRecord::kind))
+            .param("titles", texts(notifications, NotificationRecord::title))
+            .param("bodies", texts(notifications, NotificationRecord::body))
+            .param("links", texts(notifications, NotificationRecord::link))
+            .param("events", uuids(notifications, NotificationRecord::sourceEventId))
             .param("times", texts(notifications, it -> it.createdAt().toString()))
             .query((row, number) ->
                 new Saved(
@@ -70,15 +70,17 @@ class JdbcNotifications implements NotificationRepository, NotificationQueries {
             .stream()
             .collect(Collectors.toMap(Saved::key, Saved::id));
     return notifications.stream()
-        .map(it -> it.withId(ids.get(new Key(it.userId(), it.sourceEventId(), it.kind().name()))))
+        .map(it -> it.withId(ids.get(new Key(it.userId(), it.sourceEventId(), it.kind()))))
         .toList();
   }
 
-  private static UUID[] uuids(List<Notification> from, Function<Notification, UUID> field) {
+  private static UUID[] uuids(
+      List<NotificationRecord> from, Function<NotificationRecord, UUID> field) {
     return from.stream().map(field).toArray(UUID[]::new);
   }
 
-  private static String[] texts(List<Notification> from, Function<Notification, String> field) {
+  private static String[] texts(
+      List<NotificationRecord> from, Function<NotificationRecord, String> field) {
     return from.stream().map(field).toArray(String[]::new);
   }
 

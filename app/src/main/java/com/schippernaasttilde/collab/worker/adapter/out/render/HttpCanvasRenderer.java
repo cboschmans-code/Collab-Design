@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import com.schippernaasttilde.collab.worker.application.port.out.canvasrender.CanvasRenderer;
 import com.schippernaasttilde.collab.worker.config.WorkerProperties;
-import com.schippernaasttilde.collab.worker.domain.model.canvasrender.RequestedExport;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.observation.transport.RequestReplySenderContext;
@@ -77,9 +76,8 @@ class HttpCanvasRenderer implements CanvasRenderer {
   }
 
   @Override
-  public boolean drawPage(
-      Drawing it, RequestedExport.Format format, String pageId, double scale, Path to) {
-    return draw(new Body(it.state(), format.extension(), pageId, scale, null, it.pictures()), to);
+  public boolean drawPage(Drawing it, String format, String pageId, double scale, Path to) {
+    return draw(new Body(it.state(), format, pageId, scale, null, it.pictures()), to);
   }
 
   private boolean draw(Body body, Path to) {

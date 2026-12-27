@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.worker.application.port.out.push;
 
-import com.schippernaasttilde.collab.worker.domain.model.notify.PushSubscription;
 import java.util.UUID;
 
 public interface PushGateway {
@@ -17,5 +16,5 @@ public interface PushGateway {
 
   record Push(UUID notificationId, String title, String body, String link, boolean urgent) {}
 
-  Result send(PushSubscription to, Push push);
+  Result send(PushSubscriptionRecord to, Push push);
 }

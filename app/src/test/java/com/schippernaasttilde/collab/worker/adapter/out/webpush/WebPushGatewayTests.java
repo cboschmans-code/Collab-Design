@@ -7,8 +7,8 @@ import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jwt.SignedJWT;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushGateway.Push;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushGateway.Result;
+import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecord;
 import com.schippernaasttilde.collab.worker.config.PushProperties;
-import com.schippernaasttilde.collab.worker.domain.model.notify.PushSubscription;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -169,8 +169,8 @@ class WebPushGatewayTests {
         new VapidTokens(properties, Clock.systemUTC()), JsonMapper.builder().build());
   }
 
-  private PushSubscription browser(String key) {
-    return new PushSubscription(
+  private PushSubscriptionRecord browser(String key) {
+    return new PushSubscriptionRecord(
         UUID.randomUUID(),
         UUID.randomUUID(),
         "http://localhost:" + server.getAddress().getPort() + "/push/1",

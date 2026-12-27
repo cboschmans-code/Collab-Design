@@ -187,14 +187,14 @@ public class NotifierService implements Notify {
 
   private void tell(List<Notification> made, String channel) {
     var saved = notifications.saveAll(made);
-    live.notified(saved);
+    live.notified(saved.stream().map(NotificationRecordMapper::toRecord).toList());
     var away = presence.away(saved.stream().map(Notification::userId).collect(Collectors.toSet()));
     pushes.publish(
         saved.stream()
             .filter(it -> away.contains(it.userId()))
             .map(it ->
                 new NotificationRequestPublisher.PushRequest(
-                    it, PushPolicy.title(it.kind(), channel)))
+                    NotificationRecordMapper.toRecord(it), PushPolicy.title(it.kind(), channel)))
             .toList());
   }
 }

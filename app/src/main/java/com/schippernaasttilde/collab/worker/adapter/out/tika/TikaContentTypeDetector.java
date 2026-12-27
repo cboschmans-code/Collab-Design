@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.worker.adapter.out.tika;
 
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
-import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.DetectedType;
+import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.DetectedType;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;

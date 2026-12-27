@@ -1,7 +1,6 @@
-package com.schippernaasttilde.collab.worker.domain.model.assetprocessing;
+package com.schippernaasttilde.collab.worker.application.port.out.assetprocessing;
 
 import java.util.Optional;
-import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
  * What the first bytes of a file say about it.
@@ -10,5 +9,4 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param conclusive empty when the guess does not contradict or confirm what the browser said:
  *     plain text, or a zip that may be an Office file
  */
-@ValueObject
 public record DetectedType(String actual, Optional<String> conclusive) {}

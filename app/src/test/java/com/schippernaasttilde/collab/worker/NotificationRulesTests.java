@@ -30,6 +30,7 @@ import com.schippernaasttilde.collab.worker.application.port.out.notify.Processe
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushGateway;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushGateway.Result;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushMetrics;
+import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecord;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushThrottle;
 import com.schippernaasttilde.collab.worker.application.service.notify.NotifierService;
 import com.schippernaasttilde.collab.worker.application.service.push.PushDeliveryService;
@@ -136,6 +137,10 @@ class NotificationRulesTests {
 
   private PushSubscription browser(String name) {
     return new PushSubscription(UUID.randomUUID(), grace, name, "k", "a");
+  }
+
+  private static PushSubscriptionRecord to(PushSubscription browser) {
+    return argThat(it -> it != null && it.id().equals(browser.id()));
   }
 
   @Test
@@ -336,7 +341,7 @@ class NotificationRulesTests {
 
   @Test
   void triesOnlyTheBrowsersAgainThatDidNotAnswer() {
-    when(gateway.send(eq(laptop), any())).thenReturn(Result.UNAVAILABLE);
+    when(gateway.send(to(laptop), any())).thenReturn(Result.UNAVAILABLE);
 
     assertThatThrownBy(() -> pushes.deliver(push)).isInstanceOf(DependencyUnavailable.class);
 
@@ -344,15 +349,15 @@ class NotificationRulesTests {
     verify(throttle, never()).delivered(push.notificationId(), laptop.id());
 
     when(throttle.isDelivered(push.notificationId(), phone.id())).thenReturn(true);
-    when(gateway.send(eq(laptop), any())).thenReturn(Result.DELIVERED);
+    when(gateway.send(to(laptop), any())).thenReturn(Result.DELIVERED);
     pushes.deliver(push);
-    verify(gateway).send(eq(phone), any());
+    verify(gateway).send(to(phone), any());
   }
 
   @Test
   void forgetsABrowserThatIsGoneButNotOneThatRefuses() {
-    when(gateway.send(eq(phone), any())).thenReturn(Result.GONE);
-    when(gateway.send(eq(laptop), any())).thenReturn(Result.REFUSED);
+    when(gateway.send(to(phone), any())).thenReturn(Result.GONE);
+    when(gateway.send(to(laptop), any())).thenReturn(Result.REFUSED);
 
     pushes.deliver(push);
 

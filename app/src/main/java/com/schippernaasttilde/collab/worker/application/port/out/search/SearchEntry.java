@@ -1,8 +1,7 @@
-package com.schippernaasttilde.collab.worker.domain.model.search;
+package com.schippernaasttilde.collab.worker.application.port.out.search;
 
 import java.time.Instant;
 import java.util.UUID;
-import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
  * One thing that can be found.
@@ -12,7 +11,6 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param authorId null when unknown
  * @param sourceVersion only a higher one replaces the content
  */
-@ValueObject
 public record SearchEntry(
     UUID id,
     UUID workspaceId,

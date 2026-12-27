@@ -1,15 +1,15 @@
 package com.schippernaasttilde.collab.worker.application.service.search;
 
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.port.in.search.SearchContent;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkspaceMembers;
 import com.schippernaasttilde.collab.worker.application.port.out.search.ReadableContainers;
+import com.schippernaasttilde.collab.worker.application.port.out.search.SearchEntry;
 import com.schippernaasttilde.collab.worker.application.port.out.search.SearchIndex;
 import com.schippernaasttilde.collab.worker.application.port.out.search.SearchMetrics;
+import com.schippernaasttilde.collab.worker.application.service.WorkerFailures;
 import com.schippernaasttilde.collab.worker.application.view.SearchHitView;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
-import com.schippernaasttilde.collab.worker.domain.error.WorkerError.InvalidRequest;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.WorkspaceNotFound;
-import com.schippernaasttilde.collab.worker.domain.model.search.SearchEntry;
 import com.schippernaasttilde.collab.worker.domain.model.search.SearchText;
 import com.schippernaasttilde.collab.worker.domain.service.search.SnippetSanitizer;
 import io.vavr.control.Either;
@@ -35,13 +35,13 @@ public class SearchQueryService implements SearchContent {
   }
 
   @Override
-  public Either<WorkerError, Page> search(Search search) {
+  public Either<WorkerFailure, Page> search(Search search) {
     if (!workspaces.isMember(search.userId(), search.workspaceId())) {
-      return Either.left(new WorkspaceNotFound());
+      return Either.left(WorkerFailures.of(new WorkspaceNotFound()));
     }
     return SearchText.validateThenCreate(search.text())
         .toEither()
-        .<WorkerError>mapLeft(error -> new InvalidRequest(List.of(error)))
+        .mapLeft(WorkerFailures::of)
         .map(text -> metrics.measure(() -> search(search, text)));
   }
 
@@ -59,7 +59,7 @@ public class SearchQueryService implements SearchContent {
             new SearchIndex.Query(
                 search.workspaceId(),
                 containers,
-                text,
+                text.value(),
                 search.kind() == null ? null : SearchEntry.Kind.valueOf(search.kind()),
                 search.authorId(),
                 search.createdBefore(),

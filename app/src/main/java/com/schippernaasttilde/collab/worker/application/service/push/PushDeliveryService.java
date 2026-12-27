@@ -93,7 +93,7 @@ public class PushDeliveryService implements DeliverPush {
   private boolean send(RequestedPush push, PushSubscription to) {
     var result =
         gateway.send(
-            to,
+            PushSubscriptionRecordMapper.toRecord(to),
             new PushGateway.Push(
                 push.notificationId(), push.title(), push.body(), push.link(), push.urgent()));
     metrics.result(result.name().toLowerCase(Locale.ROOT));

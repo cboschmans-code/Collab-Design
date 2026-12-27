@@ -21,7 +21,9 @@ We will map between the domain and the ports inside the application layer, and l
 - **Storage:** `port/out` has a record of plain values per aggregate, such as `AssetRecord`. The repository interface stays in the domain, and a class in the application layer implements it on top of the storage port.
 - **Mappers in the application layer are written by hand.** The core must not depend on MapStruct. Adapters may still use it, between a stored record and its entity.
 
-The modules change one at a time: `assets`, `auth`, `messaging` and `canvas` first, then `worker`.
+A type that only carries values to or from a port, without rules of its own, belongs to that port and not to the domain. This occurs mostly in `worker`.
+
+The modules changed one at a time: `assets`, `auth`, `messaging`, `canvas` and `worker`.
 
 ## Consequences
 
@@ -34,7 +36,6 @@ The modules change one at a time: `assets`, `auth`, `messaging` and `canvas` fir
 - There is a third form of every stored aggregate: aggregate, record and entity. A new field goes into all three.
 - A handwritten mapper compiles when two fields of the same type are swapped. Every mapper therefore needs a test in which all values differ.
 - Ids cross the ports as plain `UUID`s, so the compiler no longer notices a user id in the place of a workspace id.
-- Until all modules are done, two styles exist side by side.
 
 **Revisit if**
 - the failure types and records turn out to be plain copies that only ever change together with the domain, and keeping them in step costs more than the separation gains.
