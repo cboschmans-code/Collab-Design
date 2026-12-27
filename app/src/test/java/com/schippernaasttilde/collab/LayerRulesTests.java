@@ -14,6 +14,7 @@ import io.vavr.control.Either;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -115,6 +116,9 @@ class LayerRulesTests {
         .that()
         .areDeclaredInClassesThat()
         .areAnnotatedWith(RestController.class)
+        .and()
+        .areDeclaredInClassesThat()
+        .areNotAssignableTo(ErrorController.class) // nobody calls /error
         .should()
         .beMetaAnnotatedWith(RequestMapping.class)
         .check(CLASSES);

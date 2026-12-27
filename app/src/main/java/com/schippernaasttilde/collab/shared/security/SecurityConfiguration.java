@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.shared.security;
 
 import com.schippernaasttilde.collab.shared.web.Problems;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
@@ -47,7 +48,11 @@ class SecurityConfiguration {
         .logout(AbstractHttpConfigurer::disable)
         .sessionManagement(it -> it.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(it ->
-            it.requestMatchers(EndpointRequest.toAnyEndpoint())
+            // Not a new request, but one that failed and is on its way to /error. Checked again,
+            // calls with a service token would end as a 403, and those without a token as a 401.
+            it.dispatcherTypeMatchers(DispatcherType.ERROR)
+                .permitAll()
+                .requestMatchers(EndpointRequest.toAnyEndpoint())
                 .permitAll()
                 // The token comes in the first STOMP frame, which the messaging module checks.
                 .requestMatchers("/ws/chat")

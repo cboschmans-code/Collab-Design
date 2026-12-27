@@ -68,7 +68,7 @@ class ProblemHandler extends ResponseEntityExceptionHandler {
     return super.createResponseEntity(body, headers, status, request);
   }
 
-  private static String code(HttpStatusCode status) {
+  static String code(HttpStatusCode status) {
     if (status.isSameCodeAs(HttpStatus.BAD_REQUEST)) {
       return "INVALID_REQUEST";
     }
