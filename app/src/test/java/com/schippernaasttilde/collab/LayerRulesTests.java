@@ -60,7 +60,6 @@ class LayerRulesTests {
                         "io.vavr..",
                         "org.slf4j..",
                         "org.springframework.stereotype..",
-                        "org.springframework.transaction.annotation..",
                         ROOT + "shared..",
                         module,
                         module + ".domain..",

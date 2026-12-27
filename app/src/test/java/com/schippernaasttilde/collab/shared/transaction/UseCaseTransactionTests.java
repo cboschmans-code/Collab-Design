@@ -43,6 +43,23 @@ class UseCaseTransactionTests {
       throw new IllegalStateException("bug");
     }
 
+    @UseCaseTransaction
+    void insertOnly() {
+      insert();
+    }
+
+    @UseCaseTransaction
+    void insertOnlyThenThrow() {
+      insert();
+      throw new IllegalStateException("bug");
+    }
+
+    @UseCaseTransaction(readOnly = true)
+    boolean isReadOnly() {
+      return TransactionSynchronizationManager.isActualTransactionActive()
+          && TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+    }
+
     private void insert() {
       assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
       jdbc.sql("insert into use_case_probe values (1)").update();
@@ -79,6 +96,26 @@ class UseCaseTransactionTests {
     assertThatThrownBy(writer::insertThenThrow).isInstanceOf(IllegalStateException.class);
 
     assertThat(rows()).isZero();
+  }
+
+  /** The method is not public, which the interceptor would skip by default. */
+  @Test
+  void methodWithoutEitherCommits() {
+    writer.insertOnly();
+
+    assertThat(rows()).isEqualTo(1);
+  }
+
+  @Test
+  void methodWithoutEitherRollsBackOnAnException() {
+    assertThatThrownBy(writer::insertOnlyThenThrow).isInstanceOf(IllegalStateException.class);
+
+    assertThat(rows()).isZero();
+  }
+
+  @Test
+  void readOnlyIsPassedOn() {
+    assertThat(writer.isReadOnly()).isTrue();
   }
 
   private int rows() {

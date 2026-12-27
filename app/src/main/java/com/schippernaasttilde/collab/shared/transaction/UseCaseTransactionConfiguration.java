@@ -22,8 +22,15 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
 @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 class UseCaseTransactionConfiguration {
 
-  private static final TransactionAttributeSource ATTRIBUTES =
-      new AnnotationTransactionAttributeSource(new SpringTransactionAnnotationParserWithEither());
+  private static final TransactionAttributeSource ATTRIBUTES = attributes();
+
+  /** Like Spring's own, this also covers methods that are not public. */
+  private static TransactionAttributeSource attributes() {
+    var attributes =
+        new AnnotationTransactionAttributeSource(new SpringTransactionAnnotationParserWithEither());
+    attributes.setPublicMethodsOnly(false);
+    return attributes;
+  }
 
   @Bean
   @Role(BeanDefinition.ROLE_INFRASTRUCTURE)

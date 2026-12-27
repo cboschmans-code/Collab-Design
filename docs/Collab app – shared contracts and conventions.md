@@ -92,7 +92,7 @@ messaging/                         # one module; the same shape for auth, canvas
 | Layer | May depend on | Must not use |
 | --- | --- | --- |
 | `domain` | Java, `io.vavr`, `shared.domain` (ids, `Clock`, base types) | Spring, JPA, Jackson, any adapter or application type |
-| `application` | `domain`, `shared`, `io.vavr` | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: `@Service`, and `@Transactional` only on methods that do not return `Either` |
+| `application` | `domain`, `shared`, `io.vavr` | Adapters, JPA, web, Redis or Kafka types. Allowed Spring: only `@Service`. Spring’s `@Transactional` is never allowed, whatever the method returns: use `@UseCaseTransaction` from `shared` |
 | `adapter.in` | `application.port.in`, `io.vavr`, module API types | `domain`, `application.port.out` or `application.service` |
 | `adapter.out` | `application.port.out`, frameworks | `domain`, `application.port.in` or `application.service` |
 | Module root (API) | `shared` only; plain records and interfaces | Domain, application or Vavr types in signatures |
@@ -121,7 +121,7 @@ This holds for every module. jMolecules checks it by the labels of the packages,
 
 - **Expected failures are values.** Each module defines its errors as a sealed interface hierarchy of records in `domain.error`. Java requires all permitted types of a sealed interface to be in the same package here, because the app does not use Java modules, so there is one hierarchy per module and no sealed root in `shared`.
 - **Exceptions are for bugs and infrastructure failures** (database down, optimistic lock conflicts). They are not turned into `Left`.
-- **A `Left` rolls the transaction back.** Use cases that write and return `Either` are annotated with `@UseCaseTransaction` from `shared`, not Spring’s `@Transactional`, which commits when a method returns `Left`.
+- **A `Left` rolls the transaction back.** Every transaction in the application layer uses `@UseCaseTransaction` from `shared`, also on methods that do not return `Either`; those commit unless they throw. Use `@UseCaseTransaction(readOnly = true)` for reads. Spring’s `@Transactional` is not allowed there, because it commits when a method returns `Left`.
 - The application layer maps each error to a failure of `port/in`, and `adapter.in` maps that to a problem-details `code`, both with an exhaustive `switch` (no `default`), so a new error does not compile until it is mapped.
 - **A `Left` never carries work that must be kept.** When a use case stores something and also has bad news (a snapshot over the soft limit, an infected file), that is a `Right` whose value says so.
 - **Kafka listeners** log a `Left` and acknowledge the record, because a retry gives the same answer. Only exceptions are retried and reach the dead-letter topic. A module doc may send a specific `Left` to the dead-letter topic instead.
@@ -140,14 +140,17 @@ public sealed interface MessagingError {
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Transactional(rollbackForWithEither = Object.class)
-public @interface UseCaseTransaction {}
+public @interface UseCaseTransaction {
+    @AliasFor(annotation = Transactional.class, attribute = "readOnly")
+    boolean readOnly() default false;
+}
 ```
 
 `@UseCaseTransaction` relies on `transactional-either-spring-boot`. Keep `Object.class` as the rule and register the interceptor in our own configuration; the ADR explains why.
 
 ### Verification
 
-- An ArchUnit rule fails the build when a method that returns `Either` carries Spring’s `@Transactional`. One integration test proves that a `Left` returned after a write leaves no row behind.
+- ArchUnit rules fail the build when the application layer uses Spring’s `@Transactional`, and when a method that returns `Either` carries it in any layer. One integration test proves that a `Left` returned after a write leaves no row behind.
 
 - Mark code with jMolecules annotations: `@AggregateRoot`, `@ValueObject`, `@DomainEvent`, `@Repository` (jmolecules-ddd) and `@PrimaryPort`, `@SecondaryPort`, `@PrimaryAdapter`, `@SecondaryAdapter` (jmolecules-hexagonal-architecture), set at package level in `package-info.java` where possible.
 - `ModularityTests` runs `ApplicationModules.of(CollabApplication.class).verify()` (module boundaries and cycles) plus ArchUnit with `JMoleculesDddRules.all()`, `JMoleculesArchitectureRules.ensureHexagonal()` and the layer table above as explicit rules.

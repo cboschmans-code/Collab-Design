@@ -5,8 +5,8 @@ import com.schippernaasttilde.collab.canvas.application.port.in.ResolveAccess;
 import com.schippernaasttilde.collab.canvas.application.port.out.CanvasMetrics;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.repository.DocumentRepository;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import java.util.UUID;
-import org.springframework.transaction.annotation.Transactional;
 
 public class SyncAdmissionService implements AdmitToSync {
 
@@ -27,7 +27,7 @@ public class SyncAdmissionService implements AdmitToSync {
   }
 
   @Override
-  @Transactional(readOnly = true)
+  @UseCaseTransaction(readOnly = true)
   public Admission admit(UUID userId, UUID documentId) {
     var level = access.accessOf(userId, documentId);
     metrics.accessChecked(level.name());

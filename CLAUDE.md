@@ -201,7 +201,7 @@ From the Vavr ADR; getting this wrong silently commits bad data:
 
 - Domain objects are created with `validateThenCreate(...)`, which returns `Validation` and collects every error. Use cases return `Either<Error, Void>`, or `Either<Error, T>` when they return data.
 - Expected failures are records in the module's sealed hierarchy in `domain.error`. Exceptions are only for bugs and infrastructure failures.
-- Annotate use cases that write and return `Either` with `@UseCaseTransaction`, never Spring's `@Transactional`, which commits on a `Left`.
+- In the application layer, use `@UseCaseTransaction` (`readOnly = true` for reads) for every transaction, whatever the method returns. Spring's `@Transactional` is never allowed there: it commits on a `Left`.
 - `@UseCaseTransaction` must keep `rollbackForWithEither = Object.class`; naming a sealed interface there throws an NPE and leaves the transaction open. Register the library's interceptor in our own configuration, because importing its config class stops Boot from starting.
 - Stay on `transactional-either-spring-boot` 1.0.0 while on Java 25.
 - A use case called from an `@ApplicationModuleListener` returns `Right` when there is nothing left to do. A `Left` there rolls back the listener and the event is resubmitted.

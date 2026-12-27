@@ -3,9 +3,9 @@ package com.schippernaasttilde.collab.canvas.application.service;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasExport;
 import com.schippernaasttilde.collab.canvas.domain.model.ExportId;
 import com.schippernaasttilde.collab.canvas.domain.repository.ExportRepository;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Its own bean, so that every outcome has its own transaction. */
 public class ExportOutcomes {
@@ -16,7 +16,7 @@ public class ExportOutcomes {
     this.exports = exports;
   }
 
-  @Transactional
+  @UseCaseTransaction
   public void apply(UUID exportId, Consumer<CanvasExport> outcome) {
     exports
         .findAndLock(new ExportId(exportId))

@@ -5,10 +5,11 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.springframework.core.annotation.AliasFor;
 
 /**
- * For use cases that write and return {@code Either}: a {@code Left} rolls the transaction back.
- * Spring's own {@code @Transactional} would commit it.
+ * The only transaction annotation for the application layer, whatever a method returns. A {@code
+ * Left} rolls the transaction back, where Spring's own {@code @Transactional} would commit it.
  *
  * <p>Keep {@code Object.class}. Naming a sealed interface here makes the library throw a
  * NullPointerException and leave the transaction open.
@@ -16,4 +17,8 @@ import java.lang.annotation.Target;
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Transactional(rollbackForWithEither = Object.class)
-public @interface UseCaseTransaction {}
+public @interface UseCaseTransaction {
+
+  @AliasFor(annotation = Transactional.class, attribute = "readOnly")
+  boolean readOnly() default false;
+}

@@ -1,13 +1,13 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.DocumentRetention;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Deletes files before the rows that name them, so that a crash leaves nothing behind. */
 @Service
@@ -19,19 +19,19 @@ class DocumentPurge {
     this.documents = documents;
   }
 
-  @Transactional
+  @UseCaseTransaction
   List<DocumentRetention.Expired> deletedBefore(
       Instant cutoff, Set<UUID> skipWorkspaces, int limit, Consumer<List<String>> deleteObjects) {
     return purge(documents.deletedBefore(cutoff, skipWorkspaces, limit), deleteObjects);
   }
 
-  @Transactional
+  @UseCaseTransaction
   List<DocumentRetention.Expired> ofWorkspace(
       UUID workspaceId, int limit, Consumer<List<String>> deleteObjects) {
     return purge(documents.ofWorkspace(workspaceId, limit), deleteObjects);
   }
 
-  @Transactional
+  @UseCaseTransaction
   int comments(Instant cutoff, Set<UUID> skipWorkspaces, int limit) {
     return documents.purgeComments(cutoff, skipWorkspaces, limit);
   }

@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.springframework.transaction.annotation.Transactional;
 
 public class SharingService implements ShareDocuments {
 
@@ -253,7 +252,7 @@ public class SharingService implements ShareDocuments {
 
   /** Canvas sync hears from the auth module that someone left. */
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void forgetMember(UUID userId, UUID workspaceId, Instant leftAt) {
     for (var id : queries.sharedWith(userId, workspaceId)) {
       documents

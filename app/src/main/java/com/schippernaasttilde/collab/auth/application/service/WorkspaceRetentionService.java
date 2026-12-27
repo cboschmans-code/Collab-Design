@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.auth.application.port.out.AuditLog;
 import com.schippernaasttilde.collab.auth.application.port.out.WorkspacePurge;
 import com.schippernaasttilde.collab.auth.application.view.AuditEntryView;
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -13,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** In both roles, like the module API that uses it. */
 @Service
@@ -43,13 +43,13 @@ class WorkspaceRetentionService implements RetainWorkspaces, RecordAudit {
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void purge(UUID workspaceId) {
     workspaces.purge(workspaceId);
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void record(UUID workspaceId, UUID actorId, String action, Map<String, String> details) {
     audit.record(
         workspaceId,

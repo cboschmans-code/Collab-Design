@@ -8,6 +8,7 @@ import com.schippernaasttilde.collab.canvas.application.port.out.DocumentQueries
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.domain.repository.DocumentRepository;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -15,7 +16,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /** In both roles: search in the worker module needs it. */
 @Service
@@ -44,13 +44,13 @@ class AccessService implements ResolveAccess {
   }
 
   @Override
-  @Transactional(readOnly = true)
+  @UseCaseTransaction(readOnly = true)
   public DocumentAccessLevel accessOf(UUID userId, UUID documentId) {
     return accessOf(List.of(userId), documentId).get(userId);
   }
 
   @Override
-  @Transactional(readOnly = true)
+  @UseCaseTransaction(readOnly = true)
   public Map<UUID, DocumentAccessLevel> accessOf(Collection<UUID> userIds, UUID documentId) {
     var answers = new HashMap<UUID, DocumentAccessLevel>();
     userIds.forEach(it -> answers.put(it, DocumentAccessLevel.NONE));

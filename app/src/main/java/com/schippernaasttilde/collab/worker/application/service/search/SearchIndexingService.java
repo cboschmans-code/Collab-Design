@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.worker.application.service.search;
 
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
 import com.schippernaasttilde.collab.worker.application.port.out.UserDirectory;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
@@ -9,7 +10,6 @@ import com.schippernaasttilde.collab.worker.domain.service.MentionText;
 import com.schippernaasttilde.collab.worker.domain.service.search.SearchTextBuilder;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.transaction.annotation.Transactional;
 
 public class SearchIndexingService implements IndexContent {
 
@@ -24,7 +24,7 @@ public class SearchIndexingService implements IndexContent {
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void onMessageCreated(IndexedMessage it) {
     metrics.run(
         "search",
@@ -46,7 +46,7 @@ public class SearchIndexingService implements IndexContent {
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void onMessageEdited(UUID messageId, String text, Instant at) {
     metrics.run(
         "search",
@@ -61,7 +61,7 @@ public class SearchIndexingService implements IndexContent {
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void onCanvasUpdated(IndexedDocument it) {
     metrics.run(
         "search",
@@ -84,7 +84,7 @@ public class SearchIndexingService implements IndexContent {
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void onFileReady(IndexedFile it) {
     metrics.run(
         "search",
@@ -108,7 +108,7 @@ public class SearchIndexingService implements IndexContent {
   }
 
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void onRemoved(UUID id, Instant at) {
     metrics.run(
         "search",

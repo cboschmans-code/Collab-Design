@@ -9,9 +9,9 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.ThumbnailNotFound;
 import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.repository.DocumentRepository;
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.util.UUID;
-import org.springframework.transaction.annotation.Transactional;
 
 public class ThumbnailService implements ManageThumbnails {
 
@@ -41,7 +41,7 @@ public class ThumbnailService implements ManageThumbnails {
 
   /** Also of a deleted document: retention has to know the file to delete it. */
   @Override
-  @Transactional
+  @UseCaseTransaction
   public void created(UUID documentId, long snapshotVersion, String objectKey) {
     documents
         .findAndLock(new DocumentId(documentId))
