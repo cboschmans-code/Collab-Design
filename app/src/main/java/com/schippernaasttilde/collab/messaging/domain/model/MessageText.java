@@ -9,6 +9,13 @@ import org.jmolecules.ddd.annotation.ValueObject;
 @ValueObject
 public record MessageText(String value) {
 
+  /** Not its length: the limit is configuration, and may have been higher once. */
+  public MessageText {
+    if (!StorableText.isStorable(value)) {
+      throw new IllegalArgumentException("Not a text that can be stored");
+    }
+  }
+
   public static Validation<InvalidInput, MessageText> validateThenCreate(
       String raw, int maxLength) {
     var value = raw == null ? "" : raw;

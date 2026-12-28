@@ -3,6 +3,7 @@ package com.schippernaasttilde.collab;
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.constructors;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
@@ -25,7 +26,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
+import org.jmolecules.ddd.annotation.AggregateRoot;
+import org.jmolecules.ddd.annotation.ValueObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -148,6 +152,115 @@ class LayerRulesTests {
         .should()
         .beMetaAnnotatedWith(RequestMapping.class)
         .check(CLASSES);
+  }
+
+  /** Aggregates without validateThenCreate, and what makes them instead. */
+  private static final Map<String, String> MADE_FROM_VALID_OBJECTS =
+      Map.of(
+          "Invitation", "send",
+          "Membership", "join",
+          "Session", "start",
+          "CanvasExport", "request",
+          "CommentThread", "start",
+          "Message", "post");
+
+  /** Value objects that have nothing to check themselves, and why. */
+  private static final Map<String, String> NEEDS_NO_GUARD =
+      Map.of("NotificationSettings", "its quiet hours check themselves");
+
+  @Test
+  void aggregatesAreOnlyMadeByTheirFactories() {
+    constructors()
+        .that()
+        .areDeclaredInClassesThat()
+        .areAnnotatedWith(AggregateRoot.class)
+        .should()
+        .bePrivate()
+        .check(CLASSES);
+
+    classes()
+        .that()
+        .areAnnotatedWith(AggregateRoot.class)
+        .should(
+            comply(
+                "have validateThenCreate, or be listed with another factory",
+                it ->
+                    has(it, "validateThenCreate")
+                        || has(it, MADE_FROM_VALID_OBJECTS.get(it.getSimpleName()))))
+        .because("an aggregate that takes unchecked input has to collect every error")
+        .check(CLASSES);
+  }
+
+  /** The constructor of a record is as visible as the record, so it has to refuse by itself. */
+  @Test
+  void valueObjectsRefuseInvalidValues() {
+    classes()
+        .that()
+        .areAnnotatedWith(ValueObject.class)
+        .should(
+            comply(
+                "throw in the constructor when they have validateThenCreate",
+                it ->
+                    !has(it, "validateThenCreate")
+                        || refusesValues(it)
+                        || NEEDS_NO_GUARD.containsKey(it.getSimpleName())))
+        .because("a public constructor is a way around validateThenCreate")
+        .check(CLASSES);
+  }
+
+  @Test
+  void everyListedDomainTypeIsStillAnException() {
+    var withoutValidation =
+        CLASSES.stream()
+            .filter(it -> it.isAnnotatedWith(AggregateRoot.class))
+            .filter(it -> !has(it, "validateThenCreate"))
+            .map(JavaClass::getSimpleName);
+    var withoutGuard =
+        CLASSES.stream()
+            .filter(it -> it.isAnnotatedWith(ValueObject.class))
+            .filter(it -> has(it, "validateThenCreate") && !refusesValues(it))
+            .map(JavaClass::getSimpleName);
+
+    assertThat(withoutValidation).containsAll(MADE_FROM_VALID_OBJECTS.keySet());
+    assertThat(withoutGuard).containsAll(NEEDS_NO_GUARD.keySet());
+  }
+
+  @Test
+  void validateThenCreateReturnsAValidation() {
+    methods()
+        .that()
+        .areDeclaredInClassesThat()
+        .resideInAPackage(ROOT + "*.domain..")
+        .and()
+        .haveNameStartingWith("validateThenCreate")
+        .should()
+        .bePublic()
+        .andShould()
+        .beStatic()
+        .andShould()
+        .haveRawReturnType(Validation.class)
+        .check(CLASSES);
+  }
+
+  private static ArchCondition<JavaClass> comply(String rule, Predicate<JavaClass> complies) {
+    return new ArchCondition<>(rule) {
+      @Override
+      public void check(JavaClass type, ConditionEvents events) {
+        if (!complies.test(type)) {
+          events.add(SimpleConditionEvent.violated(type, type.getName() + " does not " + rule));
+        }
+      }
+    };
+  }
+
+  private static boolean has(JavaClass type, String method) {
+    return type.getMethods().stream().anyMatch(it -> it.getName().equals(method));
+  }
+
+  private static boolean refusesValues(JavaClass type) {
+    return type.getConstructors().stream()
+        .flatMap(it -> it.getConstructorCallsFromSelf().stream())
+        .anyMatch(it -> it.getTargetOwner().isAssignableTo(Throwable.class));
   }
 
   /** Use cases that may ignore a refusal, and why. */

@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
@@ -9,6 +10,7 @@ import com.schippernaasttilde.collab.messaging.domain.model.Channel;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelId;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelMember;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelRole;
+import com.schippernaasttilde.collab.messaging.domain.model.ChannelTopic;
 import com.schippernaasttilde.collab.messaging.domain.model.ClientMessageId;
 import com.schippernaasttilde.collab.messaging.domain.model.DmKey;
 import com.schippernaasttilde.collab.messaging.domain.model.Emoji;
@@ -55,6 +57,14 @@ class MessagingRulesTests {
   @ValueSource(strings = {"", "1", "#", "a", "👍👍", "👍a", ":Tada:", "::", "<b>", "\u200D", " "})
   void refusesWhatIsNotOneEmoji(String emoji) {
     assertThat(Emoji.validateThenCreate(emoji).isInvalid()).isTrue();
+  }
+
+  /** Anyone can call the constructor of a record. */
+  @Test
+  void constructorsRefuseWhatValidationRefuses() {
+    assertThatIllegalArgumentException().isThrownBy(() -> new Emoji("not an emoji"));
+    assertThatIllegalArgumentException().isThrownBy(() -> new ChannelTopic("a".repeat(251)));
+    assertThatIllegalArgumentException().isThrownBy(() -> new MessageText("a\0b"));
   }
 
   @Test

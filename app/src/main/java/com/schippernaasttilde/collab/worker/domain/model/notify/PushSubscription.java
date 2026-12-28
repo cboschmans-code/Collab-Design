@@ -22,17 +22,28 @@ public record PushSubscription(UUID id, UUID userId, String endpoint, String p25
   private static final int POINT_BYTES = 65;
   private static final int SECRET_BYTES = 16;
 
+  /** Not whether we know the push service: that is configuration, and may change. */
+  public PushSubscription {
+    if (!isValid(endpoint, p256dh, auth)) {
+      throw new IllegalArgumentException("Not a push subscription"); // its values are secret
+    }
+  }
+
   public static Validation<InvalidInput, PushSubscription> validateThenCreate(
       UUID id, UUID userId, String endpoint, String p256dh, String auth, PushServices services) {
-    return isKnown(endpoint, services) && size(p256dh) == POINT_BYTES && size(auth) == SECRET_BYTES
+    return isValid(endpoint, p256dh, auth) && isKnown(endpoint, services)
         ? Validation.valid(new PushSubscription(id, userId, endpoint, p256dh, auth))
         : Validation.invalid(new InvalidPushSubscription());
   }
 
+  private static boolean isValid(String endpoint, String p256dh, String auth) {
+    return endpoint != null
+        && endpoint.length() <= MAX_ENDPOINT
+        && size(p256dh) == POINT_BYTES
+        && size(auth) == SECRET_BYTES;
+  }
+
   private static boolean isKnown(String endpoint, PushServices services) {
-    if (endpoint == null || endpoint.length() > MAX_ENDPOINT) {
-      return false;
-    }
     try {
       return services.include(URI.create(endpoint));
     } catch (IllegalArgumentException e) {

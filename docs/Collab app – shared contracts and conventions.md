@@ -107,8 +107,8 @@ This holds for every module. jMolecules checks it by the labels of the packages,
 
 ### Building blocks
 
-- **Aggregates** are plain Java classes that protect their own invariants. State changes happen only through methods named after the business action (`message.edit(text, editor, now)`), never setters. They are created through a static `validateThenCreate(...)` that returns `Validation<Seq<E>, T>`, and a business method that can be refused returns `Either<E, Void>`. Other aggregates are referenced by id. One transaction changes one aggregate where possible; cross-aggregate rules go in domain services or are made eventually consistent through events.
-- **Value objects** are records created through `validateThenCreate(...)` (`ChannelName`, `EmailAddress`, `FileSize`). A record’s constructor cannot be hidden, so it keeps a guard that throws: reaching it with invalid data is a bug.
+- **Aggregates** are plain Java classes that protect their own invariants. State changes happen only through methods named after the business action (`message.edit(text, editor, now)`), never setters. One that takes unchecked input is created through a static `validateThenCreate(...)` that returns `Validation<Seq<E>, T>`; one made only from valid objects has a factory named after the business action (`Invitation.send`). The constructor is private; `restore(State)` reads a stored one back. A business method that can be refused returns `Either<E, Void>`. Other aggregates are referenced by id. One transaction changes one aggregate where possible; cross-aggregate rules go in domain services or are made eventually consistent through events.
+- **Value objects** are records. One that can be invalid is created through `validateThenCreate(...)` (`ChannelName`, `EmailAddress`, `FileSize`); an id or a value we make ourselves does not need it. A record’s constructor cannot be hidden, so it keeps a guard that throws: reaching it with invalid data is a bug. The guard leaves out what depends on configuration, because it also runs when a stored row is read.
 - **Domain services** hold rules that do not belong to one aggregate (`OwnershipPolicy`, `MentionParser`). They are pure: no ports, no I/O.
 - **Domain events** are records in `domain.model` collected by the aggregate (`registerEvent(...)`, drained by the application service). They are internal to the module.
 - **Application services** implement one or more use cases from `port/in`: load aggregates through repository ports, call domain methods and services, save, then publish. A use case that can be refused returns `Either<E, Void>`, or `Either<E, T>` when the caller needs data back. One without expected failures (a question, a reaction to an event, a scheduled job) returns its value or `void`. They own transactions and authorisation checks.
@@ -150,6 +150,7 @@ public @interface UseCaseTransaction {
 
 ### Verification
 
+- ArchUnit rules check that the constructors of aggregates are private, that each aggregate has a `validateThenCreate` or is listed in `LayerRulesTests` with its other factory, and that a value object with a `validateThenCreate` also throws in its constructor.
 - ArchUnit rules fail the build when the application layer uses Spring’s `@Transactional`, and when a method that returns `Either` carries it in any layer. One integration test proves that a `Left` returned after a write leaves no row behind.
 - ArchUnit rules also check that refusals show in the signature: a failure type of `port/in` is only returned inside an `Either`, use cases declare no exceptions, and a use case that does not return `Either` does not call anything of ours that returns `Either` or `Validation`. Where ignoring that answer is right, `LayerRulesTests` lists the use case with the reason.
 

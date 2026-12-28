@@ -12,11 +12,21 @@ public record ChannelTopic(String value) {
   public static final ChannelTopic NONE = new ChannelTopic("");
   private static final int MAX_LENGTH = 250;
 
+  public ChannelTopic {
+    if (!isValid(value)) {
+      throw new IllegalArgumentException("Not a topic");
+    }
+  }
+
   public static Validation<InvalidInput, ChannelTopic> validateThenCreate(String raw) {
     var value = raw == null ? "" : raw.strip();
-    return value.length() <= MAX_LENGTH && StorableText.isStorable(value)
+    return isValid(value)
         ? Validation.valid(new ChannelTopic(value))
         : Validation.invalid(new InvalidTopic());
+  }
+
+  private static boolean isValid(String value) {
+    return value.length() <= MAX_LENGTH && StorableText.isStorable(value);
   }
 
   String orNull() {

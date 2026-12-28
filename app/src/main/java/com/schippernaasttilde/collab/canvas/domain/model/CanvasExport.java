@@ -1,12 +1,33 @@
 package com.schippernaasttilde.collab.canvas.domain.model;
 
 import java.time.Instant;
+import java.util.UUID;
 import org.jmolecules.ddd.annotation.AggregateRoot;
 import org.jmolecules.ddd.annotation.Identity;
 
 /** A file that someone asked for, of one stored version. The worker makes it. */
 @AggregateRoot
 public final class CanvasExport {
+
+  /**
+   * Plain values, for storing an export and reading it back.
+   *
+   * @param pageId null for the first one
+   * @param objectKey null until there is a file
+   * @param error for us, not for users
+   */
+  public record State(
+      UUID id,
+      UUID workspaceId,
+      UUID documentId,
+      long snapshotVersion,
+      ExportFormat format,
+      String pageId,
+      UUID requestedBy,
+      Instant createdAt,
+      ExportStatus status,
+      String objectKey,
+      String error) {}
 
   @Identity private final ExportId id;
   private final WorkspaceId workspaceId;
@@ -20,36 +41,23 @@ public final class CanvasExport {
   private String objectKey;
   private String error;
 
-  /**
-   * @param page null for the first one
-   * @param objectKey null until there is a file
-   * @param error for us, not for users
-   */
-  public CanvasExport(
-      ExportId id,
-      WorkspaceId workspaceId,
-      DocumentId documentId,
-      long snapshotVersion,
-      ExportFormat format,
-      PageId page,
-      UserId requestedBy,
-      Instant createdAt,
-      ExportStatus status,
-      String objectKey,
-      String error) {
-    this.id = id;
-    this.workspaceId = workspaceId;
-    this.documentId = documentId;
-    this.snapshotVersion = snapshotVersion;
-    this.format = format;
-    this.page = page;
-    this.requestedBy = requestedBy;
-    this.createdAt = createdAt;
-    this.status = status;
-    this.objectKey = objectKey;
-    this.error = error;
+  private CanvasExport(State state) {
+    id = new ExportId(state.id());
+    workspaceId = new WorkspaceId(state.workspaceId());
+    documentId = new DocumentId(state.documentId());
+    snapshotVersion = state.snapshotVersion();
+    format = state.format();
+    page = state.pageId() == null ? null : new PageId(state.pageId());
+    requestedBy = new UserId(state.requestedBy());
+    createdAt = state.createdAt();
+    status = state.status();
+    objectKey = state.objectKey();
+    error = state.error();
   }
 
+  /**
+   * @param page null for the first one
+   */
   public static CanvasExport request(
       ExportId id,
       CanvasDocument document,
@@ -58,17 +66,38 @@ public final class CanvasExport {
       UserId by,
       Instant now) {
     return new CanvasExport(
-        id,
-        document.workspaceId(),
-        document.id(),
-        document.snapshotVersion(),
+        new State(
+            id.value(),
+            document.workspaceId().value(),
+            document.id().value(),
+            document.snapshotVersion(),
+            format,
+            page == null ? null : page.value(),
+            by.value(),
+            now,
+            ExportStatus.REQUESTED,
+            null,
+            null));
+  }
+
+  /** Reads back what {@link #state()} returned. */
+  public static CanvasExport restore(State state) {
+    return new CanvasExport(state);
+  }
+
+  public State state() {
+    return new State(
+        id.value(),
+        workspaceId.value(),
+        documentId.value(),
+        snapshotVersion,
         format,
-        page,
-        by,
-        now,
-        ExportStatus.REQUESTED,
-        null,
-        null);
+        page == null ? null : page.value(),
+        requestedBy.value(),
+        createdAt,
+        status,
+        objectKey,
+        error);
   }
 
   /** Only the first outcome counts. A file that comes too late is remembered, to delete it. */

@@ -1,6 +1,7 @@
 package com.schippernaasttilde.collab.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -41,6 +42,7 @@ import com.schippernaasttilde.collab.worker.domain.model.notify.NotificationSett
 import com.schippernaasttilde.collab.worker.domain.model.notify.PushServices;
 import com.schippernaasttilde.collab.worker.domain.model.notify.PushSubscription;
 import com.schippernaasttilde.collab.worker.domain.model.notify.QuietHours;
+import com.schippernaasttilde.collab.worker.domain.model.search.SearchText;
 import com.schippernaasttilde.collab.worker.domain.repository.NotificationRepository;
 import com.schippernaasttilde.collab.worker.domain.repository.NotificationSettingsRepository;
 import com.schippernaasttilde.collab.worker.domain.repository.PushSubscriptionRepository;
@@ -135,8 +137,18 @@ class NotificationRulesTests {
     when(gateway.send(any(), any())).thenReturn(Result.DELIVERED);
   }
 
+  /** Anyone can call the constructor of a record. */
+  @Test
+  void constructorsRefuseWhatValidationRefuses() {
+    var noon = LocalTime.NOON;
+    assertThatIllegalArgumentException().isThrownBy(() -> new QuietHours(noon, noon));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SearchText(""));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new PushSubscription(grace, grace, "https://push", "short", "short"));
+  }
+
   private PushSubscription browser(String name) {
-    return new PushSubscription(UUID.randomUUID(), grace, name, "k", "a");
+    return new PushSubscription(UUID.randomUUID(), grace, name, "A".repeat(87), "A".repeat(22));
   }
 
   private static PushSubscriptionRecord to(PushSubscription browser) {

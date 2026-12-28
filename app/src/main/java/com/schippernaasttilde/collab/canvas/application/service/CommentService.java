@@ -106,18 +106,15 @@ public class CommentService implements ManageComments {
 
   private CommentThread start(
       DocumentGate.Access access, PageId page, CommentAnchor anchor, CommentBody body) {
-    var now = clock.instant();
-    return new CommentThread(
+    return CommentThread.start(
         new CommentId(ids.next()),
-        access.document().workspaceId(),
-        access.document().id(),
+        access.document(),
         page,
         anchor,
         access.user(),
-        now,
-        null,
-        null,
-        List.of(new Comment(new CommentId(ids.next()), access.user(), body, now, null, null)));
+        new CommentId(ids.next()),
+        body,
+        clock.instant());
   }
 
   @Override

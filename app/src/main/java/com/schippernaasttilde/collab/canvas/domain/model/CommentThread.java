@@ -11,12 +11,42 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.jmolecules.ddd.annotation.AggregateRoot;
 import org.jmolecules.ddd.annotation.Identity;
 
 /** Comments about one place in a document. Gone when all of them are deleted. */
 @AggregateRoot
 public final class CommentThread {
+
+  /**
+   * Plain values, for storing a thread and reading it back.
+   *
+   * @param nodeId null for a point on the page
+   * @param resolvedAt null for an open thread, like resolvedBy
+   * @param comments also the deleted ones, oldest first
+   */
+  public record State(
+      UUID id,
+      UUID workspaceId,
+      UUID documentId,
+      String pageId,
+      String nodeId,
+      double x,
+      double y,
+      UUID startedBy,
+      Instant createdAt,
+      Instant resolvedAt,
+      UUID resolvedBy,
+      List<CommentState> comments) {}
+
+  public record CommentState(
+      UUID id,
+      UUID authorId,
+      String body,
+      Instant createdAt,
+      Instant editedAt,
+      Instant deletedAt) {}
 
   @Identity private final CommentId id;
   private final WorkspaceId workspaceId;
@@ -29,31 +59,83 @@ public final class CommentThread {
   private UserId resolvedBy;
   private final Map<CommentId, Comment> comments = new LinkedHashMap<>();
 
-  /**
-   * @param resolvedAt null for an open thread, like resolvedBy
-   * @param comments also the deleted ones, oldest first
-   */
-  public CommentThread(
+  private CommentThread(State state) {
+    id = new CommentId(state.id());
+    workspaceId = new WorkspaceId(state.workspaceId());
+    documentId = new DocumentId(state.documentId());
+    page = new PageId(state.pageId());
+    anchor = new CommentAnchor(state.nodeId(), state.x(), state.y());
+    startedBy = new UserId(state.startedBy());
+    createdAt = state.createdAt();
+    resolvedAt = state.resolvedAt();
+    resolvedBy = state.resolvedBy() == null ? null : new UserId(state.resolvedBy());
+    state.comments().stream().map(CommentThread::comment).forEach(it -> comments.put(it.id(), it));
+  }
+
+  private static Comment comment(CommentState state) {
+    return new Comment(
+        new CommentId(state.id()),
+        new UserId(state.authorId()),
+        new CommentBody(state.body()),
+        state.createdAt(),
+        state.editedAt(),
+        state.deletedAt());
+  }
+
+  /** With its first comment. */
+  public static CommentThread start(
       CommentId id,
-      WorkspaceId workspaceId,
-      DocumentId documentId,
+      CanvasDocument document,
       PageId page,
       CommentAnchor anchor,
-      UserId startedBy,
-      Instant createdAt,
-      Instant resolvedAt,
-      UserId resolvedBy,
-      List<Comment> comments) {
-    this.id = id;
-    this.workspaceId = workspaceId;
-    this.documentId = documentId;
-    this.page = page;
-    this.anchor = anchor;
-    this.startedBy = startedBy;
-    this.createdAt = createdAt;
-    this.resolvedAt = resolvedAt;
-    this.resolvedBy = resolvedBy;
-    comments.forEach(it -> this.comments.put(it.id(), it));
+      UserId by,
+      CommentId firstId,
+      CommentBody body,
+      Instant now) {
+    return new CommentThread(
+        new State(
+            id.value(),
+            document.workspaceId().value(),
+            document.id().value(),
+            page.value(),
+            anchor.nodeId(),
+            anchor.x(),
+            anchor.y(),
+            by.value(),
+            now,
+            null,
+            null,
+            List.of(new CommentState(firstId.value(), by.value(), body.value(), now, null, null))));
+  }
+
+  /** Reads back what {@link #state()} returned. */
+  public static CommentThread restore(State state) {
+    return new CommentThread(state);
+  }
+
+  public State state() {
+    return new State(
+        id.value(),
+        workspaceId.value(),
+        documentId.value(),
+        page.value(),
+        anchor.nodeId(),
+        anchor.x(),
+        anchor.y(),
+        startedBy.value(),
+        createdAt,
+        resolvedAt,
+        resolvedBy == null ? null : resolvedBy.value(),
+        comments.values().stream()
+            .map(it ->
+                new CommentState(
+                    it.id().value(),
+                    it.author().value(),
+                    it.body().value(),
+                    it.createdAt(),
+                    it.editedAt(),
+                    it.deletedAt()))
+            .toList());
   }
 
   public Either<CanvasError, Comment> reply(
