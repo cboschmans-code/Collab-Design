@@ -4,7 +4,6 @@ import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannel
 import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.port.out.PermissionCache;
-import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.Archived;
@@ -23,8 +22,6 @@ import com.schippernaasttilde.collab.messaging.domain.service.ChannelAccessPolic
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.time.Clock;
-import java.time.Instant;
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -56,10 +53,11 @@ public class ManageChannelMembersHandler implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> add(
-      UUID userId, UUID channelId, Collection<UUID> newMembers) {
+  public Either<MessagingFailure, Void> add(AddMembers command) {
+    var userId = command.userId();
+    var channelId = command.channelId();
     var users = new LinkedHashSet<UserId>();
-    newMembers.forEach(it -> users.add(new UserId(it)));
+    command.newMembers().forEach(it -> users.add(new UserId(it)));
     return gate.lockForChange(userId, channelId)
         .<Void>flatMap(access -> {
           var channel = access.channel();
@@ -99,13 +97,12 @@ public class ManageChannelMembersHandler implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> changeRole(
-      UUID userId, UUID channelId, UUID memberId, ChannelView.Role role) {
-    var newRole = ChannelMemberRecordMapper.toDomain(role);
-    return gate.lockForChange(userId, channelId)
+  public Either<MessagingFailure, Void> changeRole(ChangeRole command) {
+    var newRole = ChannelMemberRecordMapper.toDomain(command.role());
+    return gate.lockForChange(command.userId(), command.channelId())
         .<Void>flatMap(access ->
             manageable(access, false)
-                .flatMap(channel -> member(channel, memberId))
+                .flatMap(channel -> member(channel, command.memberId()))
                 .flatMap(member ->
                     newRole == ChannelRole.OWNER
                         ? Either.<MessagingError, ChannelMember>right(member)
@@ -119,7 +116,10 @@ public class ManageChannelMembersHandler implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> mute(UUID userId, UUID channelId, boolean muted) {
+  public Either<MessagingFailure, Void> mute(MuteChannel command) {
+    var userId = command.userId();
+    var channelId = command.channelId();
+    var muted = command.muted();
     return gate.readable(userId, channelId)
         .<Void>flatMap(access -> {
           var channel = access.channel().id();
@@ -138,8 +138,10 @@ public class ManageChannelMembersHandler implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> remove(UUID userId, UUID channelId, UUID memberId) {
-    return gate.lockForChange(userId, channelId)
+  public Either<MessagingFailure, Void> remove(RemoveMember command) {
+    var userId = command.userId();
+    var memberId = command.memberId();
+    return gate.lockForChange(userId, command.channelId())
         .<Void>flatMap(access ->
             manageable(access, userId.equals(memberId))
                 .flatMap(channel -> member(channel, memberId))
@@ -154,10 +156,11 @@ public class ManageChannelMembersHandler implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> removeFromWorkspace(
-      UUID userId, UUID workspaceId, Instant leftAt) {
+  public Either<MessagingFailure, Void> removeFromWorkspace(RemoveFromWorkspace command) {
+    var userId = command.userId();
+    var workspaceId = command.workspaceId();
     members
-        .removeFromWorkspace(new UserId(userId), new WorkspaceId(workspaceId), leftAt)
+        .removeFromWorkspace(new UserId(userId), new WorkspaceId(workspaceId), command.leftAt())
         .forEach(it -> live.toChannel(it.value(), new LiveEvent.MemberLeft(it.value(), userId)));
     live.toUser(userId, new LiveEvent.AccessRevoked(null, workspaceId));
     cache.evict(userId, workspaceId);
@@ -166,7 +169,8 @@ public class ManageChannelMembersHandler implements ManageChannelMembers {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> tellWorkspaceChanged(UUID workspaceId) {
+  public Either<MessagingFailure, Void> tellWorkspaceChanged(TellWorkspaceChanged command) {
+    var workspaceId = command.workspaceId();
     var event =
         workspaces.exists(workspaceId)
             ? new LiveEvent.WorkspaceRestored(workspaceId)

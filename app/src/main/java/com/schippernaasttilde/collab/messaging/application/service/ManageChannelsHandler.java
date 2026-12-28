@@ -13,7 +13,6 @@ import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.ChannelNotFound;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.MemberNotFound;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.ChannelError.NameTaken;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidInput.InvalidDmMembers;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.NotPermitted;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.WorkspaceNotFound;
@@ -115,36 +114,36 @@ public class ManageChannelsHandler implements ManageChannels {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, ChannelView> createOrGetDm(
-      UUID userId, UUID workspaceId, Collection<UUID> otherIds) {
-    var workspace = new WorkspaceId(workspaceId);
-    var caller = new UserId(userId);
-    var others = users(otherIds);
-    others.remove(caller);
+  public Either<MessagingFailure, ChannelView> createOrGetDm(OpenDm command) {
+    var workspace = new WorkspaceId(command.workspaceId());
+    var caller = new UserId(command.userId());
+    var others = users(command.others());
+    var everyone = new LinkedHashSet<>(others);
+    everyone.add(caller);
     return role(caller, workspace)
-        .flatMap(role -> {
-          if (others.isEmpty() || others.size() >= policy.maxDmMembers()) {
-            var error = new InvalidDmMembers(others.size() + 1, policy.maxDmMembers());
-            return Either.left(new InvalidRequest(List.of(error)));
-          }
-          if (!workspaces.areMembers(others, workspace)) {
-            return Either.left(new MemberNotFound());
-          }
-          var everyone = new LinkedHashSet<>(others);
-          everyone.add(caller);
-          var key = DmKey.of(everyone);
-          var existing = channels.findDm(workspace, key);
-          if (existing.isEmpty()
-              && role == WorkspaceRole.GUEST
-              && !knows(caller, workspace, others)) {
-            return Either.left(new NotPermitted());
-          }
-          var dm = existing.orElseGet(() -> startDm(workspace, key, caller));
-          // Also for an existing one: someone may have left the workspace and come back.
-          tellJoined(dm, members.add(dm, everyone, ChannelRole.MEMBER, clock.instant()));
-          return Either.right(queries.channel(userId, dm.id().value()));
-        })
+        .flatMap(role ->
+            DmKey.validateThenCreate(everyone, policy.maxDmMembers())
+                .toEither()
+                .<MessagingError>mapLeft(error -> error)
+                .flatMap(key -> openDm(workspace, key, caller, role, others)))
         .mapLeft(MessagingFailures::of);
+  }
+
+  private Either<MessagingError, ChannelView> openDm(
+      WorkspaceId workspace, DmKey key, UserId caller, WorkspaceRole role, Set<UserId> others) {
+    if (!workspaces.areMembers(others, workspace)) {
+      return Either.left(new MemberNotFound());
+    }
+    var existing = channels.findDm(workspace, key);
+    if (existing.isEmpty() && role == WorkspaceRole.GUEST && !knows(caller, workspace, others)) {
+      return Either.left(new NotPermitted());
+    }
+    var dm = existing.orElseGet(() -> startDm(workspace, key, caller));
+    // Also for an existing one: someone may have left the workspace and come back.
+    var everyone = new LinkedHashSet<>(others);
+    everyone.add(caller);
+    tellJoined(dm, members.add(dm, everyone, ChannelRole.MEMBER, clock.instant()));
+    return Either.right(queries.channel(caller.value(), dm.id().value()));
   }
 
   private Channel startDm(WorkspaceId workspace, DmKey key, UserId caller) {

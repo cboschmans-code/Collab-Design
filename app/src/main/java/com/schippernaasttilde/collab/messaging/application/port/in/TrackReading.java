@@ -8,5 +8,7 @@ import java.util.UUID;
 public interface TrackReading {
 
   /** An older message than before changes nothing. */
-  Either<MessagingFailure, Void> markRead(UUID userId, UUID channelId, UUID lastReadMessageId);
+  Either<MessagingFailure, Void> markRead(MarkRead command);
+
+  record MarkRead(UUID userId, UUID channelId, UUID lastReadMessageId) {}
 }

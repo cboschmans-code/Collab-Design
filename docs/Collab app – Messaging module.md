@@ -124,7 +124,6 @@ public sealed interface MessagingError {
 - `NotificationAudiencePolicy` – builds `notifyUserIds` from mentions, DM members, thread participants and mute settings.
 - `BroadcastMentionPolicy` – who may use `@here` / `@channel` in large channels.
 - `ChannelAccessPolicy` – read and post rules from channel visibility, membership, workspace role and archive state.
-- `DmKeyFactory` – a stable key from the sorted member ids.
 
 ### Application services (inbound ports)
 
@@ -139,6 +138,8 @@ public sealed interface MessagingError {
 | `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `TrackPresenceHandler` |
 | `PurgeMessages` | Backs `MessagingRetention`. A deleted message that still has replies stays as an empty row until they are gone | `PurgeMessagesHandler` |
 | `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `CheckChannelAccessHandler` |
+
+Each of these that changes stored data takes a command, such as `SendMessage` or `OpenDm`. The command checks that everything is there; the domain checks the rest: channel names, topics, emoji, the length of a message, and the number of people in a DM (`DmKey`, a stable key from the sorted member ids).
 
 Results follow the shared contracts: commands return `Either<MessagingFailure, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingFailure, T>`. `MessagingFailure` is in `port/in`; the application layer maps `MessagingError` to it. `CheckChannelAccess` returns plain values, because its module API does.
 

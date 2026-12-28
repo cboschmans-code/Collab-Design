@@ -6,7 +6,6 @@ import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.AlreadyDeleted;
 import com.schippernaasttilde.collab.messaging.domain.model.Emoji;
 import com.schippernaasttilde.collab.messaging.domain.model.Message;
@@ -42,8 +41,9 @@ public class ReactHandler implements React {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> addReaction(UUID userId, UUID messageId, String rawEmoji) {
-    return gate.readableMessage(userId, messageId)
+  public Either<MessagingFailure, Void> addReaction(AddReaction command) {
+    var userId = command.userId();
+    return gate.readableMessage(userId, command.messageId())
         .map(ChannelGate.MessageAccess::message)
         .<Void>flatMap(message ->
             message.isDeleted()
@@ -51,7 +51,7 @@ public class ReactHandler implements React {
                 : change(
                     message,
                     userId,
-                    rawEmoji,
+                    command.emoji(),
                     emoji ->
                         reactions.add(message.id(), new UserId(userId), emoji, clock.instant())))
         .mapLeft(MessagingFailures::of);
@@ -59,15 +59,15 @@ public class ReactHandler implements React {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> removeReaction(
-      UUID userId, UUID messageId, String rawEmoji) {
-    return gate.readableMessage(userId, messageId)
+  public Either<MessagingFailure, Void> removeReaction(RemoveReaction command) {
+    var userId = command.userId();
+    return gate.readableMessage(userId, command.messageId())
         .map(ChannelGate.MessageAccess::message)
         .<Void>flatMap(message ->
             change(
                 message,
                 userId,
-                rawEmoji,
+                command.emoji(),
                 emoji -> reactions.remove(message.id(), new UserId(userId), emoji)))
         .mapLeft(MessagingFailures::of);
   }
@@ -76,7 +76,7 @@ public class ReactHandler implements React {
       Message message, UUID userId, String rawEmoji, Predicate<Emoji> change) {
     return Emoji.validateThenCreate(rawEmoji)
         .toEither()
-        .<MessagingError>mapLeft(error -> new InvalidRequest(List.of(error)))
+        .<MessagingError>mapLeft(error -> error)
         .map(emoji -> {
           if (change.test(emoji) && !message.isDeleted()) {
             tellClients(message, userId, emoji.value());

@@ -1,5 +1,7 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.ws;
 
+import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems;
 import com.schippernaasttilde.collab.messaging.adapter.in.web.SendMetrics;
@@ -12,7 +14,6 @@ import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,17 +86,15 @@ class ChatSocketController {
   private Ack post(UUID channelId, NewMessage message, UUID userId) {
     var clientId = message.clientId();
     var assets = message.assetIds() == null ? List.<UUID>of() : message.assetIds();
-    if (clientId == null
-        || assets.size() > MAX_ASSETS
-        || assets.stream().anyMatch(Objects::isNull)) {
+    if (assets.size() > MAX_ASSETS) {
       return Ack.failed(clientId, "INVALID_REQUEST");
     }
     try {
       rateLimits.check("message-sends", userId, sendsPerSecond, Duration.ofSeconds(1));
-      return messages
-          .send(
-              new SendMessage(
+      return valid(
+              SendMessage.validateThenCreate(
                   userId, channelId, clientId, message.text(), message.threadRootId(), assets))
+          .flatMap(messages::send)
           .fold(
               error -> Ack.failed(clientId, MessagingProblems.code(error)),
               it -> new Ack(clientId, it.id(), it.createdAt(), null));

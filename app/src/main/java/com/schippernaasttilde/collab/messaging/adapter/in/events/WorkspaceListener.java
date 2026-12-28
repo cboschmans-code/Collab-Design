@@ -4,6 +4,8 @@ import com.schippernaasttilde.collab.auth.MemberRemoved;
 import com.schippernaasttilde.collab.auth.WorkspaceDeleted;
 import com.schippernaasttilde.collab.auth.WorkspaceRestored;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.RemoveFromWorkspace;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.TellWorkspaceChanged;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -22,7 +24,8 @@ class WorkspaceListener {
   @ApplicationModuleListener
   void on(MemberRemoved event) {
     members
-        .removeFromWorkspace(event.userId(), event.workspaceId(), event.occurredAt())
+        .removeFromWorkspace(
+            new RemoveFromWorkspace(event.userId(), event.workspaceId(), event.occurredAt()))
         .getOrElseThrow(error -> new IllegalStateException("Cannot remove a member: " + error));
   }
 
@@ -38,7 +41,7 @@ class WorkspaceListener {
 
   private void tellChanged(UUID workspaceId) {
     members
-        .tellWorkspaceChanged(workspaceId)
+        .tellWorkspaceChanged(new TellWorkspaceChanged(workspaceId))
         .getOrElseThrow(error -> new IllegalStateException("Cannot tell the members: " + error));
   }
 }

@@ -292,17 +292,25 @@ class LiveChatTests {
       client.send(messages(), message(UUID.randomUUID(), " "));
       client.send("/app/channels/" + UUID.randomUUID() + "/messages", message(ada, "lost"));
       client.send(messages(), "{\"text\": \"no client id\"}");
+      client.send(
+          messages(),
+          "{\"clientId\": \"%s\", \"text\": \"hi\", \"assetIds\": [null]}"
+              .formatted(UUID.randomUUID()));
       client.send(messages(), "not json");
       client.send(messages(), message(UUID.randomUUID(), "\\u20ac".repeat(40_000)));
 
-      var acks = client.acks(7);
+      var acks = client.acks(8);
       assertThat(acks.stream().filter(it -> !it.body().contains("error"))).hasSize(3);
       assertThat(
               acks.stream()
                   .filter(it -> it.body().contains("error"))
                   .map(it -> it.<String>read("$.error")))
           .containsExactlyInAnyOrder(
-              "INVALID_REQUEST", "CHANNEL_NOT_FOUND", "INVALID_REQUEST", "INVALID_REQUEST");
+              "INVALID_REQUEST",
+              "CHANNEL_NOT_FOUND",
+              "INVALID_REQUEST",
+              "INVALID_REQUEST",
+              "INVALID_REQUEST");
       assertThat(count("select count(*) from messaging.messages where channel_id = ?", channel))
           .isEqualTo(2);
       assertThat(client.isOpen()).isTrue();

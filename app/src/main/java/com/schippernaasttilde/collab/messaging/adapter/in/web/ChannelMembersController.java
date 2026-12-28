@@ -1,6 +1,12 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.web;
 
+import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
+
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.AddMembers;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.ChangeRole;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.MuteChannel;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.RemoveMember;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
@@ -52,8 +58,8 @@ class ChannelMembersController
   @Override
   public ResponseEntity<Void> addChannelMembers(
       UUID id, com.schippernaasttilde.contracts.messaging.model.NewChannelMembers request) {
-    members
-        .add(CurrentUser.get().id(), id, request.getUserIds())
+    valid(AddMembers.validateThenCreate(CurrentUser.get().id(), id, request.getUserIds()))
+        .flatMap(members::add)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -62,7 +68,7 @@ class ChannelMembersController
   public ResponseEntity<Void> muteChannel(
       UUID id, com.schippernaasttilde.contracts.messaging.model.ChannelMute request) {
     members
-        .mute(CurrentUser.get().id(), id, request.getMuted())
+        .mute(new MuteChannel(CurrentUser.get().id(), id, request.getMuted()))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -74,14 +80,20 @@ class ChannelMembersController
       com.schippernaasttilde.contracts.messaging.model.ChannelRoleChange request) {
     members
         .changeRole(
-            CurrentUser.get().id(), id, userId, ChannelView.Role.valueOf(request.getRole().name()))
+            new ChangeRole(
+                CurrentUser.get().id(),
+                id,
+                userId,
+                ChannelView.Role.valueOf(request.getRole().name())))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> removeChannelMember(UUID id, UUID userId) {
-    members.remove(CurrentUser.get().id(), id, userId).getOrElseThrow(MessagingProblems::exception);
+    members
+        .remove(new RemoveMember(CurrentUser.get().id(), id, userId))
+        .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
 }

@@ -12,7 +12,6 @@ import com.schippernaasttilde.collab.messaging.domain.repository.ChannelMemberRe
 import com.schippernaasttilde.collab.messaging.domain.repository.MessageRepository;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
-import java.util.UUID;
 
 public class TrackReadingHandler implements TrackReading {
 
@@ -38,9 +37,10 @@ public class TrackReadingHandler implements TrackReading {
   /** The message has to exist: a made-up id could mark everything that is still to come as read. */
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> markRead(
-      UUID userId, UUID channelId, UUID lastReadMessageId) {
-    var lastRead = new MessageId(lastReadMessageId);
+  public Either<MessagingFailure, Void> markRead(MarkRead command) {
+    var userId = command.userId();
+    var channelId = command.channelId();
+    var lastRead = new MessageId(command.lastReadMessageId());
     return gate.readable(userId, channelId)
         .<Void>flatMap(access -> {
           var channel = access.channel().id();

@@ -1,12 +1,16 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.web;
 
+import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
+
 import com.schippernaasttilde.collab.messaging.ChannelVisibility;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.CreateChannel;
+import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.OpenDm;
 import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.UpdateChannel;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading;
+import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading.MarkRead;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -50,15 +54,15 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
   public ResponseEntity<com.schippernaasttilde.contracts.messaging.model.Channel> createChannel(
       UUID workspaceId, com.schippernaasttilde.contracts.messaging.model.NewChannel request) {
     var created =
-        channels
-            .create(
-                new CreateChannel(
+        valid(
+                CreateChannel.validateThenCreate(
                     CurrentUser.get().id(),
                     workspaceId,
                     request.getName(),
                     request.getTopic(),
                     ChannelVisibility.valueOf(request.getVisibility().name()),
                     ApiModels.orEmpty(request.getMemberIds())))
+            .flatMap(channels::create)
             .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiModels.channel(created));
   }
@@ -68,8 +72,10 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
       UUID workspaceId, com.schippernaasttilde.contracts.messaging.model.NewDm request) {
     return ResponseEntity.ok(
         ApiModels.channel(
-            channels
-                .createOrGetDm(CurrentUser.get().id(), workspaceId, request.getUserIds())
+            valid(
+                    OpenDm.validateThenCreate(
+                        CurrentUser.get().id(), workspaceId, request.getUserIds()))
+                .flatMap(channels::createOrGetDm)
                 .getOrElseThrow(MessagingProblems::exception)));
   }
 
@@ -84,14 +90,14 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
   @Override
   public ResponseEntity<Void> updateChannel(
       UUID id, com.schippernaasttilde.contracts.messaging.model.ChannelUpdate request) {
-    channels
-        .update(
-            new UpdateChannel(
+    valid(
+            UpdateChannel.validateThenCreate(
                 CurrentUser.get().id(),
                 id,
                 request.getName(),
                 request.getTopic(),
                 request.getArchived()))
+        .flatMap(channels::update)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -100,7 +106,7 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
   public ResponseEntity<Void> markRead(
       UUID id, com.schippernaasttilde.contracts.messaging.model.ReadMarker request) {
     reading
-        .markRead(CurrentUser.get().id(), id, request.getLastReadMessageId())
+        .markRead(new MarkRead(CurrentUser.get().id(), id, request.getLastReadMessageId()))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }

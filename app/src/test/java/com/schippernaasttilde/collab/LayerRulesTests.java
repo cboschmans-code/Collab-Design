@@ -9,6 +9,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -25,6 +26,7 @@ import io.vavr.control.Either;
 import io.vavr.control.Validation;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -358,6 +360,85 @@ class LayerRulesTests {
 
   private static String handlerOf(JavaClass useCase) {
     return useCase.getSimpleName().replaceFirst("UseCase$", "") + "Handler";
+  }
+
+  /** Modules join this list when their use cases take commands. */
+  @ParameterizedTest
+  @ValueSource(strings = {"messaging"})
+  void changesComeInAsCommands(String name) {
+    methods()
+        .that()
+        .areDeclaredInClassesThat()
+        .resideInAPackage(ROOT + name + ".application.service..")
+        .and(describe("change something for a use case", LayerRulesTests::changesSomething))
+        .should(
+            new ArchCondition<>("take one command") {
+              @Override
+              public void check(JavaMethod method, ConditionEvents events) {
+                var types = method.getRawParameterTypes();
+                if (types.size() != 1 || !isCommand(types.getFirst())) {
+                  events.add(
+                      SimpleConditionEvent.violated(
+                          method, nameOf(method) + " does not take one command"));
+                }
+              }
+            })
+        .check(CLASSES);
+
+    var commands =
+        CLASSES.stream()
+            .filter(it -> it.getPackageName().equals(ROOT + name + ".application.service"))
+            .flatMap(it -> it.getMethods().stream())
+            .filter(LayerRulesTests::changesSomething)
+            .map(it -> it.getRawParameterTypes().getFirst())
+            .filter(LayerRulesTests::hasRawInput)
+            .toList();
+    assertThat(commands)
+        .isNotEmpty()
+        .allSatisfy(it -> {
+          assertThat(has(it, "validateThenCreate")).as("validates: " + it.getName()).isTrue();
+          assertThat(refusesValues(it)).as("refuses in its constructor: " + it.getName()).isTrue();
+          assertThat(it.getConstructors())
+              .flatMap(JavaCodeUnit::getAccessesToSelf)
+              .as("only makes itself: " + it.getName())
+              .allMatch(access -> access.getOriginOwner().equals(it));
+        });
+  }
+
+  /** They pass on what a command or the domain refuses. */
+  @ParameterizedTest
+  @ValueSource(strings = {"messaging"})
+  void handlersDoNotValidate(String name) {
+    noClasses()
+        .that()
+        .resideInAPackage(ROOT + name + ".application.service..")
+        .should()
+        .callConstructorWhere(
+            describe(
+                "it makes an error about invalid input",
+                call ->
+                    call.getTargetOwner().getAllRawInterfaces().stream()
+                        .anyMatch(it -> it.getSimpleName().equals("InvalidInput"))))
+        .check(CLASSES);
+  }
+
+  private static boolean changesSomething(JavaMethod method) {
+    return isUseCase(method)
+        && method
+            .tryGetAnnotationOfType(UseCaseTransaction.class)
+            .filter(it -> !it.readOnly())
+            .isPresent();
+  }
+
+  private static boolean isCommand(JavaClass type) {
+    return type.isRecord() && type.getPackageName().contains(".application.port.in");
+  }
+
+  private static boolean hasRawInput(JavaClass command) {
+    return command.getFields().stream()
+        .filter(it -> !it.getModifiers().contains(JavaModifier.STATIC))
+        .map(it -> it.getRawType())
+        .anyMatch(it -> it.isEquivalentTo(String.class) || it.isAssignableTo(Collection.class));
   }
 
   /** Use cases that may ignore a refusal, and why. */

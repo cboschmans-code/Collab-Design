@@ -45,6 +45,10 @@ public sealed interface MessagingFailure {
     TOPIC,
     TEXT,
     EMOJI,
-    DM_MEMBERS
+    DM_MEMBERS,
+    MEMBER_IDS,
+    USER_IDS,
+    CLIENT_ID,
+    ASSET_IDS
   }
 }

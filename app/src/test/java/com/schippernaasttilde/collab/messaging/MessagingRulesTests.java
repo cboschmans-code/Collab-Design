@@ -59,6 +59,16 @@ class MessagingRulesTests {
     assertThat(Emoji.validateThenCreate(emoji).isInvalid()).isTrue();
   }
 
+  @Test
+  void aDmHasALimitedNumberOfPeople() {
+    var people = java.util.stream.Stream.generate(() -> new UserId(UUID.randomUUID())).limit(4);
+    var four = people.toList();
+    assertThat(DmKey.validateThenCreate(four, 4).isValid()).isTrue();
+    assertThat(DmKey.validateThenCreate(four, 3).isInvalid()).isTrue();
+    var alone = List.of(four.getFirst(), four.getFirst());
+    assertThat(DmKey.validateThenCreate(alone, 4).isInvalid()).isTrue();
+  }
+
   /** Anyone can call the constructor of a record. */
   @Test
   void constructorsRefuseWhatValidationRefuses() {
@@ -70,11 +80,11 @@ class MessagingRulesTests {
   @Test
   void refusesTextThatCannotBeStored() {
     for (var text : List.of("", " \n", "a\0b", "a\uD83D", "12345678901")) {
-      assertThat(MessageText.validateThenCreate(text, 10).isInvalid()).as(text).isTrue();
+      assertThat(MessageText.validateThenCreate(text, false, 10).isInvalid()).as(text).isTrue();
     }
-    assertThat(MessageText.validateThenCreate(" 👍 ", 10).get().value()).isEqualTo(" 👍 ");
-    assertThat(MessageText.validateThenCreateWithFiles(" ", 10).get().value()).isEmpty();
-    assertThat(MessageText.validateThenCreateWithFiles("12345678901", 10).isInvalid()).isTrue();
+    assertThat(MessageText.validateThenCreate(" 👍 ", false, 10).get().value()).isEqualTo(" 👍 ");
+    assertThat(MessageText.validateThenCreate(" ", true, 10).get().value()).isEmpty();
+    assertThat(MessageText.validateThenCreate("12345678901", true, 10).isInvalid()).isTrue();
     assertThat(new MessageText("secret")).asString().doesNotContain("secret");
   }
 
@@ -149,9 +159,9 @@ class MessagingRulesTests {
 
   @Test
   void theDmKeyDoesNotDependOnTheOrder() {
-    assertThat(DmKey.of(List.of(ada, grace, linus)))
-        .isEqualTo(DmKey.of(List.of(linus, ada, grace, ada)))
-        .isNotEqualTo(DmKey.of(List.of(ada, grace)));
+    assertThat(DmKey.validateThenCreate(List.of(ada, grace, linus), 9).get())
+        .isEqualTo(DmKey.validateThenCreate(List.of(linus, ada, grace, ada), 9).get())
+        .isNotEqualTo(DmKey.validateThenCreate(List.of(ada, grace), 9).get());
   }
 
   @Test
@@ -255,7 +265,7 @@ class MessagingRulesTests {
     return Channel.dm(
         new ChannelId(UUID.randomUUID()),
         new WorkspaceId(UUID.randomUUID()),
-        DmKey.of(List.of(ada, grace)),
+        DmKey.validateThenCreate(List.of(ada, grace), 9).get(),
         ada,
         NOW);
   }

@@ -1,10 +1,16 @@
 package com.schippernaasttilde.collab.messaging.adapter.in.web;
 
+import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
+
 import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages;
+import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.DeleteMessage;
+import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.EditMessage;
 import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.SendMessage;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat.Around;
 import com.schippernaasttilde.collab.messaging.application.port.in.React;
+import com.schippernaasttilde.collab.messaging.application.port.in.React.AddReaction;
+import com.schippernaasttilde.collab.messaging.application.port.in.React.RemoveReaction;
 import com.schippernaasttilde.collab.shared.ratelimit.RateLimits;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Cursors;
@@ -95,7 +101,7 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
     var userId = CurrentUser.get().id();
     rateLimits.check("message-sends", userId, sendsPerSecond, Duration.ofSeconds(1));
     var command =
-        new SendMessage(
+        SendMessage.validateThenCreate(
             userId,
             id,
             request.getClientId(),
@@ -105,7 +111,7 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
     var sent =
         metrics
             .measure(
-                () -> messages.send(command),
+                () -> valid(command).flatMap(messages::send),
                 it -> it.isRight() ? null : MessagingProblems.code(it.getLeft()))
             .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiModels.message(sent));
@@ -122,15 +128,17 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   @Override
   public ResponseEntity<Void> editMessage(
       UUID id, com.schippernaasttilde.contracts.messaging.model.MessageEdit request) {
-    messages
-        .edit(CurrentUser.get().id(), id, request.getText())
+    valid(EditMessage.validateThenCreate(CurrentUser.get().id(), id, request.getText()))
+        .flatMap(messages::edit)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> deleteMessage(UUID id) {
-    messages.delete(CurrentUser.get().id(), id).getOrElseThrow(MessagingProblems::exception);
+    messages
+        .delete(new DeleteMessage(CurrentUser.get().id(), id))
+        .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
@@ -138,14 +146,16 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   public ResponseEntity<Void> addReaction(UUID id, String emoji) {
     var userId = CurrentUser.get().id();
     rateLimits.check("reactions", userId, reactionsPerMinute, Duration.ofMinutes(1));
-    reactions.addReaction(userId, id, emoji).getOrElseThrow(MessagingProblems::exception);
+    valid(AddReaction.validateThenCreate(userId, id, emoji))
+        .flatMap(reactions::addReaction)
+        .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> removeReaction(UUID id, String emoji) {
-    reactions
-        .removeReaction(CurrentUser.get().id(), id, emoji)
+    valid(RemoveReaction.validateThenCreate(CurrentUser.get().id(), id, emoji))
+        .flatMap(reactions::removeReaction)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }

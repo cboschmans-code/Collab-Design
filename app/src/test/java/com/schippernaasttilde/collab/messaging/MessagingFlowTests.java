@@ -277,6 +277,46 @@ class MessagingFlowTests {
     assertThat(storedEvents(id, "MessageCreated")).isEqualTo(2);
   }
 
+  /** What is missing or null is refused before any use case runs. */
+  @Test
+  void refusesIncompleteRequests() throws Exception {
+    var id = channel(ada, "general", "PUBLIC", grace);
+    var message = message(ada, id, "hi");
+    var channels = "/workspaces/" + workspace + "/channels";
+    var dms = "/workspaces/" + workspace + "/dms";
+    for (var body : List.of("", "not json", "[]", "{}", "{\"visibility\": \"PUBLIC\"}")) {
+      assertProblem(post(ada, channels, body), 400, "INVALID_REQUEST");
+      assertProblem(post(ada, dms, body), 400, "INVALID_REQUEST");
+      assertProblem(post(ada, "/channels/" + id + "/members", body), 400, "INVALID_REQUEST");
+      assertProblem(post(ada, "/channels/" + id + "/messages", body), 400, "INVALID_REQUEST");
+      assertProblem(patch(ada, "/messages/" + message, body), 400, "INVALID_REQUEST");
+    }
+    var ids = "{\"userIds\": [null]}";
+    assertProblem(post(ada, dms, ids), 400, "INVALID_REQUEST");
+    assertProblem(post(ada, "/channels/" + id + "/members", ids), 400, "INVALID_REQUEST");
+    assertProblem(
+        post(
+            ada,
+            channels,
+            "{\"name\": \"team\", \"visibility\": \"PUBLIC\", \"memberIds\": [null]}"),
+        400,
+        "INVALID_REQUEST");
+    assertThat(create(ada, " ", "PUBLIC"))
+        .hasStatus(400)
+        .bodyJson()
+        .extractingPath("$.errors[*].field")
+        .asArray()
+        .containsExactly("name");
+
+    var nine = java.util.stream.Stream.generate(UUID::randomUUID).limit(9).toArray(UUID[]::new);
+    assertThat(dm(ada, nine))
+        .hasStatus(400)
+        .bodyJson()
+        .extractingPath("$.errors[*].code")
+        .asArray()
+        .containsExactly("INVALID_DM_MEMBERS");
+  }
+
   @Test
   void attachesFilesOfTheChannel() throws Exception {
     var id = channel(ada, "general", "PRIVATE");

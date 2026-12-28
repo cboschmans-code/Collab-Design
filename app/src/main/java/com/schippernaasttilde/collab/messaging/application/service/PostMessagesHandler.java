@@ -12,7 +12,6 @@ import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBro
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
-import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.AttachmentNotAllowed;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.MessageNotFound;
 import com.schippernaasttilde.collab.messaging.domain.factory.MessageFactory;
@@ -103,7 +102,7 @@ public class PostMessagesHandler implements PostMessages {
   private Either<MessagingError, Message> post(SendMessage command, ChannelGate.Access access) {
     var channel = access.channel();
     var author = new UserId(command.userId());
-    var assets = List.copyOf(new LinkedHashSet<>(command.assetIds()));
+    var assets = List.copyOf(command.assetIds());
     return text(command.text(), !assets.isEmpty())
         .flatMap(text ->
             threadRoot(command.threadRootId())
@@ -199,16 +198,16 @@ public class PostMessagesHandler implements PostMessages {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> edit(UUID userId, UUID messageId, String newText) {
-    return gate.readableMessage(userId, messageId)
+  public Either<MessagingFailure, Void> edit(EditMessage command) {
+    return gate.readableMessage(command.userId(), command.messageId())
         .<Void>flatMap(found ->
-            text(newText, !found.message().state().assetIds().isEmpty())
+            text(command.text(), !found.message().state().assetIds().isEmpty())
                 .flatMap(text -> {
                   var message = found.message();
                   var everyone = members.findAll(message.channelId());
                   return message
                       .edit(
-                          new UserId(userId),
+                          new UserId(command.userId()),
                           text,
                           mentions(text, found.access(), everyone),
                           policy.editWindow(),
@@ -221,7 +220,10 @@ public class PostMessagesHandler implements PostMessages {
                           live.toChannel(
                               state.channelId(),
                               new LiveEvent.MessageEdited(
-                                  messageId, state.channelId(), state.text(), state.editedAt()));
+                                  command.messageId(),
+                                  state.channelId(),
+                                  state.text(),
+                                  state.editedAt()));
                         }
                         return null;
                       });
@@ -244,8 +246,9 @@ public class PostMessagesHandler implements PostMessages {
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> delete(UUID userId, UUID messageId) {
-    return gate.readableMessage(userId, messageId)
+  public Either<MessagingFailure, Void> delete(DeleteMessage command) {
+    var userId = command.userId();
+    return gate.readableMessage(userId, command.messageId())
         .<Void>flatMap(found ->
             found
                 .message()
@@ -263,17 +266,15 @@ public class PostMessagesHandler implements PostMessages {
                           userId));
                   live.toChannel(
                       state.channelId(),
-                      new LiveEvent.MessageDeleted(messageId, state.channelId()));
+                      new LiveEvent.MessageDeleted(command.messageId(), state.channelId()));
                   return null;
                 }))
         .mapLeft(MessagingFailures::of);
   }
 
   private Either<MessagingError, MessageText> text(String raw, boolean withFiles) {
-    var text =
-        withFiles
-            ? MessageText.validateThenCreateWithFiles(raw, policy.maxTextLength())
-            : MessageText.validateThenCreate(raw, policy.maxTextLength());
-    return text.toEither().mapLeft(error -> new InvalidRequest(List.of(error)));
+    return MessageText.validateThenCreate(raw, withFiles, policy.maxTextLength())
+        .toEither()
+        .mapLeft(error -> error);
   }
 }

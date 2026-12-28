@@ -16,20 +16,17 @@ public record MessageText(String value) {
     }
   }
 
+  /**
+   * @param withFiles whoever sends a file does not have to add text
+   */
   public static Validation<InvalidInput, MessageText> validateThenCreate(
-      String raw, int maxLength) {
-    var value = raw == null ? "" : raw;
-    return !value.isBlank() && value.length() <= maxLength && StorableText.isStorable(value)
+      String raw, boolean withFiles, int maxLength) {
+    var value = raw == null || raw.isBlank() ? "" : raw;
+    return (withFiles || !value.isEmpty())
+            && value.length() <= maxLength
+            && StorableText.isStorable(value)
         ? Validation.valid(new MessageText(value))
         : Validation.invalid(new InvalidText(value.length(), maxLength));
-  }
-
-  /** Whoever sends a file does not have to add text. */
-  public static Validation<InvalidInput, MessageText> validateThenCreateWithFiles(
-      String raw, int maxLength) {
-    return raw == null || raw.isBlank()
-        ? Validation.valid(new MessageText(""))
-        : validateThenCreate(raw, maxLength);
   }
 
   @Override

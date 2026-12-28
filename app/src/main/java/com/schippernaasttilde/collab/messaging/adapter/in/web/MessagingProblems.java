@@ -16,6 +16,9 @@ import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFail
 import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.ReplyToReply;
 import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure.WorkspaceNotFound;
 import com.schippernaasttilde.collab.shared.web.Problems;
+import io.vavr.collection.Seq;
+import io.vavr.control.Either;
+import io.vavr.control.Validation;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -27,6 +30,12 @@ public final class MessagingProblems {
   record InvalidField(String field, String code) {}
 
   private MessagingProblems() {}
+
+  /** A command as the use cases take it, or the refusal that says what is wrong with it. */
+  public static <T> Either<MessagingFailure, T> valid(
+      Validation<Seq<MessagingFailure.InvalidField>, T> command) {
+    return command.toEither().mapLeft(fields -> new InvalidRequest(fields.toJavaList()));
+  }
 
   public static String code(MessagingFailure failure) {
     return String.valueOf(of(failure).getProperties().get("code"));
@@ -75,6 +84,10 @@ public final class MessagingProblems {
       case TEXT -> new InvalidField("text", "INVALID_TEXT");
       case EMOJI -> new InvalidField("emoji", "INVALID_EMOJI");
       case DM_MEMBERS -> new InvalidField("userIds", "INVALID_DM_MEMBERS");
+      case MEMBER_IDS -> new InvalidField("memberIds", "INVALID_MEMBERS");
+      case USER_IDS -> new InvalidField("userIds", "INVALID_MEMBERS");
+      case CLIENT_ID -> new InvalidField("clientId", "INVALID_CLIENT_ID");
+      case ASSET_IDS -> new InvalidField("assetIds", "INVALID_ASSETS");
     };
   }
 }

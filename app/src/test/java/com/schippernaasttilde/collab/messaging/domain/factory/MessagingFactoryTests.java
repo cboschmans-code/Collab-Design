@@ -38,7 +38,7 @@ class MessagingFactoryTests {
   @Test
   void createsADirectMessage() {
     var ada = new UserId(id(12));
-    var key = DmKey.of(List.of(ada, new UserId(id(13))));
+    var key = DmKey.validateThenCreate(List.of(ada, new UserId(id(13))), 9).get();
 
     var dm = new ChannelFactory(this::nextId, CLOCK).dm(new WorkspaceId(id(11)), key, ada);
 
