@@ -7,20 +7,17 @@ import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider;
 import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider.Identity;
 import com.schippernaasttilde.collab.auth.application.port.out.LoginStateStore;
 import com.schippernaasttilde.collab.auth.application.port.out.LoginStateStore.LoginState;
-import com.schippernaasttilde.collab.auth.application.port.out.SecretCipher;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.LoginExpired;
+import com.schippernaasttilde.collab.auth.domain.factory.SessionFactory;
 import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
 import com.schippernaasttilde.collab.auth.domain.model.ReturnToPath;
-import com.schippernaasttilde.collab.auth.domain.model.Session;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
 import com.schippernaasttilde.collab.auth.domain.model.SessionPolicy;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.auth.domain.repository.SessionRepository;
-import com.schippernaasttilde.collab.shared.domain.IdGenerator;
+import com.schippernaasttilde.collab.auth.domain.service.RandomTokens;
 import io.vavr.control.Either;
-import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -35,28 +32,22 @@ public class SignInHandler implements SignIn {
   private final LoginStateStore logins;
   private final UserProvisioning provisioning;
   private final SessionRepository sessions;
-  private final SecretCipher cipher;
+  private final SessionFactory factory;
   private final SessionPolicy policy;
-  private final IdGenerator ids;
-  private final Clock clock;
 
   public SignInHandler(
       IdentityProvider identityProvider,
       LoginStateStore logins,
       UserProvisioning provisioning,
       SessionRepository sessions,
-      SecretCipher cipher,
-      SessionPolicy policy,
-      IdGenerator ids,
-      Clock clock) {
+      SessionFactory factory,
+      SessionPolicy policy) {
     this.identityProvider = identityProvider;
     this.logins = logins;
     this.provisioning = provisioning;
     this.sessions = sessions;
-    this.cipher = cipher;
+    this.factory = factory;
     this.policy = policy;
-    this.ids = ids;
-    this.clock = clock;
   }
 
   @Override
@@ -107,24 +98,14 @@ public class SignInHandler implements SignIn {
   }
 
   private RefreshToken startSession(UserId userId, Identity identity, String userAgent) {
-    var id = new SessionId(ids.next());
-    var context = id.value().toString();
-    var token = RandomTokens.next();
-    var session =
-        Session.start(
-            id,
-            userId,
-            shorten(userAgent),
-            identity.session(),
-            cipher.encrypt(identity.refreshToken(), context),
-            RefreshTokenHash.of(token),
-            cipher.encrypt(token, context),
-            clock.instant());
+    var started =
+        factory.start(userId, shorten(userAgent), identity.session(), identity.refreshToken());
+    var session = started.session();
     if (!sessions.save(session)) {
       throw new IllegalStateException("A new session cannot exist yet");
     }
-    LOG.info("Signed in: userId={} sessionId={}", userId.value(), context);
-    return new RefreshToken(token, policy.timeToLive());
+    LOG.info("Signed in: userId={} sessionId={}", userId.value(), session.id().value());
+    return new RefreshToken(started.token(), policy.timeToLive());
   }
 
   private static String hash(String browser) {

@@ -15,6 +15,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -190,6 +191,56 @@ class LayerRulesTests {
                         || has(it, MADE_FROM_VALID_OBJECTS.get(it.getSimpleName()))))
         .because("an aggregate that takes unchecked input has to collect every error")
         .check(CLASSES);
+  }
+
+  /** Aggregates that anyone in the application layer may make, and why. */
+  private static final Map<String, String> NEEDS_NO_FACTORY =
+      Map.of("Membership", "its id is that of the workspace and the user");
+
+  /** A new aggregate needs an id, and so an IdGenerator. Only its factory class has one for it. */
+  @Test
+  void aggregatesWithAGeneratedIdComeFromTheirFactory() {
+    methods()
+        .that()
+        .areDeclaredInClassesThat()
+        .areAnnotatedWith(AggregateRoot.class)
+        .and(describe("make an aggregate", LayerRulesTests::makesAnAggregate))
+        .should(onlyBeCalledByTheFactory())
+        .because("the factory is the one place that adds the id and the time")
+        .check(CLASSES);
+  }
+
+  private static boolean makesAnAggregate(JavaMethod method) {
+    var type = method.getRawReturnType();
+    var isStatic = method.getModifiers().contains(JavaModifier.STATIC);
+    return method.getModifiers().contains(JavaModifier.PUBLIC)
+        && !method.getName().equals("restore")
+        && (type.equals(method.getOwner())
+            || isStatic
+                && (type.isEquivalentTo(Either.class) || type.isEquivalentTo(Validation.class)));
+  }
+
+  private static String factoryOf(JavaClass aggregate) {
+    return aggregate.getPackageName().replaceFirst("model$", "factory")
+        + "."
+        + aggregate.getSimpleName()
+        + "Factory";
+  }
+
+  private static ArchCondition<JavaMethod> onlyBeCalledByTheFactory() {
+    return new ArchCondition<>("only be called by the factory of the aggregate") {
+      @Override
+      public void check(JavaMethod method, ConditionEvents events) {
+        var aggregate = method.getOwner();
+        if (NEEDS_NO_FACTORY.containsKey(aggregate.getSimpleName())) {
+          return;
+        }
+        method.getAccessesToSelf().stream()
+            .filter(it -> !it.getOriginOwner().equals(aggregate))
+            .filter(it -> !it.getOriginOwner().getName().equals(factoryOf(aggregate)))
+            .forEach(it -> events.add(SimpleConditionEvent.violated(method, it.getDescription())));
+      }
+    };
   }
 
   /** The constructor of a record is as visible as the record, so it has to refuse by itself. */

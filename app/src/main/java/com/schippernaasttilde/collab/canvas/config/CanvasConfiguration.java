@@ -15,6 +15,9 @@ import com.schippernaasttilde.collab.canvas.application.service.ManageVersionsHa
 import com.schippernaasttilde.collab.canvas.application.service.QueryDocumentsHandler;
 import com.schippernaasttilde.collab.canvas.application.service.ShareDocumentsHandler;
 import com.schippernaasttilde.collab.canvas.application.service.StoreSnapshotsHandler;
+import com.schippernaasttilde.collab.canvas.domain.factory.CanvasDocumentFactory;
+import com.schippernaasttilde.collab.canvas.domain.factory.CanvasExportFactory;
+import com.schippernaasttilde.collab.canvas.domain.factory.CommentThreadFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,6 +34,9 @@ import org.springframework.context.annotation.Profile;
 @Import({
   DocumentViews.class,
   DocumentAnnouncer.class,
+  CanvasDocumentFactory.class,
+  CanvasExportFactory.class,
+  CommentThreadFactory.class,
   ManageDocumentsHandler.class,
   ShareDocumentsHandler.class,
   AdmitToSyncHandler.class,

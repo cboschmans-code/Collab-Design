@@ -11,6 +11,7 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.ExportNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidRequest;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.VersionNotFound;
+import com.schippernaasttilde.collab.canvas.domain.factory.CanvasExportFactory;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasDocument;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasExport;
 import com.schippernaasttilde.collab.canvas.domain.model.ExportFormat;
@@ -43,6 +44,7 @@ public class ManageExportsHandler implements ManageExports {
   private final ObjectStore store;
   private final IntegrationEventPublisher publisher;
   private final ExportPolicy policy;
+  private final CanvasExportFactory factory;
   private final IdGenerator ids;
   private final Clock clock;
 
@@ -54,6 +56,7 @@ public class ManageExportsHandler implements ManageExports {
       ObjectStore store,
       IntegrationEventPublisher publisher,
       ExportPolicy policy,
+      CanvasExportFactory factory,
       IdGenerator ids,
       Clock clock) {
     this.exports = exports;
@@ -63,6 +66,7 @@ public class ManageExportsHandler implements ManageExports {
     this.store = store;
     this.publisher = publisher;
     this.policy = policy;
+    this.factory = factory;
     this.ids = ids;
     this.clock = clock;
   }
@@ -91,13 +95,7 @@ public class ManageExportsHandler implements ManageExports {
       return Either.left(new VersionNotFound(0));
     }
     var export =
-        CanvasExport.request(
-            new ExportId(ids.next()),
-            document,
-            ExportFormat.valueOf(it.format().name()),
-            page,
-            access.user(),
-            clock.instant());
+        factory.request(document, ExportFormat.valueOf(it.format().name()), page, access.user());
     exports.save(export);
     publisher.publish(
         new ExportRequested(

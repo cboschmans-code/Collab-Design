@@ -19,6 +19,7 @@ import com.schippernaasttilde.collab.auth.domain.model.User;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.auth.domain.repository.SessionRepository;
 import com.schippernaasttilde.collab.auth.domain.repository.UserRepository;
+import com.schippernaasttilde.collab.auth.domain.service.RandomTokens;
 import com.schippernaasttilde.collab.auth.domain.service.RefreshTokenRotation;
 import com.schippernaasttilde.collab.auth.domain.service.RefreshTokenRotation.Outcome;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
@@ -250,6 +251,6 @@ public class ManageSessionHandler implements ManageSession {
   }
 
   private static String context(Session session) {
-    return session.id().value().toString();
+    return SessionTokenCipher.context(session.id());
   }
 }

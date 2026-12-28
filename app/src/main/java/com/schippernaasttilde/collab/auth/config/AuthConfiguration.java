@@ -1,6 +1,5 @@
 package com.schippernaasttilde.collab.auth.config;
 
-import com.schippernaasttilde.collab.auth.application.service.InvitationPolicy;
 import com.schippernaasttilde.collab.auth.application.service.IssueServiceTokenHandler;
 import com.schippernaasttilde.collab.auth.application.service.ManageInvitationsHandler;
 import com.schippernaasttilde.collab.auth.application.service.ManageMembersHandler;
@@ -8,6 +7,7 @@ import com.schippernaasttilde.collab.auth.application.service.ManageProfileHandl
 import com.schippernaasttilde.collab.auth.application.service.ManageSessionHandler;
 import com.schippernaasttilde.collab.auth.application.service.ManageWorkspacesHandler;
 import com.schippernaasttilde.collab.auth.application.service.RestorePolicy;
+import com.schippernaasttilde.collab.auth.application.service.SessionTokenCipher;
 import com.schippernaasttilde.collab.auth.application.service.SignInHandler;
 import com.schippernaasttilde.collab.auth.application.service.StoredInvitationRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredMembershipRepository;
@@ -17,6 +17,11 @@ import com.schippernaasttilde.collab.auth.application.service.StoredWorkspaceRep
 import com.schippernaasttilde.collab.auth.application.service.UserProvisioning;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceAccess;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceEventRecorder;
+import com.schippernaasttilde.collab.auth.domain.factory.InvitationFactory;
+import com.schippernaasttilde.collab.auth.domain.factory.SessionFactory;
+import com.schippernaasttilde.collab.auth.domain.factory.UserFactory;
+import com.schippernaasttilde.collab.auth.domain.factory.WorkspaceFactory;
+import com.schippernaasttilde.collab.auth.domain.model.InvitationPolicy;
 import com.schippernaasttilde.collab.auth.domain.model.SessionPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -42,6 +47,11 @@ import org.springframework.security.web.SecurityFilterChain;
   StoredMembershipRepository.class,
   StoredInvitationRepository.class,
   StoredSessionRepository.class,
+  UserFactory.class,
+  WorkspaceFactory.class,
+  InvitationFactory.class,
+  SessionTokenCipher.class,
+  SessionFactory.class,
   UserProvisioning.class,
   ManageInvitationsHandler.class,
   ManageMembersHandler.class,

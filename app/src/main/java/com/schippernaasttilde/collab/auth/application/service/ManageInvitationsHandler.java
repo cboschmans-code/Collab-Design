@@ -9,9 +9,11 @@ import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidInput;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
+import com.schippernaasttilde.collab.auth.domain.factory.InvitationFactory;
 import com.schippernaasttilde.collab.auth.domain.model.EmailAddress;
 import com.schippernaasttilde.collab.auth.domain.model.Invitation;
 import com.schippernaasttilde.collab.auth.domain.model.InvitationId;
+import com.schippernaasttilde.collab.auth.domain.model.InvitationPolicy;
 import com.schippernaasttilde.collab.auth.domain.model.Membership;
 import com.schippernaasttilde.collab.auth.domain.model.MembershipId;
 import com.schippernaasttilde.collab.auth.domain.model.Role;
@@ -23,7 +25,6 @@ import com.schippernaasttilde.collab.auth.domain.repository.MembershipRepository
 import com.schippernaasttilde.collab.auth.domain.repository.UserRepository;
 import com.schippernaasttilde.collab.auth.domain.repository.WorkspaceRepository;
 import com.schippernaasttilde.collab.auth.domain.service.RolePolicy;
-import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.time.Clock;
@@ -43,7 +44,7 @@ public class ManageInvitationsHandler implements ManageInvitations {
   private final WorkspaceQueries queries;
   private final WorkspaceEventRecorder recorder;
   private final InvitationPolicy policy;
-  private final IdGenerator ids;
+  private final InvitationFactory factory;
   private final Clock clock;
 
   public ManageInvitationsHandler(
@@ -55,7 +56,7 @@ public class ManageInvitationsHandler implements ManageInvitations {
       WorkspaceQueries queries,
       WorkspaceEventRecorder recorder,
       InvitationPolicy policy,
-      IdGenerator ids,
+      InvitationFactory factory,
       Clock clock) {
     this.invitations = invitations;
     this.workspaces = workspaces;
@@ -65,7 +66,7 @@ public class ManageInvitationsHandler implements ManageInvitations {
     this.queries = queries;
     this.recorder = recorder;
     this.policy = policy;
-    this.ids = ids;
+    this.factory = factory;
     this.clock = clock;
   }
 
@@ -112,19 +113,9 @@ public class ManageInvitationsHandler implements ManageInvitations {
   }
 
   private void send(WorkspaceId workspaceId, EmailAddress email, Role role, UserId actor) {
-    var now = clock.instant();
     var open = invitations.findOpen(workspaceId, email);
-    open.ifPresent(it -> it.renew(role, actor, policy.timeToLive(), now));
-    save(
-        open.orElseGet(() ->
-            Invitation.send(
-                new InvitationId(ids.next()),
-                workspaceId,
-                email,
-                role,
-                actor,
-                policy.timeToLive(),
-                now)));
+    open.ifPresent(it -> it.renew(role, actor, policy.timeToLive(), clock.instant()));
+    save(open.orElseGet(() -> factory.send(workspaceId, email, role, actor)));
   }
 
   /** Someone who is a member already keeps their role. */

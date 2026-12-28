@@ -4,13 +4,13 @@ import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider.
 import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.EmailInUse;
+import com.schippernaasttilde.collab.auth.domain.factory.UserFactory;
 import com.schippernaasttilde.collab.auth.domain.model.DisplayName;
 import com.schippernaasttilde.collab.auth.domain.model.EmailAddress;
 import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import com.schippernaasttilde.collab.auth.domain.model.User;
 import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.auth.domain.repository.UserRepository;
-import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.time.Clock;
@@ -24,14 +24,17 @@ public class UserProvisioning {
 
   private final UserRepository users;
   private final ManageInvitationsHandler invitations;
-  private final IdGenerator ids;
+  private final UserFactory factory;
   private final Clock clock;
 
   public UserProvisioning(
-      UserRepository users, ManageInvitationsHandler invitations, IdGenerator ids, Clock clock) {
+      UserRepository users,
+      ManageInvitationsHandler invitations,
+      UserFactory factory,
+      Clock clock) {
     this.users = users;
     this.invitations = invitations;
-    this.ids = ids;
+    this.factory = factory;
     this.clock = clock;
   }
 
@@ -44,13 +47,12 @@ public class UserProvisioning {
   }
 
   private Either<AuthError, UserId> create(Identity identity) {
-    return User.validateThenCreate(
-            new UserId(ids.next()),
+    return factory
+        .create(
             link(identity),
             identity.email(),
             identity.emailVerified(),
-            shorten(identity.displayName()),
-            clock.instant())
+            shorten(identity.displayName()))
         .toEither()
         .<AuthError>mapLeft(errors -> new InvalidRequest(errors.toJavaList()))
         .flatMap(user -> users.isEmailInUse(user.email()) ? emailInUse() : save(user));

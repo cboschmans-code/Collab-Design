@@ -13,15 +13,14 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentErr
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidRequest;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.NotPermitted;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.WorkspaceNotFound;
+import com.schippernaasttilde.collab.canvas.domain.factory.CanvasDocumentFactory;
 import com.schippernaasttilde.collab.canvas.domain.model.AccessLevel;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasDocument;
-import com.schippernaasttilde.collab.canvas.domain.model.DocumentId;
 import com.schippernaasttilde.collab.canvas.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
 import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceRole;
 import com.schippernaasttilde.collab.canvas.domain.repository.DocumentRepository;
 import com.schippernaasttilde.collab.canvas.domain.repository.SnapshotRepository;
-import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.time.Clock;
@@ -42,7 +41,7 @@ public class ManageDocumentsHandler implements ManageDocuments {
   private final AccessCache cache;
   private final AuditTrail audit;
   private final CanvasPolicy policy;
-  private final IdGenerator ids;
+  private final CanvasDocumentFactory factory;
   private final Clock clock;
 
   public ManageDocumentsHandler(
@@ -56,7 +55,7 @@ public class ManageDocumentsHandler implements ManageDocuments {
       AccessCache cache,
       AuditTrail audit,
       CanvasPolicy policy,
-      IdGenerator ids,
+      CanvasDocumentFactory factory,
       Clock clock) {
     this.documents = documents;
     this.snapshots = snapshots;
@@ -68,7 +67,7 @@ public class ManageDocumentsHandler implements ManageDocuments {
     this.cache = cache;
     this.audit = audit;
     this.policy = policy;
-    this.ids = ids;
+    this.factory = factory;
     this.clock = clock;
   }
 
@@ -79,8 +78,8 @@ public class ManageDocumentsHandler implements ManageDocuments {
     var workspace = new WorkspaceId(workspaceId);
     return creator(owner, workspace)
         .flatMap(role ->
-            CanvasDocument.validateThenCreate(
-                    new DocumentId(ids.next()), workspace, title, owner, clock.instant())
+            factory
+                .create(workspace, title, owner)
                 .toEither()
                 .<CanvasError>mapLeft(errors -> new InvalidRequest(errors.toJavaList()))
                 .map(it -> add(it, role)))
@@ -95,8 +94,7 @@ public class ManageDocumentsHandler implements ManageDocuments {
             creator(access.user(), access.document().workspaceId())
                 .map(role -> {
                   var original = access.document();
-                  var copy =
-                      original.copy(new DocumentId(ids.next()), access.user(), clock.instant());
+                  var copy = factory.copy(original, access.user());
                   documents.save(copy);
                   if (original.snapshotVersion() > 0) {
                     snapshots.copy(

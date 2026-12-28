@@ -13,6 +13,7 @@ import com.schippernaasttilde.collab.assets.application.view.AssetView;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError.InvalidUpload;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError.UploadIncomplete;
+import com.schippernaasttilde.collab.assets.domain.factory.AssetFactory;
 import com.schippernaasttilde.collab.assets.domain.model.Asset;
 import com.schippernaasttilde.collab.assets.domain.model.AssetId;
 import com.schippernaasttilde.collab.assets.domain.model.ObjectKey;
@@ -23,7 +24,6 @@ import com.schippernaasttilde.collab.assets.domain.service.QuotaPolicy;
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
-import java.time.Clock;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -42,9 +42,8 @@ public class UploadAssetsHandler implements UploadAssets {
   private final WorkspaceMembership membership;
   private final AssetMetrics metrics;
   private final QuotaPolicy quota;
-  private final UploadPolicy policy;
+  private final AssetFactory factory;
   private final IdGenerator ids;
-  private final Clock clock;
 
   public UploadAssetsHandler(
       AssetRepository assets,
@@ -55,9 +54,8 @@ public class UploadAssetsHandler implements UploadAssets {
       WorkspaceMembership membership,
       AssetMetrics metrics,
       QuotaPolicy quota,
-      UploadPolicy policy,
-      IdGenerator ids,
-      Clock clock) {
+      AssetFactory factory,
+      IdGenerator ids) {
     this.assets = assets;
     this.queries = queries;
     this.transitions = transitions;
@@ -66,9 +64,8 @@ public class UploadAssetsHandler implements UploadAssets {
     this.membership = membership;
     this.metrics = metrics;
     this.quota = quota;
-    this.policy = policy;
+    this.factory = factory;
     this.ids = ids;
-    this.clock = clock;
   }
 
   /** Uploads at the same moment can together go over the quota by their own size. */
@@ -80,16 +77,14 @@ public class UploadAssetsHandler implements UploadAssets {
         || !access.canUpload(command.userId(), command.ownerType(), command.ownerId())) {
       return Either.left(new NotPermitted());
     }
-    return Asset.validateThenCreate(
-            new AssetId(ids.next()),
+    return factory
+        .create(
             new WorkspaceId(command.workspaceId()),
             owner,
             new UserId(command.userId()),
             command.fileName(),
             command.contentType(),
-            command.sizeBytes(),
-            policy.maxSizeBytes(),
-            clock.instant())
+            command.sizeBytes())
         .toEither()
         .<AssetError>mapLeft(errors -> new InvalidUpload(errors.toJavaList()))
         .flatMap(asset -> withinQuota(asset))

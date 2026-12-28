@@ -4,7 +4,8 @@ import com.schippernaasttilde.collab.assets.application.service.DeleteAssetsHand
 import com.schippernaasttilde.collab.assets.application.service.ReadAssetsHandler;
 import com.schippernaasttilde.collab.assets.application.service.RecordProcessingHandler;
 import com.schippernaasttilde.collab.assets.application.service.UploadAssetsHandler;
-import com.schippernaasttilde.collab.assets.application.service.UploadPolicy;
+import com.schippernaasttilde.collab.assets.domain.factory.AssetFactory;
+import com.schippernaasttilde.collab.assets.domain.model.UploadPolicy;
 import com.schippernaasttilde.collab.assets.domain.service.QuotaPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,7 @@ import org.springframework.context.annotation.Profile;
 @Profile("app")
 @EnableConfigurationProperties(AssetsProperties.class)
 @Import({
+  AssetFactory.class,
   UploadAssetsHandler.class,
   ReadAssetsHandler.class,
   DeleteAssetsHandler.class,

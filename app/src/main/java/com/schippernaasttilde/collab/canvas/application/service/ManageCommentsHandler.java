@@ -10,6 +10,7 @@ import com.schippernaasttilde.collab.canvas.application.view.CommentThreadView;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.CommentNotFound;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidRequest;
+import com.schippernaasttilde.collab.canvas.domain.factory.CommentThreadFactory;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasDocument;
 import com.schippernaasttilde.collab.canvas.domain.model.Comment;
 import com.schippernaasttilde.collab.canvas.domain.model.CommentAnchor;
@@ -38,6 +39,7 @@ public class ManageCommentsHandler implements ManageComments {
   private final ResolveAccess access;
   private final DocumentAnnouncer announcer;
   private final SyncNotifier sync;
+  private final CommentThreadFactory factory;
   private final IdGenerator ids;
   private final Clock clock;
 
@@ -48,6 +50,7 @@ public class ManageCommentsHandler implements ManageComments {
       ResolveAccess access,
       DocumentAnnouncer announcer,
       SyncNotifier sync,
+      CommentThreadFactory factory,
       IdGenerator ids,
       Clock clock) {
     this.threads = threads;
@@ -56,6 +59,7 @@ public class ManageCommentsHandler implements ManageComments {
     this.access = access;
     this.announcer = announcer;
     this.sync = sync;
+    this.factory = factory;
     this.ids = ids;
     this.clock = clock;
   }
@@ -77,7 +81,8 @@ public class ManageCommentsHandler implements ManageComments {
                     PageId.validateThenCreate(it.pageId()),
                     CommentAnchor.validateThenCreate(it.nodeId(), it.x(), it.y()),
                     CommentBody.validateThenCreate(it.body()))
-                .ap((page, anchor, body) -> start(found, page, anchor, body))
+                .ap((page, anchor, body) ->
+                    factory.start(found.document(), page, anchor, found.user(), body))
                 .toEither()
                 .<CanvasError>mapLeft(errors -> new InvalidRequest(errors.toJavaList()))
                 .map(thread -> {
@@ -102,19 +107,6 @@ public class ManageCommentsHandler implements ManageComments {
             .map(Map.Entry::getKey)
             .toList();
     announcer.commented(document, thread, comment, audience);
-  }
-
-  private CommentThread start(
-      DocumentGate.Access access, PageId page, CommentAnchor anchor, CommentBody body) {
-    return CommentThread.start(
-        new CommentId(ids.next()),
-        access.document(),
-        page,
-        anchor,
-        access.user(),
-        new CommentId(ids.next()),
-        body,
-        clock.instant());
   }
 
   @Override

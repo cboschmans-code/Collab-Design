@@ -11,6 +11,7 @@ import com.schippernaasttilde.collab.auth.domain.error.AuthError;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.InvalidRequest;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.NotFound;
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.WorkspaceError.SlugTaken;
+import com.schippernaasttilde.collab.auth.domain.factory.WorkspaceFactory;
 import com.schippernaasttilde.collab.auth.domain.model.Membership;
 import com.schippernaasttilde.collab.auth.domain.model.MembershipId;
 import com.schippernaasttilde.collab.auth.domain.model.Role;
@@ -19,7 +20,6 @@ import com.schippernaasttilde.collab.auth.domain.model.Workspace;
 import com.schippernaasttilde.collab.auth.domain.model.WorkspaceId;
 import com.schippernaasttilde.collab.auth.domain.repository.MembershipRepository;
 import com.schippernaasttilde.collab.auth.domain.repository.WorkspaceRepository;
-import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.time.Clock;
@@ -35,7 +35,7 @@ public class ManageWorkspacesHandler implements ManageWorkspaces {
   private final AuditQueries auditQueries;
   private final WorkspaceEventRecorder recorder;
   private final RestorePolicy restoring;
-  private final IdGenerator ids;
+  private final WorkspaceFactory factory;
   private final Clock clock;
 
   public ManageWorkspacesHandler(
@@ -46,7 +46,7 @@ public class ManageWorkspacesHandler implements ManageWorkspaces {
       AuditQueries auditQueries,
       WorkspaceEventRecorder recorder,
       RestorePolicy restoring,
-      IdGenerator ids,
+      WorkspaceFactory factory,
       Clock clock) {
     this.workspaces = workspaces;
     this.memberships = memberships;
@@ -55,7 +55,7 @@ public class ManageWorkspacesHandler implements ManageWorkspaces {
     this.auditQueries = auditQueries;
     this.recorder = recorder;
     this.restoring = restoring;
-    this.ids = ids;
+    this.factory = factory;
     this.clock = clock;
   }
 
@@ -63,8 +63,8 @@ public class ManageWorkspacesHandler implements ManageWorkspaces {
   @UseCaseTransaction
   public Either<AuthFailure, WorkspaceView> create(UUID actorId, String name, String slug) {
     var owner = new UserId(actorId);
-    return Workspace.validateThenCreate(
-            new WorkspaceId(ids.next()), name, slug, owner, clock.instant())
+    return factory
+        .create(name, slug, owner)
         .toEither()
         .<AuthError>mapLeft(errors -> new InvalidRequest(errors.toJavaList()))
         .flatMap(workspace ->

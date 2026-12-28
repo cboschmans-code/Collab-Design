@@ -17,8 +17,8 @@ import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.Inval
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.NotPermitted;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.WorkspaceNotFound;
+import com.schippernaasttilde.collab.messaging.domain.factory.ChannelFactory;
 import com.schippernaasttilde.collab.messaging.domain.model.Channel;
-import com.schippernaasttilde.collab.messaging.domain.model.ChannelId;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelRole;
 import com.schippernaasttilde.collab.messaging.domain.model.DmKey;
 import com.schippernaasttilde.collab.messaging.domain.model.UserId;
@@ -48,6 +48,7 @@ public class ManageChannelsHandler implements ManageChannels {
   private final IntegrationEventPublisher publisher;
   private final LiveEventBroadcaster live;
   private final ChatPolicy policy;
+  private final ChannelFactory factory;
   private final IdGenerator ids;
   private final Clock clock;
 
@@ -60,6 +61,7 @@ public class ManageChannelsHandler implements ManageChannels {
       IntegrationEventPublisher publisher,
       LiveEventBroadcaster live,
       ChatPolicy policy,
+      ChannelFactory factory,
       IdGenerator ids,
       Clock clock) {
     this.channels = channels;
@@ -70,6 +72,7 @@ public class ManageChannelsHandler implements ManageChannels {
     this.publisher = publisher;
     this.live = live;
     this.policy = policy;
+    this.factory = factory;
     this.ids = ids;
     this.clock = clock;
   }
@@ -79,19 +82,17 @@ public class ManageChannelsHandler implements ManageChannels {
   public Either<MessagingFailure, ChannelView> create(CreateChannel command) {
     var workspaceId = new WorkspaceId(command.workspaceId());
     var creator = new UserId(command.userId());
-    var now = clock.instant();
     return role(creator, workspaceId)
         .flatMap(role ->
             role == WorkspaceRole.GUEST
                 ? Either.<MessagingError, Channel>left(new NotPermitted())
-                : Channel.validateThenCreate(
-                        new ChannelId(ids.next()),
+                : factory
+                    .create(
                         workspaceId,
                         command.name(),
                         command.topic(),
                         Visibility.valueOf(command.visibility().name()),
-                        creator,
-                        now)
+                        creator)
                     .toEither()
                     .mapLeft(errors -> new InvalidRequest(errors.toJavaList())))
         .flatMap(this::requireFreeName)
@@ -102,6 +103,7 @@ public class ManageChannelsHandler implements ManageChannels {
             return Either.left(new MemberNotFound());
           }
           channels.save(channel);
+          var now = channel.state().createdAt();
           members.add(channel, List.of(creator), ChannelRole.OWNER, now);
           tellJoined(channel, members.add(channel, others, ChannelRole.MEMBER, now));
           tellJoined(channel, List.of(creator));
@@ -146,7 +148,7 @@ public class ManageChannelsHandler implements ManageChannels {
   }
 
   private Channel startDm(WorkspaceId workspace, DmKey key, UserId caller) {
-    var dm = Channel.dm(new ChannelId(ids.next()), workspace, key, caller, clock.instant());
+    var dm = factory.dm(workspace, key, caller);
     channels.save(dm);
     publishChange(dm, caller);
     return dm;

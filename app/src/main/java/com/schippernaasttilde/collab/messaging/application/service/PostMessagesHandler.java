@@ -15,6 +15,7 @@ import com.schippernaasttilde.collab.messaging.domain.error.MessagingError;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.InvalidRequest;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.AttachmentNotAllowed;
 import com.schippernaasttilde.collab.messaging.domain.error.MessagingError.MessageError.MessageNotFound;
+import com.schippernaasttilde.collab.messaging.domain.factory.MessageFactory;
 import com.schippernaasttilde.collab.messaging.domain.model.Channel;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelMember;
 import com.schippernaasttilde.collab.messaging.domain.model.ClientMessageId;
@@ -51,6 +52,7 @@ public class PostMessagesHandler implements PostMessages {
   private final LiveEventBroadcaster live;
   private final BroadcastMentionPolicy broadcasts;
   private final ChatPolicy policy;
+  private final MessageFactory factory;
   private final IdGenerator ids;
   private final Clock clock;
 
@@ -65,6 +67,7 @@ public class PostMessagesHandler implements PostMessages {
       LiveEventBroadcaster live,
       BroadcastMentionPolicy broadcasts,
       ChatPolicy policy,
+      MessageFactory factory,
       IdGenerator ids,
       Clock clock) {
     this.messages = messages;
@@ -77,6 +80,7 @@ public class PostMessagesHandler implements PostMessages {
     this.live = live;
     this.broadcasts = broadcasts;
     this.policy = policy;
+    this.factory = factory;
     this.ids = ids;
     this.clock = clock;
   }
@@ -105,16 +109,15 @@ public class PostMessagesHandler implements PostMessages {
             threadRoot(command.threadRootId())
                 .flatMap(root -> {
                   var everyone = members.findAll(channel.id());
-                  return Message.post(
-                          new MessageId(ids.next()),
+                  return factory
+                      .post(
                           channel,
                           root.orElse(null),
                           author,
                           new ClientMessageId(command.clientId()),
                           text,
                           mentions(text, access, everyone),
-                          assets,
-                          clock.instant())
+                          assets)
                       .flatMap(message -> requireAttachable(message, assets))
                       .map(message -> save(message, root, channel, everyone));
                 }));

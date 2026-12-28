@@ -8,6 +8,8 @@ import com.schippernaasttilde.collab.messaging.application.service.QueryChatHand
 import com.schippernaasttilde.collab.messaging.application.service.ReactHandler;
 import com.schippernaasttilde.collab.messaging.application.service.TrackPresenceHandler;
 import com.schippernaasttilde.collab.messaging.application.service.TrackReadingHandler;
+import com.schippernaasttilde.collab.messaging.domain.factory.ChannelFactory;
+import com.schippernaasttilde.collab.messaging.domain.factory.MessageFactory;
 import com.schippernaasttilde.collab.messaging.domain.service.BroadcastMentionPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -23,6 +25,8 @@ import org.springframework.context.annotation.Profile;
 @Profile("app")
 @EnableConfigurationProperties(MessagingProperties.class)
 @Import({
+  ChannelFactory.class,
+  MessageFactory.class,
   ManageChannelsHandler.class,
   ManageChannelMembersHandler.class,
   PostMessagesHandler.class,

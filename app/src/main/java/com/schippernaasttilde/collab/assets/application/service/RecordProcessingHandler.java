@@ -9,6 +9,7 @@ import com.schippernaasttilde.collab.assets.domain.model.AssetId;
 import com.schippernaasttilde.collab.assets.domain.model.ProcessingResult;
 import com.schippernaasttilde.collab.assets.domain.model.ScanStatus;
 import com.schippernaasttilde.collab.assets.domain.model.Status;
+import com.schippernaasttilde.collab.assets.domain.model.UploadPolicy;
 import com.schippernaasttilde.collab.assets.domain.repository.AssetRepository;
 import io.vavr.control.Either;
 import java.time.Clock;
