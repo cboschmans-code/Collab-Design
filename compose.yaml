@@ -1,11 +1,18 @@
 # The whole stack for local development. See "Commands" in CLAUDE.md.
 # Image versions come from docs/platform/versions.md. Credentials here are for this machine only,
-# and every port is bound to localhost.
+# and every port is bound to localhost. Keys are not here: deploy/local/create-secrets.mjs makes them.
 name: collab
 
 x-app: &app
   image: collab-app:local
-  volumes: ["./deploy/local/jwt-signing-keys.json:/etc/collab/jwt-signing-keys.json:ro"]
+  env_file: deploy/local/secrets/app.env
+  volumes:
+    - type: bind
+      source: ./deploy/local/secrets/jwt-signing-keys.json
+      target: /etc/collab/jwt-signing-keys.json
+      read_only: true
+      # Otherwise Docker makes a folder of a file that is missing.
+      bind: { create_host_path: false }
   environment: &app-env
     COLLAB_PUBLIC_URL: http://localhost:8000
     DB_URL: jdbc:postgresql://postgres:5432/collab
@@ -26,12 +33,9 @@ x-app: &app
     OIDC_CLIENT_SECRET: collab-dev-secret
     CLAMD_HOST: clamav
     JWT_SIGNING_KEYS: /etc/collab/jwt-signing-keys.json
-    SESSION_ENCRYPTION_KEY: Y29sbGFiLWxvY2FsLWRldi1rZXktMzItYnl0ZXMhISE=
     SYNC_CLIENT_ID: canvas-sync
     # Argon2 hash of collab-dev-secret; $$ is a literal $.
     SYNC_CLIENT_SECRET_HASH: "$$argon2id$$v=19$$m=16384,t=2,p=1$$9of9n0+q8qJSBSKjJBb3ig$$8dtwoOKiLNKeI/W9yl+k+ufec8LwrPcgfjgQN1u8qfs"
-    VAPID_PUBLIC_KEY: BIjDfQyWx0SHZE4-ZyD2fL_IWK22ZJ_00AkJfs9snX3Vcl-TwMuXYln9Puzar1F7u2XUM4YP4mRVQJXdnHvX27k
-    VAPID_PRIVATE_KEY: acm3N0-fWLXavBsY7EoxYkmfM7RXeQ_4d71XV4dS9RA
     VAPID_SUBJECT: mailto:dev@example.com
     COLLAB_OTLP_ENABLED: "true"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

@@ -93,6 +93,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - run: node deploy/local/create-secrets.mjs
       - run: docker build -t collab-app-base:local deploy/images/app-base
       - run: ./gradlew :app:jibDockerBuild && ./gradlew --stop
       - run: docker compose build

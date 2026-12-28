@@ -38,7 +38,9 @@ console.log(
 );
 sql(town.sql());
 
-const keys = JSON.parse(readFileSync(`${root}/deploy/local/jwt-signing-keys.json`, "utf8")) as {
+const keys = JSON.parse(
+  readFileSync(`${root}/deploy/local/secrets/jwt-signing-keys.json`, "utf8"),
+) as {
   keys: JWK[];
 };
 const processes = Math.max(1, Math.min(4, cpus().length - 4));

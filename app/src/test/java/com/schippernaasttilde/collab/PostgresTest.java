@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -34,10 +35,6 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "API_REQUEST_BURST=10000",
       "WORKER_TMP_DIR=build/tmp/worker",
       "COLLAB_PUBLIC_URL=http://localhost:8000",
-      "JWT_SIGNING_KEYS=src/test/resources/jwt-signing-keys.json",
-      "SESSION_ENCRYPTION_KEY=dGVzdC1vbmx5LWtleS13aXRoLTMyLWJ5dGVzLWxvbmc=",
-      "VAPID_PUBLIC_KEY=BIjDfQyWx0SHZE4-ZyD2fL_IWK22ZJ_00AkJfs9snX3Vcl-TwMuXYln9Puzar1F7u2XUM4YP4mRVQJXdnHvX27k",
-      "VAPID_PRIVATE_KEY=acm3N0-fWLXavBsY7EoxYkmfM7RXeQ_4d71XV4dS9RA",
       "VAPID_SUBJECT=mailto:test@example.com",
       "OIDC_ISSUER=http://localhost:1/realms/collab-test",
       "OIDC_CLIENT_ID=collab",
@@ -55,6 +52,12 @@ public @interface PostgresTest {
     @ServiceConnection
     PostgreSQLContainer postgres() {
       return new PostgreSQLContainer("postgres:17.12");
+    }
+
+    @Bean
+    DynamicPropertyRegistrar secrets() {
+      return registry ->
+          TestSecrets.SETTINGS.forEach((name, value) -> registry.add(name, () -> value));
     }
   }
 }

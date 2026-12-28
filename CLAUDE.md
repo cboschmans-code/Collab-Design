@@ -70,6 +70,7 @@ pnpm --filter @collab/web dev                     # http://localhost:5173, sends
 pnpm --filter @collab/web e2e                     # Playwright, against the running local stack; first: pnpm --filter @collab/web exec playwright install chromium
 
 # Local stack: http://localhost:8000
+node deploy/local/create-secrets.mjs               # once: the keys of the local stack, in deploy/local/secrets
 docker build -t collab-app-base:local deploy/images/app-base   # once, and when the base changes
 ./gradlew :app:jibDockerBuild                     # app image into the local Docker daemon
 docker compose up -d --build                      # everything; sync and web are built here
@@ -220,6 +221,7 @@ What the local setup respects, and changes to it must too:
 - The specs configure Redis through Sentinel (`REDIS_SENTINELS`, `REDIS_MASTER`) and define no single-node setting.
 - Presigned URLs must use a hostname the browser can reach: set `S3_PUBLIC_ENDPOINT` apart from `S3_ENDPOINT`.
 - Object storage is Garage, SeaweedFS or Ceph (not chosen yet). The architecture doc rules out MinIO. The local stack uses SeaweedFS as a stand-in, which is not a decision.
+- Never commit a key, also not one for development: the repository is public. `create-secrets.mjs` makes those of the local stack and `TestSecrets` those of the tests.
 - The Keycloak dev realm is in `deploy/keycloak/`.
 - Telemetry is only exported when `COLLAB_OTLP_ENABLED` is `true`, to `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - Take image versions from `docs/platform/versions.md`. It tracks Debian 13 for Node images, where the sync doc still says `node:24-slim`.

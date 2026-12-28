@@ -13,7 +13,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.schippernaasttilde.collab.PostgresTest;
-import java.nio.file.Path;
+import com.schippernaasttilde.collab.TestSecrets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
@@ -136,8 +136,7 @@ class TokenTests {
 
   private static String token(String keyId, UnaryOperator<JWTClaimsSet.Builder> change)
       throws Exception {
-    var keys = JWKSet.load(Path.of("src/test/resources/jwt-signing-keys.json").toFile());
-    return token(keys.getKeyByKeyId(keyId).toECKey(), change);
+    return token(TestSecrets.signingKey(keyId), change);
   }
 
   private static String token(ECKey key, UnaryOperator<JWTClaimsSet.Builder> change)

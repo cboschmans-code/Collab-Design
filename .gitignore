@@ -18,6 +18,7 @@ deploy/helm/*/charts/
 .env
 .env.*
 !.env.example
+deploy/local/secrets/
 
 # Editors, OS, Claude Code
 .idea/
