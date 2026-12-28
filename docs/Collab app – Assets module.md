@@ -144,12 +144,12 @@ public sealed interface AssetError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `UploadAssets` | `requestUpload`, `confirmUpload` | `UploadService` |
-| `ReadAssets` | `get`, `getMany`, `downloadUrl`, `thumbnailUrl` | `AssetReadService` |
-| `DeleteAssets` | `delete` | `AssetDeletionService` |
-| `RecordProcessing` | `applyResult(AssetProcessed)`, `failStuckScans` | `ProcessingResultService` |
-| `CheckAttachments` | Backs `AssetsApi.checkAttachable` and `find` | `AttachmentService` |
-| `RetainAssets` | Backs `AssetRetention` (purge, expire stale uploads) | `AssetRetentionService` |
+| `UploadAssets` | `requestUpload`, `confirmUpload` | `UploadAssetsHandler` |
+| `ReadAssets` | `get`, `getMany`, `downloadUrl`, `thumbnailUrl` | `ReadAssetsHandler` |
+| `DeleteAssets` | `delete` | `DeleteAssetsHandler` |
+| `RecordProcessing` | `applyResult(AssetProcessed)`, `failStuckScans` | `RecordProcessingHandler` |
+| `CheckAttachments` | Backs `AssetsApi.checkAttachable` and `find` | `CheckAttachmentsHandler` |
+| `RetainAssets` | Backs `AssetRetention` (purge, expire stale uploads) | `RetainAssetsHandler` |
 
 Results follow the shared contracts. Use cases fail with `AssetFailure` from `port/in`, which the application layer maps from `AssetError`. Commands return `Either<AssetFailure, Void>`; `requestUpload` returns `Either<AssetFailure, UploadTicket>` (asset id, URL, headers, expiry), `confirmUpload` returns `Either<AssetFailure, AssetView>`, and `get`, `downloadUrl` and `thumbnailUrl` return `Either<AssetFailure, T>` with what they read. `getMany` returns a plain list, because unreadable ids are omitted. Use cases that write carry `@UseCaseTransaction`, so a `Left` rolls back.
 

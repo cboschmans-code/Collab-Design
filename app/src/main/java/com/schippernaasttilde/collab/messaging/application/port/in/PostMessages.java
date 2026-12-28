@@ -1,10 +1,12 @@
 package com.schippernaasttilde.collab.messaging.application.port.in;
 
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.Collection;
 import java.util.UUID;
 
+@UseCase
 public interface PostMessages {
 
   /** The same {@code clientId} returns the message that was already sent. */

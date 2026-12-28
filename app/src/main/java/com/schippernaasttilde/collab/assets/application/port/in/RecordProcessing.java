@@ -1,9 +1,11 @@
 package com.schippernaasttilde.collab.assets.application.port.in;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.List;
 import java.util.UUID;
 
+@UseCase
 public interface RecordProcessing {
 
   Either<AssetFailure, Void> applyResult(Processed command);

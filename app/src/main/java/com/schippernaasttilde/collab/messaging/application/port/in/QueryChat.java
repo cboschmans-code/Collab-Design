@@ -5,10 +5,12 @@ import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
 import com.schippernaasttilde.collab.messaging.application.view.MessagePageView;
 import com.schippernaasttilde.collab.messaging.application.view.MessageView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.List;
 import java.util.UUID;
 
+@UseCase
 public interface QueryChat {
 
   Either<MessagingFailure, List<ChannelView>> joinedChannels(UUID userId, UUID workspaceId);

@@ -1,8 +1,10 @@
 package com.schippernaasttilde.collab.auth.application.port.in;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.util.Map;
 import java.util.UUID;
 
+@UseCase
 public interface RecordAudit {
 
   /**

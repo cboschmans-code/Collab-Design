@@ -3,10 +3,12 @@ package com.schippernaasttilde.collab.assets.application.port.in;
 import com.schippernaasttilde.collab.assets.OwnerType;
 import com.schippernaasttilde.collab.assets.application.view.AssetView;
 import com.schippernaasttilde.collab.assets.application.view.SignedUrl;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.Map;
 import java.util.UUID;
 
+@UseCase
 public interface UploadAssets {
 
   Either<AssetFailure, UploadTicket> requestUpload(RequestUpload command);

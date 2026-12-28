@@ -3,11 +3,13 @@ package com.schippernaasttilde.collab.auth.application.port.in;
 import com.schippernaasttilde.collab.auth.application.view.AuditEntryView;
 import com.schippernaasttilde.collab.auth.application.view.DeletedWorkspaceView;
 import com.schippernaasttilde.collab.auth.application.view.WorkspaceView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+@UseCase
 public interface ManageWorkspaces {
 
   /** The creator becomes its owner. */

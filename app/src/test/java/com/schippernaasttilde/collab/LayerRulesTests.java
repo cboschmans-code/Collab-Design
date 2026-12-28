@@ -9,6 +9,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -263,16 +264,61 @@ class LayerRulesTests {
         .anyMatch(it -> it.getTargetOwner().isAssignableTo(Throwable.class));
   }
 
+  /** ManageComments, or ManageCommentsUseCase, is implemented by ManageCommentsHandler. */
+  @Test
+  void handlersAreNamedAfterTheirUseCase() {
+    classes()
+        .that(
+            describe("implement a use case", it -> !it.isInterface() && !useCasesOf(it).isEmpty()))
+        .should(
+            comply(
+                "have the name of its use case, with Handler instead of UseCase",
+                it ->
+                    useCasesOf(it).stream()
+                        .allMatch(useCase -> it.getSimpleName().equals(handlerOf(useCase)))))
+        .because("the use case then leads to its code, and a class handles only one")
+        .check(CLASSES);
+  }
+
+  /** Without the annotation, the rule above does not see a use case. */
+  @Test
+  void everyUseCaseIsAnnotated() {
+    classes()
+        .that()
+        .resideInAPackage(ROOT + "*.application.port.in..")
+        .and()
+        .areInterfaces()
+        .and()
+        .areTopLevelClasses()
+        .and()
+        .haveSimpleNameNotEndingWith("Failure")
+        .and()
+        .doNotHaveSimpleName("package-info") // compiled to an interface
+        .should()
+        .beAnnotatedWith(UseCase.class)
+        .check(CLASSES);
+  }
+
+  private static List<JavaClass> useCasesOf(JavaClass type) {
+    return type.getAllRawInterfaces().stream()
+        .filter(it -> it.isAnnotatedWith(UseCase.class))
+        .toList();
+  }
+
+  private static String handlerOf(JavaClass useCase) {
+    return useCase.getSimpleName().replaceFirst("UseCase$", "") + "Handler";
+  }
+
   /** Use cases that may ignore a refusal, and why. */
   private static final Map<String, String> MAY_IGNORE_A_REFUSAL =
       Map.of(
-          "AssetRetentionService.expireStaleUploads",
+          "RetainAssetsHandler.expireStaleUploads",
           "the upload was completed in the meantime",
-          "ProcessingResultService.failStuckScans",
+          "RecordProcessingHandler.failStuckScans",
           "the result of the scan came in the meantime",
-          "FileLocationService.ownedBy",
+          "LocateFilesHandler.ownedBy",
           "a file without a thumbnail is a normal answer",
-          "FileLocationService.readableBy",
+          "LocateFilesHandler.readableBy",
           "a file without a thumbnail is a normal answer");
 
   @Test

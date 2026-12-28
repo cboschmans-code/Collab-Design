@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.worker.application.port.in.search;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.view.SearchHitView;
 import com.schippernaasttilde.collab.worker.application.view.SearchPosition;
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+@UseCase
 public interface SearchContent {
 
   /**

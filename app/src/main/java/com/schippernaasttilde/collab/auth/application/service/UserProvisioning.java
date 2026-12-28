@@ -18,17 +18,17 @@ import java.util.List;
 
 /**
  * Creates or updates the user who signs in, and accepts their invitations. Apart from {@link
- * SignInService}, so that no database transaction is open while Keycloak is called.
+ * SignInHandler}, so that no database transaction is open while Keycloak is called.
  */
 public class UserProvisioning {
 
   private final UserRepository users;
-  private final InvitationService invitations;
+  private final ManageInvitationsHandler invitations;
   private final IdGenerator ids;
   private final Clock clock;
 
   public UserProvisioning(
-      UserRepository users, InvitationService invitations, IdGenerator ids, Clock clock) {
+      UserRepository users, ManageInvitationsHandler invitations, IdGenerator ids, Clock clock) {
     this.users = users;
     this.invitations = invitations;
     this.ids = ids;

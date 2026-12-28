@@ -1,8 +1,10 @@
 package com.schippernaasttilde.collab.auth.application.port.in;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.net.URI;
 
+@UseCase
 public interface SignIn {
 
   /**

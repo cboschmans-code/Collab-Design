@@ -33,8 +33,8 @@ import com.schippernaasttilde.collab.worker.application.port.out.push.PushGatewa
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecord;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushThrottle;
-import com.schippernaasttilde.collab.worker.application.service.notify.NotifierService;
-import com.schippernaasttilde.collab.worker.application.service.push.PushDeliveryService;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifyHandler;
+import com.schippernaasttilde.collab.worker.application.service.push.DeliverPushHandler;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.InvalidInput.InvalidPushSubscription;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.InvalidInput.InvalidQuietHours;
 import com.schippernaasttilde.collab.worker.domain.model.notify.NotificationKind;
@@ -88,8 +88,8 @@ class NotificationRulesTests {
   private final LiveNotifier live = mock();
   private final NotificationRequestPublisher requests = mock();
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-  private final NotifierService notifier =
-      new NotifierService(
+  private final NotifyHandler notifier =
+      new NotifyHandler(
           processed,
           notifications,
           workspaces,
@@ -107,8 +107,8 @@ class NotificationRulesTests {
   private final PushThrottle throttle = mock();
   private final PushGateway gateway = mock();
   private final PushMetrics results = mock();
-  private final PushDeliveryService pushes =
-      new PushDeliveryService(
+  private final DeliverPushHandler pushes =
+      new DeliverPushHandler(
           subscriptions, settings, users, throttle, gateway, results, jobs, clock);
 
   private final PushSubscription phone = browser("phone");

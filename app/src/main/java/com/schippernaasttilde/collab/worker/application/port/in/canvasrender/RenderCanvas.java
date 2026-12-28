@@ -1,8 +1,10 @@
 package com.schippernaasttilde.collab.worker.application.port.in.canvasrender;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.util.UUID;
 
 /** Pictures of canvases. Everything can be repeated. */
+@UseCase
 public interface RenderCanvas {
 
   /**

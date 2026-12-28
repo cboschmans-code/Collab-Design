@@ -2,11 +2,13 @@ package com.schippernaasttilde.collab.auth.application.port.in;
 
 import com.schippernaasttilde.collab.auth.UserSummary;
 import com.schippernaasttilde.collab.auth.application.view.WorkspaceView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
+@UseCase
 public interface ManageProfile {
 
   Either<AuthFailure, Me> me(UUID userId);

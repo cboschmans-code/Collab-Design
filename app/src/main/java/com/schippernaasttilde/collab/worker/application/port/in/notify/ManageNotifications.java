@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.worker.application.port.in.notify;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import com.schippernaasttilde.collab.worker.application.view.NotificationPosition;
 import com.schippernaasttilde.collab.worker.application.view.NotificationView;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** Everything is about the caller's own notifications and browsers. */
+@UseCase
 public interface ManageNotifications {
 
   /**

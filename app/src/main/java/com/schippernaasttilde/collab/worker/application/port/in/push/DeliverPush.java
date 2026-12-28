@@ -1,9 +1,11 @@
 package com.schippernaasttilde.collab.worker.application.port.in.push;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.time.Instant;
 import java.util.UUID;
 
 /** Sends pushes to the browsers of someone who is not looking at the app. */
+@UseCase
 public interface DeliverPush {
 
   /**

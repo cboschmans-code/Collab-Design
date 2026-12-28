@@ -1,13 +1,13 @@
 package com.schippernaasttilde.collab.messaging.config;
 
-import com.schippernaasttilde.collab.messaging.application.service.ChannelMembershipService;
-import com.schippernaasttilde.collab.messaging.application.service.ChannelService;
 import com.schippernaasttilde.collab.messaging.application.service.ChatPolicy;
-import com.schippernaasttilde.collab.messaging.application.service.ChatQueryService;
-import com.schippernaasttilde.collab.messaging.application.service.MessageService;
-import com.schippernaasttilde.collab.messaging.application.service.PresenceService;
-import com.schippernaasttilde.collab.messaging.application.service.ReactionService;
-import com.schippernaasttilde.collab.messaging.application.service.ReadStateService;
+import com.schippernaasttilde.collab.messaging.application.service.ManageChannelMembersHandler;
+import com.schippernaasttilde.collab.messaging.application.service.ManageChannelsHandler;
+import com.schippernaasttilde.collab.messaging.application.service.PostMessagesHandler;
+import com.schippernaasttilde.collab.messaging.application.service.QueryChatHandler;
+import com.schippernaasttilde.collab.messaging.application.service.ReactHandler;
+import com.schippernaasttilde.collab.messaging.application.service.TrackPresenceHandler;
+import com.schippernaasttilde.collab.messaging.application.service.TrackReadingHandler;
 import com.schippernaasttilde.collab.messaging.domain.service.BroadcastMentionPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -23,13 +23,13 @@ import org.springframework.context.annotation.Profile;
 @Profile("app")
 @EnableConfigurationProperties(MessagingProperties.class)
 @Import({
-  ChannelService.class,
-  ChannelMembershipService.class,
-  MessageService.class,
-  ReactionService.class,
-  ReadStateService.class,
-  PresenceService.class,
-  ChatQueryService.class
+  ManageChannelsHandler.class,
+  ManageChannelMembersHandler.class,
+  PostMessagesHandler.class,
+  ReactHandler.class,
+  TrackReadingHandler.class,
+  TrackPresenceHandler.class,
+  QueryChatHandler.class
 })
 class MessagingConfiguration {
 

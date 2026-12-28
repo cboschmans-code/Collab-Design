@@ -1,9 +1,11 @@
 package com.schippernaasttilde.collab.worker.application.port.in.search;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.time.Instant;
 import java.util.UUID;
 
 /** Keeps the search index up to date. Everything can be repeated, and may arrive late. */
+@UseCase
 public interface IndexContent {
 
   record IndexedMessage(

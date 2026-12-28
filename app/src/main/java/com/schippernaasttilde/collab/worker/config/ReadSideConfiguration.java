@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.worker.config;
 
-import com.schippernaasttilde.collab.worker.application.service.notify.NotificationService;
-import com.schippernaasttilde.collab.worker.application.service.search.SearchQueryService;
+import com.schippernaasttilde.collab.worker.application.service.notify.ManageNotificationsHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.SearchContentHandler;
 import com.schippernaasttilde.collab.worker.domain.model.notify.PushServices;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Profile;
 @Configuration(proxyBeanMethods = false)
 @Profile("app")
 @EnableConfigurationProperties(PushProperties.class)
-@Import({SearchQueryService.class, NotificationService.class})
+@Import({SearchContentHandler.class, ManageNotificationsHandler.class})
 class ReadSideConfiguration {
 
   @Bean

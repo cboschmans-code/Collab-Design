@@ -1,12 +1,14 @@
 package com.schippernaasttilde.collab.canvas.application.port.in;
 
 import com.schippernaasttilde.collab.canvas.DocumentAccessLevel;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /** Plain answers, because no access already is one. */
+@UseCase
 public interface ResolveAccess {
 
   /** Never from a cache. */

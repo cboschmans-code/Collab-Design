@@ -1,10 +1,12 @@
 package com.schippernaasttilde.collab.worker.application.port.in.notify;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
 /** Tells people about what others did. Can be repeated. */
+@UseCase
 public interface Notify {
 
   /**

@@ -2,10 +2,12 @@ package com.schippernaasttilde.collab.messaging.application.port.in;
 
 import com.schippernaasttilde.collab.messaging.ChannelVisibility;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.Collection;
 import java.util.UUID;
 
+@UseCase
 public interface ManageChannels {
 
   Either<MessagingFailure, ChannelView> create(CreateChannel command);

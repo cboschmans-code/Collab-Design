@@ -1,11 +1,11 @@
 package com.schippernaasttilde.collab.worker.config;
 
-import com.schippernaasttilde.collab.worker.application.service.assetprocessing.AssetProcessingService;
-import com.schippernaasttilde.collab.worker.application.service.canvasrender.CanvasRenderService;
-import com.schippernaasttilde.collab.worker.application.service.notify.NotifierService;
-import com.schippernaasttilde.collab.worker.application.service.push.PushDeliveryService;
-import com.schippernaasttilde.collab.worker.application.service.retention.RetentionService;
-import com.schippernaasttilde.collab.worker.application.service.search.SearchIndexingService;
+import com.schippernaasttilde.collab.worker.application.service.assetprocessing.ProcessAssetHandler;
+import com.schippernaasttilde.collab.worker.application.service.canvasrender.RenderCanvasHandler;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifyHandler;
+import com.schippernaasttilde.collab.worker.application.service.push.DeliverPushHandler;
+import com.schippernaasttilde.collab.worker.application.service.retention.RunRetentionHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.IndexContentHandler;
 import com.schippernaasttilde.collab.worker.domain.service.retention.RetentionSchedule;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -20,12 +20,12 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 @Profile("worker")
 @EnableConfigurationProperties({WorkerProperties.class, PushProperties.class})
 @Import({
-  AssetProcessingService.class,
-  SearchIndexingService.class,
-  NotifierService.class,
-  PushDeliveryService.class,
-  CanvasRenderService.class,
-  RetentionService.class
+  ProcessAssetHandler.class,
+  IndexContentHandler.class,
+  NotifyHandler.class,
+  DeliverPushHandler.class,
+  RenderCanvasHandler.class,
+  RunRetentionHandler.class
 })
 class WorkerConfiguration {
 

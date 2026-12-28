@@ -31,8 +31,8 @@ import com.schippernaasttilde.collab.worker.application.port.out.retention.Audit
 import com.schippernaasttilde.collab.worker.application.port.out.retention.ModuleRetention;
 import com.schippernaasttilde.collab.worker.application.port.out.retention.OwnRecords;
 import com.schippernaasttilde.collab.worker.application.port.out.retention.Workspaces;
-import com.schippernaasttilde.collab.worker.application.service.assetprocessing.AssetProcessingService;
-import com.schippernaasttilde.collab.worker.application.service.retention.RetentionService;
+import com.schippernaasttilde.collab.worker.application.service.assetprocessing.ProcessAssetHandler;
+import com.schippernaasttilde.collab.worker.application.service.retention.RunRetentionHandler;
 import com.schippernaasttilde.collab.worker.domain.service.retention.RetentionSchedule;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -80,11 +80,11 @@ class WorkerRulesTests {
           UUID.randomUUID(),
           NOW);
 
-  private final AssetProcessingService assets =
-      new AssetProcessingService(
+  private final ProcessAssetHandler assets =
+      new ProcessAssetHandler(
           objects, () -> scratch, scanner, types, thumbnailer, results, index, metrics);
-  private final RetentionService retention =
-      new RetentionService(
+  private final RunRetentionHandler retention =
+      new RunRetentionHandler(
           new RetentionSchedule(Duration.ofDays(30), Duration.ofDays(90)),
           modules,
           workspaces,

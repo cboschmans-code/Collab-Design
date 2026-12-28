@@ -1,10 +1,10 @@
 package com.schippernaasttilde.collab.assets.config;
 
-import com.schippernaasttilde.collab.assets.application.service.AssetDeletionService;
-import com.schippernaasttilde.collab.assets.application.service.AssetReadService;
-import com.schippernaasttilde.collab.assets.application.service.ProcessingResultService;
+import com.schippernaasttilde.collab.assets.application.service.DeleteAssetsHandler;
+import com.schippernaasttilde.collab.assets.application.service.ReadAssetsHandler;
+import com.schippernaasttilde.collab.assets.application.service.RecordProcessingHandler;
+import com.schippernaasttilde.collab.assets.application.service.UploadAssetsHandler;
 import com.schippernaasttilde.collab.assets.application.service.UploadPolicy;
-import com.schippernaasttilde.collab.assets.application.service.UploadService;
 import com.schippernaasttilde.collab.assets.domain.service.QuotaPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,10 +20,10 @@ import org.springframework.context.annotation.Profile;
 @Profile("app")
 @EnableConfigurationProperties(AssetsProperties.class)
 @Import({
-  UploadService.class,
-  AssetReadService.class,
-  AssetDeletionService.class,
-  ProcessingResultService.class
+  UploadAssetsHandler.class,
+  ReadAssetsHandler.class,
+  DeleteAssetsHandler.class,
+  RecordProcessingHandler.class
 })
 class AssetsConfiguration {
 

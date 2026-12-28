@@ -1,11 +1,13 @@
 package com.schippernaasttilde.collab.messaging.application.port.in;
 
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.UUID;
 
+@UseCase
 public interface ManageChannelMembers {
 
   /** With only the caller's own id, they join. */

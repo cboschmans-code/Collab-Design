@@ -1,22 +1,22 @@
 package com.schippernaasttilde.collab.auth.config;
 
 import com.schippernaasttilde.collab.auth.application.service.InvitationPolicy;
-import com.schippernaasttilde.collab.auth.application.service.InvitationService;
-import com.schippernaasttilde.collab.auth.application.service.MembershipService;
+import com.schippernaasttilde.collab.auth.application.service.IssueServiceTokenHandler;
+import com.schippernaasttilde.collab.auth.application.service.ManageInvitationsHandler;
+import com.schippernaasttilde.collab.auth.application.service.ManageMembersHandler;
+import com.schippernaasttilde.collab.auth.application.service.ManageProfileHandler;
+import com.schippernaasttilde.collab.auth.application.service.ManageSessionHandler;
+import com.schippernaasttilde.collab.auth.application.service.ManageWorkspacesHandler;
 import com.schippernaasttilde.collab.auth.application.service.RestorePolicy;
-import com.schippernaasttilde.collab.auth.application.service.ServiceTokenService;
-import com.schippernaasttilde.collab.auth.application.service.SessionService;
-import com.schippernaasttilde.collab.auth.application.service.SignInService;
+import com.schippernaasttilde.collab.auth.application.service.SignInHandler;
 import com.schippernaasttilde.collab.auth.application.service.StoredInvitationRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredMembershipRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredSessionRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredUserRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredWorkspaceRepository;
-import com.schippernaasttilde.collab.auth.application.service.UserProfileService;
 import com.schippernaasttilde.collab.auth.application.service.UserProvisioning;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceAccess;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceEventRecorder;
-import com.schippernaasttilde.collab.auth.application.service.WorkspaceService;
 import com.schippernaasttilde.collab.auth.domain.model.SessionPolicy;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -43,15 +43,15 @@ import org.springframework.security.web.SecurityFilterChain;
   StoredInvitationRepository.class,
   StoredSessionRepository.class,
   UserProvisioning.class,
-  InvitationService.class,
-  MembershipService.class,
-  UserProfileService.class,
+  ManageInvitationsHandler.class,
+  ManageMembersHandler.class,
+  ManageProfileHandler.class,
   WorkspaceAccess.class,
   WorkspaceEventRecorder.class,
-  WorkspaceService.class,
-  SignInService.class,
-  SessionService.class,
-  ServiceTokenService.class
+  ManageWorkspacesHandler.class,
+  SignInHandler.class,
+  ManageSessionHandler.class,
+  IssueServiceTokenHandler.class
 })
 class AuthConfiguration {
 

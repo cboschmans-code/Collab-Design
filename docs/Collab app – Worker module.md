@@ -87,14 +87,14 @@ The use cases return `WorkerFailure` from `application.port.in`, without domain 
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `IndexContent` | `onMessageCreated/Edited/Deleted`, `onCanvasUpdated`, `onDocumentDeleted`, `onFileReady`, `onAssetDeleted` | `SearchIndexingService` |
-| `SearchContent` | `search(user, workspace, query)` | `SearchQueryService` |
-| `Notify` | `onMessageCreated`, `onDocumentShared` | `NotifierService` |
-| `DeliverPush` | `deliver(NotificationRequested)` | `PushDeliveryService` |
-| `ManageNotifications` | List, mark read, settings, push subscriptions, VAPID key | `NotificationService` |
-| `ProcessAsset` | `process(AssetUploaded)` | `AssetProcessingService` |
-| `RenderCanvas` | `onCanvasChanged`, `makeNextThumbnail`, `export`, `giveUp` | `CanvasRenderService` |
-| `RunRetention` | `runDaily`, `runHourlyCleanup` | `RetentionService` |
+| `IndexContent` | `onMessageCreated/Edited/Deleted`, `onCanvasUpdated`, `onDocumentDeleted`, `onFileReady`, `onAssetDeleted` | `IndexContentHandler` |
+| `SearchContent` | `search(user, workspace, query)` | `SearchContentHandler` |
+| `Notify` | `onMessageCreated`, `onDocumentShared` | `NotifyHandler` |
+| `DeliverPush` | `deliver(NotificationRequested)` | `DeliverPushHandler` |
+| `ManageNotifications` | List, mark read, settings, push subscriptions, VAPID key | `ManageNotificationsHandler` |
+| `ProcessAsset` | `process(AssetUploaded)` | `ProcessAssetHandler` |
+| `RenderCanvas` | `onCanvasChanged`, `makeNextThumbnail`, `export`, `giveUp` | `RenderCanvasHandler` |
+| `RunRetention` | `runDaily`, `runHourlyCleanup` | `RunRetentionHandler` |
 
 Results follow the shared contracts: jobs and commands return `Either<WorkerFailure, Void>`, except retention, indexing, notifying, push delivery and rendering, which have no failures that their caller has to know; `search` and the notification lists return `Either<WorkerFailure, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
 

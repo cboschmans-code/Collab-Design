@@ -2,10 +2,12 @@ package com.schippernaasttilde.collab.auth.application.port.in;
 
 import com.schippernaasttilde.collab.auth.WorkspaceRole;
 import com.schippernaasttilde.collab.auth.application.view.InvitationView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.List;
 import java.util.UUID;
 
+@UseCase
 public interface ManageInvitations {
 
   /** Invites nobody when one of the addresses is not valid. */

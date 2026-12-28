@@ -1,10 +1,12 @@
 package com.schippernaasttilde.collab.worker.application.port.in.assetprocessing;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
 import io.vavr.control.Either;
 import java.time.Instant;
 import java.util.UUID;
 
+@UseCase
 public interface ProcessAsset {
 
   /**

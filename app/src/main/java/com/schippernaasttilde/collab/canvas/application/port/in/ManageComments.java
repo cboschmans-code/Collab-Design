@@ -1,11 +1,13 @@
 package com.schippernaasttilde.collab.canvas.application.port.in;
 
 import com.schippernaasttilde.collab.canvas.application.view.CommentThreadView;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.List;
 import java.util.UUID;
 
 /** Everyone who can open a document can comment on it. */
+@UseCase
 public interface ManageComments {
 
   /**

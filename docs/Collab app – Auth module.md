@@ -136,15 +136,16 @@ public sealed interface AuthError {
 
 | Port (`application.port.in`) | Use cases | Service |
 | --- | --- | --- |
-| `SignIn` | `startLogin(returnTo)`, `completeLogin(code, state)` | `SignInService` |
-| `ManageSession` | `refresh(token)`, `logout(token)`, `backchannelLogout(logoutToken)`, `listSessions`, `revokeSession` | `SessionService` |
-| `IssueServiceToken` | `issue(clientId, secret)` | `ServiceTokenService` |
-| `ManageProfile` | `me`, `updateProfile`, `findUsers(ids)` | `UserProfileService` |
-| `ManageWorkspaces` | `create`, `rename`, `delete`, `restore`, `listDeleted`, `setLegalHold`, `listMine` | `WorkspaceService` |
-| `ManageMembers` | `listMembers`, `changeRole`, `remove`, `leave` | `MembershipService` |
-| `ManageInvitations` | `invite(emails, role)`, `list`, `revoke`, `acceptPendingFor(user)` | `InvitationService` |
-| `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `WorkspaceDirectoryService` |
-| `RetainWorkspaces`, `RecordAudit` | Back the `WorkspaceRetention` and `AuditApi` module APIs, which the Worker doc defines | `WorkspaceRetentionService` |
+| `SignIn` | `startLogin(returnTo)`, `completeLogin(code, state)` | `SignInHandler` |
+| `ManageSession` | `refresh(token)`, `logout(token)`, `backchannelLogout(logoutToken)`, `listSessions`, `revokeSession` | `ManageSessionHandler` |
+| `IssueServiceToken` | `issue(clientId, secret)` | `IssueServiceTokenHandler` |
+| `ManageProfile` | `me`, `updateProfile`, `findUsers(ids)` | `ManageProfileHandler` |
+| `ManageWorkspaces` | `create`, `rename`, `delete`, `restore`, `listDeleted`, `setLegalHold`, `listMine` | `ManageWorkspacesHandler` |
+| `ManageMembers` | `listMembers`, `changeRole`, `remove`, `leave` | `ManageMembersHandler` |
+| `ManageInvitations` | `invite(emails, role)`, `list`, `revoke`, `acceptPendingFor(user)` | `ManageInvitationsHandler` |
+| `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `QueryWorkspaceDirectoryHandler` |
+| `RetainWorkspaces` | Backs the `WorkspaceRetention` module API, which the Worker doc defines | `RetainWorkspacesHandler` |
+| `RecordAudit` | Backs the `AuditApi` module API, which the Worker doc defines | `RecordAuditHandler` |
 
 Results follow the shared contracts: commands return `Either<AuthFailure, Void>`, and use cases that return data return `Either<AuthFailure, T>`. `AuthFailure` is in `port/in`; the application layer maps `AuthError` to it. `QueryWorkspaceDirectory` returns plain values, because its module API does.
 

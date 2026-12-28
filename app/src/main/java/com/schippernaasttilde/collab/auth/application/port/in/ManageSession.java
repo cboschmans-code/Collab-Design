@@ -1,5 +1,6 @@
 package com.schippernaasttilde.collab.auth.application.port.in;
 
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.net.URI;
 import java.time.Instant;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+@UseCase
 public interface ManageSession {
 
   Either<AuthFailure, Refreshed> refresh(String token);

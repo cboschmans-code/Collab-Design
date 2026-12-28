@@ -130,15 +130,15 @@ public sealed interface MessagingError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `ManageChannels` | `create`, `createOrGetDm`, `update` (name, topic, archived) | `ChannelService` |
-| `ManageChannelMembers` | `add` (also to join), `changeRole`, `mute`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)`, `tellWorkspaceChanged(wsId)` | `ChannelMembershipService` |
-| `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `MessageService` |
-| `React` | `addReaction`, `removeReaction` | `ReactionService` |
-| `TrackReading` | `markRead` | `ReadStateService` |
-| `QueryChat` | Channel lists with unread counts, history pages, thread pages, members | `ChatQueryService` |
-| `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `PresenceService` |
-| `PurgeMessages` | Backs `MessagingRetention`. A deleted message that still has replies stays as an empty row until they are gone | `MessagePurgeService` |
-| `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `ChannelAccessService` |
+| `ManageChannels` | `create`, `createOrGetDm`, `update` (name, topic, archived) | `ManageChannelsHandler` |
+| `ManageChannelMembers` | `add` (also to join), `changeRole`, `mute`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)`, `tellWorkspaceChanged(wsId)` | `ManageChannelMembersHandler` |
+| `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `PostMessagesHandler` |
+| `React` | `addReaction`, `removeReaction` | `ReactHandler` |
+| `TrackReading` | `markRead` | `TrackReadingHandler` |
+| `QueryChat` | Channel lists with unread counts, history pages, thread pages, members | `QueryChatHandler` |
+| `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `TrackPresenceHandler` |
+| `PurgeMessages` | Backs `MessagingRetention`. A deleted message that still has replies stays as an empty row until they are gone | `PurgeMessagesHandler` |
+| `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `CheckChannelAccessHandler` |
 
 Results follow the shared contracts: commands return `Either<MessagingFailure, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingFailure, T>`. `MessagingFailure` is in `port/in`; the application layer maps `MessagingError` to it. `CheckChannelAccess` returns plain values, because its module API does.
 

@@ -1,11 +1,13 @@
 package com.schippernaasttilde.collab.messaging.application.port.in;
 
 import com.schippernaasttilde.collab.messaging.ChannelDirectory.ChannelName;
+import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+@UseCase
 public interface CheckChannelAccess {
 
   boolean canRead(UUID userId, UUID channelId);

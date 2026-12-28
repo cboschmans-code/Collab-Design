@@ -137,16 +137,16 @@ public sealed interface CanvasError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `ManageDocuments` | `create`, `rename`, `duplicate`, `delete`, `transferOwnership` | `DocumentService` |
-| `ShareDocuments` | `listGrants`, `replaceGrants` | `SharingService` |
-| `ResolveAccess` | `accessOf`, `readableDocumentIds`; backs `DocumentAccess` and `/internal/.../access` | `AccessService` |
-| `StoreSnapshots` | `loadLatestState`, `storeSnapshot` (from sync), `saveSingleUser` (REST, flag off) | `SnapshotService` |
-| `ManageVersions` | `listVersions`, `nameVersion`, `versionState` | `VersionService` |
-| `ManageComments` | `list`, `create`, `reply`, `edit`, `resolve`, `reopen`, `delete` | `CommentService` |
-| `ManageExports` | `request`, `get`, `complete(ExportCompleted)` | `ExportService` |
-| `ManageCanvasSettings` | `get`, `setCollaboration` | `CanvasSettingsService` |
-| `QueryDocuments` | Lists and search by title for the document browser | `DocumentQueryService` |
-| `RetainCanvas` | Snapshot pruning, purge of deleted documents | `CanvasRetentionService` |
+| `ManageDocuments` | `create`, `rename`, `duplicate`, `delete`, `transferOwnership` | `ManageDocumentsHandler` |
+| `ShareDocuments` | `listGrants`, `replaceGrants` | `ShareDocumentsHandler` |
+| `ResolveAccess` | `accessOf`, `readableDocumentIds`; backs `DocumentAccess` and `/internal/.../access` | `ResolveAccessHandler` |
+| `StoreSnapshots` | `loadLatestState`, `storeSnapshot` (from sync), `saveSingleUser` (REST, flag off) | `StoreSnapshotsHandler` |
+| `ManageVersions` | `listVersions`, `nameVersion`, `versionState` | `ManageVersionsHandler` |
+| `ManageComments` | `list`, `create`, `reply`, `edit`, `resolve`, `reopen`, `delete` | `ManageCommentsHandler` |
+| `ManageExports` | `request`, `get`, `complete(ExportCompleted)` | `ManageExportsHandler` |
+| `ManageCanvasSettings` | `get`, `setCollaboration` | `ManageCanvasSettingsHandler` |
+| `QueryDocuments` | Lists and search by title for the document browser | `QueryDocumentsHandler` |
+| `RetainCanvas` | Snapshot pruning, purge of deleted documents | `RetainCanvasHandler` |
 
 Results follow the shared contracts: commands return `Either<CanvasFailure, Void>`, and use cases that return data return `Either<CanvasFailure, T>`. `CanvasFailure` is in `port/in`; the application layer maps `CanvasError` to it. `ResolveAccess` returns plain values, because `NONE` already is an answer.
 
@@ -384,7 +384,7 @@ Canvas sync also listens to `auth:access-changed` for workspace-level removals. 
 
 ### Permission change
 
-1. An owner, editor or workspace admin calls `PUT /grants`. `SharingService` computes who gained, lost or changed access (expanding channel and workspace grants), saves, and publishes `DocumentShared` for gains.
+1. An owner, editor or workspace admin calls `PUT /grants`. `ShareDocumentsHandler` computes who gained, lost or changed access (expanding channel and workspace grants), saves, and publishes `DocumentShared` for gains.
 2. After commit, Canvas publishes `canvas:permissions-changed` with the affected users (or `null` when a channel or workspace grant changed).
 3. Each sync pod with the document open calls `access-batch` for its connected users and closes (`NONE`) or downgrades (`VIEW`) their connections.
 
