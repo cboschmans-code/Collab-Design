@@ -2,12 +2,15 @@ package com.schippernaasttilde.collab.messaging.adapter.in.web;
 
 import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
 
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.AddMembers;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.ChangeRole;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.MuteChannel;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.RemoveMember;
+import com.schippernaasttilde.collab.messaging.application.port.in.AddMembersUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.AddMembersUseCase.AddMembers;
+import com.schippernaasttilde.collab.messaging.application.port.in.ChangeRoleUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.ChangeRoleUseCase.ChangeRole;
+import com.schippernaasttilde.collab.messaging.application.port.in.MuteChannelUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.MuteChannelUseCase.MuteChannel;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
+import com.schippernaasttilde.collab.messaging.application.port.in.RemoveMemberUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.RemoveMemberUseCase.RemoveMember;
 import com.schippernaasttilde.collab.messaging.application.view.ChannelView;
 import com.schippernaasttilde.collab.messaging.application.view.MemberPosition;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
@@ -23,11 +26,22 @@ import org.springframework.web.bind.annotation.RestController;
 class ChannelMembersController
     implements com.schippernaasttilde.contracts.messaging.api.ChannelMembersApi {
 
-  private final ManageChannelMembers members;
+  private final AddMembersUseCase addMembers;
+  private final ChangeRoleUseCase changeRole;
+  private final MuteChannelUseCase muteChannel;
+  private final RemoveMemberUseCase removeMember;
   private final QueryChat chat;
 
-  ChannelMembersController(ManageChannelMembers members, QueryChat chat) {
-    this.members = members;
+  ChannelMembersController(
+      AddMembersUseCase addMembers,
+      ChangeRoleUseCase changeRole,
+      MuteChannelUseCase muteChannel,
+      RemoveMemberUseCase removeMember,
+      QueryChat chat) {
+    this.addMembers = addMembers;
+    this.changeRole = changeRole;
+    this.muteChannel = muteChannel;
+    this.removeMember = removeMember;
     this.chat = chat;
   }
 
@@ -59,7 +73,7 @@ class ChannelMembersController
   public ResponseEntity<Void> addChannelMembers(
       UUID id, com.schippernaasttilde.contracts.messaging.model.NewChannelMembers request) {
     valid(AddMembers.validateThenCreate(CurrentUser.get().id(), id, request.getUserIds()))
-        .flatMap(members::add)
+        .flatMap(addMembers::handle)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -67,8 +81,8 @@ class ChannelMembersController
   @Override
   public ResponseEntity<Void> muteChannel(
       UUID id, com.schippernaasttilde.contracts.messaging.model.ChannelMute request) {
-    members
-        .mute(new MuteChannel(CurrentUser.get().id(), id, request.getMuted()))
+    muteChannel
+        .handle(new MuteChannel(CurrentUser.get().id(), id, request.getMuted()))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -78,8 +92,8 @@ class ChannelMembersController
       UUID id,
       UUID userId,
       com.schippernaasttilde.contracts.messaging.model.ChannelRoleChange request) {
-    members
-        .changeRole(
+    changeRole
+        .handle(
             new ChangeRole(
                 CurrentUser.get().id(),
                 id,
@@ -91,8 +105,8 @@ class ChannelMembersController
 
   @Override
   public ResponseEntity<Void> removeChannelMember(UUID id, UUID userId) {
-    members
-        .remove(new RemoveMember(CurrentUser.get().id(), id, userId))
+    removeMember
+        .handle(new RemoveMember(CurrentUser.get().id(), id, userId))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }

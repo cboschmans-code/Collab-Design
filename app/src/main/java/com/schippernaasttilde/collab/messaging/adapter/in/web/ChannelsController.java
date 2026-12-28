@@ -3,14 +3,16 @@ package com.schippernaasttilde.collab.messaging.adapter.in.web;
 import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
 
 import com.schippernaasttilde.collab.messaging.ChannelVisibility;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.CreateChannel;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.OpenDm;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannels.UpdateChannel;
+import com.schippernaasttilde.collab.messaging.application.port.in.CreateChannelUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.CreateChannelUseCase.CreateChannel;
+import com.schippernaasttilde.collab.messaging.application.port.in.MarkReadUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.MarkReadUseCase.MarkRead;
+import com.schippernaasttilde.collab.messaging.application.port.in.OpenDmUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.OpenDmUseCase.OpenDm;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
-import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading;
-import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading.MarkRead;
+import com.schippernaasttilde.collab.messaging.application.port.in.UpdateChannelUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.UpdateChannelUseCase.UpdateChannel;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -22,16 +24,25 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class ChannelsController implements com.schippernaasttilde.contracts.messaging.api.ChannelsApi {
 
-  private final ManageChannels channels;
+  private final CreateChannelUseCase createChannel;
+  private final OpenDmUseCase openDm;
+  private final UpdateChannelUseCase updateChannel;
   private final QueryChat chat;
-  private final TrackReading reading;
+  private final MarkReadUseCase markRead;
   private final TrackPresence presence;
 
   ChannelsController(
-      ManageChannels channels, QueryChat chat, TrackReading reading, TrackPresence presence) {
-    this.channels = channels;
+      CreateChannelUseCase createChannel,
+      OpenDmUseCase openDm,
+      UpdateChannelUseCase updateChannel,
+      QueryChat chat,
+      MarkReadUseCase markRead,
+      TrackPresence presence) {
+    this.createChannel = createChannel;
+    this.openDm = openDm;
+    this.updateChannel = updateChannel;
     this.chat = chat;
-    this.reading = reading;
+    this.markRead = markRead;
     this.presence = presence;
   }
 
@@ -62,7 +73,7 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
                     request.getTopic(),
                     ChannelVisibility.valueOf(request.getVisibility().name()),
                     ApiModels.orEmpty(request.getMemberIds())))
-            .flatMap(channels::create)
+            .flatMap(createChannel::handle)
             .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiModels.channel(created));
   }
@@ -75,7 +86,7 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
             valid(
                     OpenDm.validateThenCreate(
                         CurrentUser.get().id(), workspaceId, request.getUserIds()))
-                .flatMap(channels::createOrGetDm)
+                .flatMap(openDm::handle)
                 .getOrElseThrow(MessagingProblems::exception)));
   }
 
@@ -97,7 +108,7 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
                 request.getName(),
                 request.getTopic(),
                 request.getArchived()))
-        .flatMap(channels::update)
+        .flatMap(updateChannel::handle)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -105,8 +116,8 @@ class ChannelsController implements com.schippernaasttilde.contracts.messaging.a
   @Override
   public ResponseEntity<Void> markRead(
       UUID id, com.schippernaasttilde.contracts.messaging.model.ReadMarker request) {
-    reading
-        .markRead(new MarkRead(CurrentUser.get().id(), id, request.getLastReadMessageId()))
+    markRead
+        .handle(new MarkRead(CurrentUser.get().id(), id, request.getLastReadMessageId()))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }

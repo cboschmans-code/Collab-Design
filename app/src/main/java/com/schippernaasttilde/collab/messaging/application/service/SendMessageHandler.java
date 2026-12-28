@@ -1,10 +1,8 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
 import com.schippernaasttilde.collab.messaging.MessageCreated;
-import com.schippernaasttilde.collab.messaging.MessageDeleted;
-import com.schippernaasttilde.collab.messaging.MessageEdited;
 import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages;
+import com.schippernaasttilde.collab.messaging.application.port.in.SendMessageUseCase;
 import com.schippernaasttilde.collab.messaging.application.port.out.AttachmentValidator;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.IntegrationEventPublisher;
@@ -18,75 +16,67 @@ import com.schippernaasttilde.collab.messaging.domain.factory.MessageFactory;
 import com.schippernaasttilde.collab.messaging.domain.model.Channel;
 import com.schippernaasttilde.collab.messaging.domain.model.ChannelMember;
 import com.schippernaasttilde.collab.messaging.domain.model.ClientMessageId;
-import com.schippernaasttilde.collab.messaging.domain.model.Mentions;
 import com.schippernaasttilde.collab.messaging.domain.model.Message;
 import com.schippernaasttilde.collab.messaging.domain.model.MessageId;
-import com.schippernaasttilde.collab.messaging.domain.model.MessageText;
 import com.schippernaasttilde.collab.messaging.domain.model.UserId;
 import com.schippernaasttilde.collab.messaging.domain.repository.ChannelMemberRepository;
 import com.schippernaasttilde.collab.messaging.domain.repository.ChannelRepository;
 import com.schippernaasttilde.collab.messaging.domain.repository.MessageRepository;
-import com.schippernaasttilde.collab.messaging.domain.service.BroadcastMentionPolicy;
-import com.schippernaasttilde.collab.messaging.domain.service.MentionParser;
 import com.schippernaasttilde.collab.messaging.domain.service.NotificationAudiencePolicy;
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 import java.time.Clock;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-public class PostMessagesHandler implements PostMessages {
+public class SendMessageHandler implements SendMessageUseCase {
 
-  private final MessageRepository messages;
+  private final ChannelGate gate;
+  private final ChatQueries queries;
+  private final LiveEventBroadcaster live;
+  private final Clock clock;
   private final ChannelRepository channels;
   private final ChannelMemberRepository members;
-  private final ChannelGate gate;
-  private final AttachmentValidator attachments;
-  private final ChatQueries queries;
+  private final MessageRepository messages;
   private final IntegrationEventPublisher publisher;
-  private final LiveEventBroadcaster live;
-  private final BroadcastMentionPolicy broadcasts;
-  private final ChatPolicy policy;
-  private final MessageFactory factory;
   private final IdGenerator ids;
-  private final Clock clock;
+  private final AttachmentValidator attachments;
+  private final MessageTexts texts;
+  private final MessageFactory factory;
 
-  public PostMessagesHandler(
-      MessageRepository messages,
+  public SendMessageHandler(
+      ChannelGate gate,
+      ChatQueries queries,
+      LiveEventBroadcaster live,
+      Clock clock,
       ChannelRepository channels,
       ChannelMemberRepository members,
-      ChannelGate gate,
-      AttachmentValidator attachments,
-      ChatQueries queries,
+      MessageRepository messages,
       IntegrationEventPublisher publisher,
-      LiveEventBroadcaster live,
-      BroadcastMentionPolicy broadcasts,
-      ChatPolicy policy,
-      MessageFactory factory,
       IdGenerator ids,
-      Clock clock) {
-    this.messages = messages;
+      AttachmentValidator attachments,
+      MessageTexts texts,
+      MessageFactory factory) {
+    this.gate = gate;
+    this.queries = queries;
+    this.live = live;
+    this.clock = clock;
     this.channels = channels;
     this.members = members;
-    this.gate = gate;
-    this.attachments = attachments;
-    this.queries = queries;
+    this.messages = messages;
     this.publisher = publisher;
-    this.live = live;
-    this.broadcasts = broadcasts;
-    this.policy = policy;
-    this.factory = factory;
     this.ids = ids;
-    this.clock = clock;
+    this.attachments = attachments;
+    this.texts = texts;
+    this.factory = factory;
   }
 
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, MessageView> send(SendMessage command) {
+  public Either<MessagingFailure, MessageView> handle(SendMessage command) {
     var author = new UserId(command.userId());
     var clientId = new ClientMessageId(command.clientId());
     return gate.readable(command.userId(), command.channelId())
@@ -103,7 +93,8 @@ public class PostMessagesHandler implements PostMessages {
     var channel = access.channel();
     var author = new UserId(command.userId());
     var assets = List.copyOf(command.assetIds());
-    return text(command.text(), !assets.isEmpty())
+    return texts
+        .text(command.text(), !assets.isEmpty())
         .flatMap(text ->
             threadRoot(command.threadRootId())
                 .flatMap(root -> {
@@ -115,7 +106,7 @@ public class PostMessagesHandler implements PostMessages {
                           author,
                           new ClientMessageId(command.clientId()),
                           text,
-                          mentions(text, access, everyone),
+                          texts.mentions(text, access, everyone),
                           assets)
                       .flatMap(message -> requireAttachable(message, assets))
                       .map(message -> save(message, root, channel, everyone));
@@ -161,19 +152,6 @@ public class PostMessagesHandler implements PostMessages {
                     it.id(), it.replyCount(), it.lastReplyAt(), it.participantIds())));
   }
 
-  /** Keeps only members of the channel, and @here and @channel only from who may use them. */
-  private Mentions mentions(
-      MessageText text, ChannelGate.Access access, List<ChannelMember> everyone) {
-    var found = MentionParser.parse(text);
-    var users = new LinkedHashSet<>(found.users());
-    users.retainAll(
-        everyone.stream().map(ChannelMember::userId).collect(java.util.stream.Collectors.toSet()));
-    var owner = access.member() != null && access.member().isOwner();
-    return new Mentions(
-        users,
-        found.everyone() && broadcasts.mayAddressEveryone(everyone.size(), owner, access.role()));
-  }
-
   private Either<MessagingError, Optional<Message>> threadRoot(UUID id) {
     if (id == null) {
       return Either.right(Optional.empty());
@@ -194,87 +172,5 @@ public class PostMessagesHandler implements PostMessages {
     return refused.isEmpty()
         ? Either.right(message)
         : Either.left(new AttachmentNotAllowed(refused));
-  }
-
-  @Override
-  @UseCaseTransaction
-  public Either<MessagingFailure, Void> edit(EditMessage command) {
-    return gate.readableMessage(command.userId(), command.messageId())
-        .<Void>flatMap(found ->
-            text(command.text(), !found.message().state().assetIds().isEmpty())
-                .flatMap(text -> {
-                  var message = found.message();
-                  var everyone = members.findAll(message.channelId());
-                  return message
-                      .edit(
-                          new UserId(command.userId()),
-                          text,
-                          mentions(text, found.access(), everyone),
-                          policy.editWindow(),
-                          clock.instant())
-                      .map(changed -> {
-                        if (changed) {
-                          messages.save(message);
-                          publishEdit(message.state());
-                          var state = message.state();
-                          live.toChannel(
-                              state.channelId(),
-                              new LiveEvent.MessageEdited(
-                                  command.messageId(),
-                                  state.channelId(),
-                                  state.text(),
-                                  state.editedAt()));
-                        }
-                        return null;
-                      });
-                }))
-        .mapLeft(MessagingFailures::of);
-  }
-
-  private void publishEdit(Message.State state) {
-    publisher.publish(
-        new MessageEdited(
-            ids.next(),
-            clock.instant(),
-            state.workspaceId(),
-            state.id(),
-            state.channelId(),
-            state.text(),
-            state.mentions(),
-            state.authorId()));
-  }
-
-  @Override
-  @UseCaseTransaction
-  public Either<MessagingFailure, Void> delete(DeleteMessage command) {
-    var userId = command.userId();
-    return gate.readableMessage(userId, command.messageId())
-        .<Void>flatMap(found ->
-            found
-                .message()
-                .delete(new UserId(userId), found.access().role().isAdmin(), clock.instant())
-                .map(ok -> {
-                  messages.save(found.message());
-                  var state = found.message().state();
-                  publisher.publish(
-                      new MessageDeleted(
-                          ids.next(),
-                          clock.instant(),
-                          state.workspaceId(),
-                          state.id(),
-                          state.channelId(),
-                          userId));
-                  live.toChannel(
-                      state.channelId(),
-                      new LiveEvent.MessageDeleted(command.messageId(), state.channelId()));
-                  return null;
-                }))
-        .mapLeft(MessagingFailures::of);
-  }
-
-  private Either<MessagingError, MessageText> text(String raw, boolean withFiles) {
-    return MessageText.validateThenCreate(raw, withFiles, policy.maxTextLength())
-        .toEither()
-        .mapLeft(error -> error);
   }
 }

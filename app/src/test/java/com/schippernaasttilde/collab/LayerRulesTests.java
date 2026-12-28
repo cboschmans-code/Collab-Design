@@ -372,14 +372,17 @@ class LayerRulesTests {
         .resideInAPackage(ROOT + name + ".application.service..")
         .and(describe("change something for a use case", LayerRulesTests::changesSomething))
         .should(
-            new ArchCondition<>("take one command") {
+            new ArchCondition<>("handle the one command that their use case is named after") {
               @Override
               public void check(JavaMethod method, ConditionEvents events) {
                 var types = method.getRawParameterTypes();
-                if (types.size() != 1 || !isCommand(types.getFirst())) {
+                if (types.size() != 1
+                    || !isCommand(types.getFirst())
+                    || !nameOf(method)
+                        .equals(types.getFirst().getSimpleName() + "Handler.handle")) {
                   events.add(
                       SimpleConditionEvent.violated(
-                          method, nameOf(method) + " does not take one command"));
+                          method, nameOf(method) + " does not handle the command of its name"));
                 }
               }
             })

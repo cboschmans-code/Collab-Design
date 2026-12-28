@@ -2,15 +2,18 @@ package com.schippernaasttilde.collab.messaging.adapter.in.web;
 
 import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems.valid;
 
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.DeleteMessage;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.EditMessage;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.SendMessage;
+import com.schippernaasttilde.collab.messaging.application.port.in.AddReactionUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.AddReactionUseCase.AddReaction;
+import com.schippernaasttilde.collab.messaging.application.port.in.DeleteMessageUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.DeleteMessageUseCase.DeleteMessage;
+import com.schippernaasttilde.collab.messaging.application.port.in.EditMessageUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.EditMessageUseCase.EditMessage;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat;
 import com.schippernaasttilde.collab.messaging.application.port.in.QueryChat.Around;
-import com.schippernaasttilde.collab.messaging.application.port.in.React;
-import com.schippernaasttilde.collab.messaging.application.port.in.React.AddReaction;
-import com.schippernaasttilde.collab.messaging.application.port.in.React.RemoveReaction;
+import com.schippernaasttilde.collab.messaging.application.port.in.RemoveReactionUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.RemoveReactionUseCase.RemoveReaction;
+import com.schippernaasttilde.collab.messaging.application.port.in.SendMessageUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.SendMessageUseCase.SendMessage;
 import com.schippernaasttilde.collab.shared.ratelimit.RateLimits;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Cursors;
@@ -30,8 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class MessagesController implements com.schippernaasttilde.contracts.messaging.api.MessagesApi {
 
-  private final PostMessages messages;
-  private final React reactions;
+  private final SendMessageUseCase sendMessage;
+  private final EditMessageUseCase editMessage;
+  private final DeleteMessageUseCase deleteMessage;
+  private final AddReactionUseCase addReaction;
+  private final RemoveReactionUseCase removeReaction;
   private final QueryChat chat;
   private final RateLimits rateLimits;
   private final SendMetrics metrics;
@@ -39,15 +45,21 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   private final int reactionsPerMinute;
 
   MessagesController(
-      PostMessages messages,
-      React reactions,
+      SendMessageUseCase sendMessage,
+      EditMessageUseCase editMessage,
+      DeleteMessageUseCase deleteMessage,
+      AddReactionUseCase addReaction,
+      RemoveReactionUseCase removeReaction,
       QueryChat chat,
       RateLimits rateLimits,
       SendMetrics metrics,
       @Value("${collab.messaging.sends-per-second}") int sendsPerSecond,
       @Value("${collab.messaging.reactions-per-minute}") int reactionsPerMinute) {
-    this.messages = messages;
-    this.reactions = reactions;
+    this.sendMessage = sendMessage;
+    this.editMessage = editMessage;
+    this.deleteMessage = deleteMessage;
+    this.addReaction = addReaction;
+    this.removeReaction = removeReaction;
     this.chat = chat;
     this.rateLimits = rateLimits;
     this.metrics = metrics;
@@ -111,7 +123,7 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
     var sent =
         metrics
             .measure(
-                () -> valid(command).flatMap(messages::send),
+                () -> valid(command).flatMap(sendMessage::handle),
                 it -> it.isRight() ? null : MessagingProblems.code(it.getLeft()))
             .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiModels.message(sent));
@@ -129,15 +141,15 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   public ResponseEntity<Void> editMessage(
       UUID id, com.schippernaasttilde.contracts.messaging.model.MessageEdit request) {
     valid(EditMessage.validateThenCreate(CurrentUser.get().id(), id, request.getText()))
-        .flatMap(messages::edit)
+        .flatMap(editMessage::handle)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> deleteMessage(UUID id) {
-    messages
-        .delete(new DeleteMessage(CurrentUser.get().id(), id))
+    deleteMessage
+        .handle(new DeleteMessage(CurrentUser.get().id(), id))
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -147,7 +159,7 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
     var userId = CurrentUser.get().id();
     rateLimits.check("reactions", userId, reactionsPerMinute, Duration.ofMinutes(1));
     valid(AddReaction.validateThenCreate(userId, id, emoji))
-        .flatMap(reactions::addReaction)
+        .flatMap(addReaction::handle)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -155,7 +167,7 @@ class MessagesController implements com.schippernaasttilde.contracts.messaging.a
   @Override
   public ResponseEntity<Void> removeReaction(UUID id, String emoji) {
     valid(RemoveReaction.validateThenCreate(CurrentUser.get().id(), id, emoji))
-        .flatMap(reactions::removeReaction)
+        .flatMap(removeReaction::handle)
         .getOrElseThrow(MessagingProblems::exception);
     return ResponseEntity.noContent().build();
   }

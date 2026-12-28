@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 import com.schippernaasttilde.collab.messaging.adapter.in.web.SendMetrics;
 import com.schippernaasttilde.collab.messaging.adapter.in.ws.ChatSocketController.Ack;
 import com.schippernaasttilde.collab.messaging.adapter.in.ws.ChatSocketController.NewMessage;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages;
+import com.schippernaasttilde.collab.messaging.application.port.in.SendMessageUseCase;
 import com.schippernaasttilde.collab.shared.ratelimit.RateLimits;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import java.util.UUID;
@@ -26,7 +26,7 @@ import org.springframework.web.ErrorResponseException;
 /** What a client hears when it is not its own fault: only UNAVAILABLE is worth a retry. */
 class ChatSocketControllerTests {
 
-  private final PostMessages messages = mock();
+  private final SendMessageUseCase messages = mock();
   private final RateLimits rateLimits = mock();
   private final SendMetrics metrics = mock();
   private final UUID clientId = UUID.randomUUID();
@@ -40,7 +40,7 @@ class ChatSocketControllerTests {
 
   @Test
   void asksForARetryWhenTheDatabaseDoesNotAnswer() {
-    when(messages.send(any()))
+    when(messages.handle(any()))
         .thenThrow(new CannotCreateTransactionException("down"))
         .thenThrow(new QueryTimeoutException("slow"))
         .thenThrow(new IllegalStateException("a bug"));

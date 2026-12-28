@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.messaging.application.service;
 
+import com.schippernaasttilde.collab.messaging.application.port.in.MarkReadUseCase;
 import com.schippernaasttilde.collab.messaging.application.port.in.MessagingFailure;
-import com.schippernaasttilde.collab.messaging.application.port.in.TrackReading;
 import com.schippernaasttilde.collab.messaging.application.port.out.ChatQueries;
 import com.schippernaasttilde.collab.messaging.application.port.out.LiveEventBroadcaster;
 import com.schippernaasttilde.collab.messaging.application.view.LiveEvent;
@@ -13,31 +13,31 @@ import com.schippernaasttilde.collab.messaging.domain.repository.MessageReposito
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import io.vavr.control.Either;
 
-public class TrackReadingHandler implements TrackReading {
+public class MarkReadHandler implements MarkReadUseCase {
 
+  private final ChannelGate gate;
+  private final ChatQueries queries;
+  private final LiveEventBroadcaster live;
   private final ChannelMemberRepository members;
   private final MessageRepository messages;
-  private final ChannelGate gate;
-  private final LiveEventBroadcaster live;
-  private final ChatQueries queries;
 
-  public TrackReadingHandler(
-      ChannelMemberRepository members,
-      MessageRepository messages,
+  public MarkReadHandler(
       ChannelGate gate,
+      ChatQueries queries,
       LiveEventBroadcaster live,
-      ChatQueries queries) {
+      ChannelMemberRepository members,
+      MessageRepository messages) {
+    this.gate = gate;
+    this.queries = queries;
+    this.live = live;
     this.members = members;
     this.messages = messages;
-    this.gate = gate;
-    this.live = live;
-    this.queries = queries;
   }
 
   /** The message has to exist: a made-up id could mark everything that is still to come as read. */
   @Override
   @UseCaseTransaction
-  public Either<MessagingFailure, Void> markRead(MarkRead command) {
+  public Either<MessagingFailure, Void> handle(MarkRead command) {
     var userId = command.userId();
     var channelId = command.channelId();
     var lastRead = new MessageId(command.lastReadMessageId());

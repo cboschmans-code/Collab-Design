@@ -1,13 +1,28 @@
 package com.schippernaasttilde.collab.messaging.config;
 
+import com.schippernaasttilde.collab.messaging.application.service.AddMembersHandler;
+import com.schippernaasttilde.collab.messaging.application.service.AddReactionHandler;
+import com.schippernaasttilde.collab.messaging.application.service.ChangeRoleHandler;
+import com.schippernaasttilde.collab.messaging.application.service.ChannelAnnouncer;
+import com.schippernaasttilde.collab.messaging.application.service.ChannelMemberGate;
+import com.schippernaasttilde.collab.messaging.application.service.ChannelNames;
 import com.schippernaasttilde.collab.messaging.application.service.ChatPolicy;
-import com.schippernaasttilde.collab.messaging.application.service.ManageChannelMembersHandler;
-import com.schippernaasttilde.collab.messaging.application.service.ManageChannelsHandler;
-import com.schippernaasttilde.collab.messaging.application.service.PostMessagesHandler;
+import com.schippernaasttilde.collab.messaging.application.service.CreateChannelHandler;
+import com.schippernaasttilde.collab.messaging.application.service.DeleteMessageHandler;
+import com.schippernaasttilde.collab.messaging.application.service.EditMessageHandler;
+import com.schippernaasttilde.collab.messaging.application.service.MarkReadHandler;
+import com.schippernaasttilde.collab.messaging.application.service.MessageTexts;
+import com.schippernaasttilde.collab.messaging.application.service.MuteChannelHandler;
+import com.schippernaasttilde.collab.messaging.application.service.OpenDmHandler;
 import com.schippernaasttilde.collab.messaging.application.service.QueryChatHandler;
-import com.schippernaasttilde.collab.messaging.application.service.ReactHandler;
+import com.schippernaasttilde.collab.messaging.application.service.ReactionChanges;
+import com.schippernaasttilde.collab.messaging.application.service.RemoveFromWorkspaceHandler;
+import com.schippernaasttilde.collab.messaging.application.service.RemoveMemberHandler;
+import com.schippernaasttilde.collab.messaging.application.service.RemoveReactionHandler;
+import com.schippernaasttilde.collab.messaging.application.service.SendMessageHandler;
+import com.schippernaasttilde.collab.messaging.application.service.TellWorkspaceChangedHandler;
 import com.schippernaasttilde.collab.messaging.application.service.TrackPresenceHandler;
-import com.schippernaasttilde.collab.messaging.application.service.TrackReadingHandler;
+import com.schippernaasttilde.collab.messaging.application.service.UpdateChannelHandler;
 import com.schippernaasttilde.collab.messaging.domain.factory.ChannelFactory;
 import com.schippernaasttilde.collab.messaging.domain.factory.MessageFactory;
 import com.schippernaasttilde.collab.messaging.domain.service.BroadcastMentionPolicy;
@@ -27,11 +42,26 @@ import org.springframework.context.annotation.Profile;
 @Import({
   ChannelFactory.class,
   MessageFactory.class,
-  ManageChannelsHandler.class,
-  ManageChannelMembersHandler.class,
-  PostMessagesHandler.class,
-  ReactHandler.class,
-  TrackReadingHandler.class,
+  MessageTexts.class,
+  ChannelAnnouncer.class,
+  ChannelNames.class,
+  ChannelMemberGate.class,
+  ReactionChanges.class,
+  CreateChannelHandler.class,
+  OpenDmHandler.class,
+  UpdateChannelHandler.class,
+  AddMembersHandler.class,
+  ChangeRoleHandler.class,
+  MuteChannelHandler.class,
+  RemoveMemberHandler.class,
+  RemoveFromWorkspaceHandler.class,
+  TellWorkspaceChangedHandler.class,
+  SendMessageHandler.class,
+  EditMessageHandler.class,
+  DeleteMessageHandler.class,
+  AddReactionHandler.class,
+  RemoveReactionHandler.class,
+  MarkReadHandler.class,
   TrackPresenceHandler.class,
   QueryChatHandler.class
 })

@@ -129,22 +129,23 @@ public sealed interface MessagingError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `ManageChannels` | `create`, `createOrGetDm`, `update` (name, topic, archived) | `ManageChannelsHandler` |
-| `ManageChannelMembers` | `add` (also to join), `changeRole`, `mute`, `remove` (also to leave), `removeFromWorkspace(userId, wsId)`, `tellWorkspaceChanged(wsId)` | `ManageChannelMembersHandler` |
-| `PostMessages` | `send(SendMessage)`, `edit`, `delete` | `PostMessagesHandler` |
-| `React` | `addReaction`, `removeReaction` | `ReactHandler` |
-| `TrackReading` | `markRead` | `TrackReadingHandler` |
+| `CreateChannelUseCase`, `OpenDmUseCase`, `UpdateChannelUseCase` | Create a channel; find or create a DM; change the name, topic or archived | One per port |
+| `AddMembersUseCase`, `ChangeRoleUseCase`, `MuteChannelUseCase`, `RemoveMemberUseCase` | Adding is also how to join, and removing how to leave | One per port |
+| `RemoveFromWorkspaceUseCase`, `TellWorkspaceChangedUseCase` | Reactions to events of `auth` | One per port |
+| `SendMessageUseCase`, `EditMessageUseCase`, `DeleteMessageUseCase` | Messages and replies | One per port |
+| `AddReactionUseCase`, `RemoveReactionUseCase` | Reactions | One per port |
+| `MarkReadUseCase` | How far someone has read | `MarkReadHandler` |
 | `QueryChat` | Channel lists with unread counts, history pages, thread pages, members | `QueryChatHandler` |
 | `TrackPresence` | `heartbeat`, `typing`, `onlineMembers`, `expireStale` | `TrackPresenceHandler` |
 | `PurgeMessages` | Backs `MessagingRetention`. A deleted message that still has replies stays as an empty row until they are gone | `PurgeMessagesHandler` |
 | `CheckChannelAccess` | Backs `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy` | `CheckChannelAccessHandler` |
 
-Each of these that changes stored data takes a command, such as `SendMessage` or `OpenDm`. The command checks that everything is there; the domain checks the rest: channel names, topics, emoji, the length of a message, and the number of people in a DM (`DmKey`, a stable key from the sorted member ids).
+Each `...UseCase` changes stored data. It has one method, `handle`, which takes the command of the same name: `SendMessageHandler` handles `SendMessage`. What several handlers need is in `MessageTexts`, `ReactionChanges`, `ChannelAnnouncer`, `ChannelNames` and `ChannelMemberGate`. The command checks that everything is there; the domain checks the rest: channel names, topics, emoji, the length of a message, and the number of people in a DM (`DmKey`, a stable key from the sorted member ids).
 
-Results follow the shared contracts: commands return `Either<MessagingFailure, Void>`, and use cases that return data, such as `create` and `send`, return `Either<MessagingFailure, T>`. `MessagingFailure` is in `port/in`; the application layer maps `MessagingError` to it. `CheckChannelAccess` returns plain values, because its module API does.
+Results follow the shared contracts: commands return `Either<MessagingFailure, Void>`, and use cases that return data, such as creating a channel and sending a message, return `Either<MessagingFailure, T>`. `MessagingFailure` is in `port/in`; the application layer maps `MessagingError` to it. `CheckChannelAccess` returns plain values, because its module API does.
 
 - Repeats are a `Right`: a duplicate `clientId` returns the existing message, and marking an older message as read or removing a missing reaction changes nothing.
-- `removeFromWorkspace` runs from the `auth.MemberRemoved` event. It returns `Right` when the user is already gone, and the last-owner rule does not stop it, because that user has already left the workspace.
+- `RemoveFromWorkspaceHandler` runs from the `auth.MemberRemoved` event. It returns `Right` when the user is already gone, and the last-owner rule does not stop it, because that user has already left the workspace.
 
 ### Outbound ports and adapters
 
@@ -164,7 +165,7 @@ Results follow the shared contracts: commands return `Either<MessagingFailure, V
 - `adapter.in.web` – REST controllers.
 - `adapter.in.ws` – STOMP `@MessageMapping` handlers, the `ChannelInterceptor` that authenticates `CONNECT` and authorises `SUBSCRIBE` / `SEND` via `CheckChannelAccess`, and the session registry.
 - `adapter.in.redis` – the fan-out subscriber: subscribes to Redis channels for locally connected users and forwards to the local STOMP broker. It only calls `CheckChannelAccess`, for the channels of a user.
-- `adapter.in.events` – listeners for `auth.MemberRemoved` and `auth.WorkspaceDeleted`, calling `ManageChannelMembers`; listener for `auth:access-changed` (Redis) evicting `PermissionCache`.
+- `adapter.in.events` – listeners for `auth.MemberRemoved` and `auth.WorkspaceDeleted`, calling `RemoveFromWorkspaceUseCase` and `TellWorkspaceChangedUseCase`; listener for `auth:access-changed` (Redis) evicting `PermissionCache`.
 - `adapter.in.api` – `ChannelAccess` and the `CHANNEL` `AssetAccessPolicy`.
 - `adapter.in.scheduling` – presence expiry (ShedLock).
 

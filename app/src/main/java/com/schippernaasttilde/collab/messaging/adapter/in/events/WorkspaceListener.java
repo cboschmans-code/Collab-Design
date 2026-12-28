@@ -3,9 +3,10 @@ package com.schippernaasttilde.collab.messaging.adapter.in.events;
 import com.schippernaasttilde.collab.auth.MemberRemoved;
 import com.schippernaasttilde.collab.auth.WorkspaceDeleted;
 import com.schippernaasttilde.collab.auth.WorkspaceRestored;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.RemoveFromWorkspace;
-import com.schippernaasttilde.collab.messaging.application.port.in.ManageChannelMembers.TellWorkspaceChanged;
+import com.schippernaasttilde.collab.messaging.application.port.in.RemoveFromWorkspaceUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.RemoveFromWorkspaceUseCase.RemoveFromWorkspace;
+import com.schippernaasttilde.collab.messaging.application.port.in.TellWorkspaceChangedUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.TellWorkspaceChangedUseCase.TellWorkspaceChanged;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -15,17 +16,20 @@ import org.springframework.stereotype.Component;
 @Profile("app")
 class WorkspaceListener {
 
-  private final ManageChannelMembers members;
+  private final RemoveFromWorkspaceUseCase removeFromWorkspace;
+  private final TellWorkspaceChangedUseCase tellWorkspaceChanged;
 
-  WorkspaceListener(ManageChannelMembers members) {
-    this.members = members;
+  WorkspaceListener(
+      RemoveFromWorkspaceUseCase removeFromWorkspace,
+      TellWorkspaceChangedUseCase tellWorkspaceChanged) {
+    this.removeFromWorkspace = removeFromWorkspace;
+    this.tellWorkspaceChanged = tellWorkspaceChanged;
   }
 
   @ApplicationModuleListener
   void on(MemberRemoved event) {
-    members
-        .removeFromWorkspace(
-            new RemoveFromWorkspace(event.userId(), event.workspaceId(), event.occurredAt()))
+    removeFromWorkspace
+        .handle(new RemoveFromWorkspace(event.userId(), event.workspaceId(), event.occurredAt()))
         .getOrElseThrow(error -> new IllegalStateException("Cannot remove a member: " + error));
   }
 
@@ -40,8 +44,8 @@ class WorkspaceListener {
   }
 
   private void tellChanged(UUID workspaceId) {
-    members
-        .tellWorkspaceChanged(new TellWorkspaceChanged(workspaceId))
+    tellWorkspaceChanged
+        .handle(new TellWorkspaceChanged(workspaceId))
         .getOrElseThrow(error -> new IllegalStateException("Cannot tell the members: " + error));
   }
 }

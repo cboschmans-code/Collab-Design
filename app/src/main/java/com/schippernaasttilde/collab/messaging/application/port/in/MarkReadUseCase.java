@@ -4,11 +4,11 @@ import com.schippernaasttilde.collab.shared.usecase.UseCase;
 import io.vavr.control.Either;
 import java.util.UUID;
 
+/** An older message than before changes nothing. */
 @UseCase
-public interface TrackReading {
+public interface MarkReadUseCase {
 
-  /** An older message than before changes nothing. */
-  Either<MessagingFailure, Void> markRead(MarkRead command);
+  Either<MessagingFailure, Void> handle(MarkRead command);
 
   record MarkRead(UUID userId, UUID channelId, UUID lastReadMessageId) {}
 }

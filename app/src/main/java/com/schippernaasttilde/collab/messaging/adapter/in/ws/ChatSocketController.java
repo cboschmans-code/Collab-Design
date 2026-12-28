@@ -5,8 +5,8 @@ import static com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingPr
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.schippernaasttilde.collab.messaging.adapter.in.web.MessagingProblems;
 import com.schippernaasttilde.collab.messaging.adapter.in.web.SendMetrics;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages;
-import com.schippernaasttilde.collab.messaging.application.port.in.PostMessages.SendMessage;
+import com.schippernaasttilde.collab.messaging.application.port.in.SendMessageUseCase;
+import com.schippernaasttilde.collab.messaging.application.port.in.SendMessageUseCase.SendMessage;
 import com.schippernaasttilde.collab.messaging.application.port.in.TrackPresence;
 import com.schippernaasttilde.collab.messaging.application.view.PresenceView;
 import com.schippernaasttilde.collab.shared.ratelimit.RateLimits;
@@ -52,7 +52,7 @@ class ChatSocketController {
 
   record NewToken(String token) {}
 
-  private final PostMessages messages;
+  private final SendMessageUseCase sendMessage;
   private final TrackPresence presence;
   private final LiveSessions sessions;
   private final AccessTokens tokens;
@@ -61,14 +61,14 @@ class ChatSocketController {
   private final int sendsPerSecond;
 
   ChatSocketController(
-      PostMessages messages,
+      SendMessageUseCase sendMessage,
       TrackPresence presence,
       LiveSessions sessions,
       AccessTokens tokens,
       RateLimits rateLimits,
       SendMetrics metrics,
       @Value("${collab.messaging.sends-per-second}") int sendsPerSecond) {
-    this.messages = messages;
+    this.sendMessage = sendMessage;
     this.presence = presence;
     this.sessions = sessions;
     this.tokens = tokens;
@@ -94,7 +94,7 @@ class ChatSocketController {
       return valid(
               SendMessage.validateThenCreate(
                   userId, channelId, clientId, message.text(), message.threadRootId(), assets))
-          .flatMap(messages::send)
+          .flatMap(sendMessage::handle)
           .fold(
               error -> Ack.failed(clientId, MessagingProblems.code(error)),
               it -> new Ack(clientId, it.id(), it.createdAt(), null));
