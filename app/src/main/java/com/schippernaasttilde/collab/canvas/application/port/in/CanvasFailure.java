@@ -52,6 +52,12 @@ public sealed interface CanvasFailure {
     STATE,
     COMMENT,
     PAGE,
-    ANCHOR
+    ANCHOR,
+    EDITOR_IDS,
+    YJS_VERSION,
+    STREAM_ID,
+    /** From the worker, like the next one. */
+    OBJECT_KEY,
+    REASON
   }
 }

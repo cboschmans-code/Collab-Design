@@ -114,9 +114,9 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - The module's root package is its public API: plain Java only, no domain or Vavr types.
 - `domain` has no Spring, JPA or Jackson. JPA entities live only in `adapter.out.persistence`, mapped with MapStruct.
 - To call another module, define a port in `application/port/out` and an adapter in `adapter/out/modules`. Never import the other module's API in the application layer.
-- Every interface in `application/port/in` has `@UseCase`, and one class implements it, named after it: `ManageCommentsHandler` for `ManageComments`. `LayerRulesTests` checks both.
+- Every interface in `application/port/in` has `@UseCase`, and one class implements it, named after it: `QueryChatHandler` for `QueryChat`. `LayerRulesTests` checks both.
 - Handlers make aggregates only through a class like `MessageFactory` in `domain/factory`, which gets what it needs injected (id, clock, policy) and calls the factory method on the aggregate. It has no business rules and no Spring annotation: the `config` class imports it. It never sees a port; `TokenCipher` shows what to do instead. `LayerRulesTests` checks who calls.
-- In `messaging`, whatever changes something takes a command, such as `SendMessage` in `SendMessageUseCase`, and `SendMessageHandler` handles only that one. What handlers share is in a class of its own, such as `MessageTexts`. A command’s `validateThenCreate` checks only that everything is there (`Input`); limits and formats belong in the domain. Handlers do not validate. The other modules follow; add each to the two lists in `LayerRulesTests` then.
+- In `messaging` and `canvas`, whatever changes something takes a command, such as `SendMessage` in `SendMessageUseCase`, and `SendMessageHandler` handles only that one. What handlers share is in a class of its own, such as `MessageTexts`. A command’s `validateThenCreate` checks only that everything is there (`Input`); limits and formats belong in the domain. Handlers do not validate. The other modules follow; add each to the two lists in `LayerRulesTests` then.
 - REST is OpenAPI-first: edit `contracts/openapi/<module>.yaml`, then implement the generated interface.
 
 ### What the scaffold enforces

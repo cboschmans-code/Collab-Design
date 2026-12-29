@@ -18,6 +18,9 @@ import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure.To
 import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure.VersionNotFound;
 import com.schippernaasttilde.collab.canvas.application.port.in.CanvasFailure.WorkspaceNotFound;
 import com.schippernaasttilde.collab.shared.web.Problems;
+import io.vavr.collection.Seq;
+import io.vavr.control.Either;
+import io.vavr.control.Validation;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -29,6 +32,12 @@ public final class CanvasProblems {
   record InvalidField(String field, String code) {}
 
   private CanvasProblems() {}
+
+  /** A command as the use cases take it, or the refusal that says what is wrong with it. */
+  public static <T> Either<CanvasFailure, T> valid(
+      Validation<Seq<CanvasFailure.InvalidField>, T> command) {
+    return command.toEither().mapLeft(fields -> new InvalidRequest(fields.toJavaList()));
+  }
 
   public static ErrorResponseException exception(CanvasFailure failure) {
     var problem = of(failure);
@@ -83,6 +92,11 @@ public final class CanvasProblems {
       case COMMENT -> new InvalidField("body", "INVALID_COMMENT");
       case PAGE -> new InvalidField("pageId", "INVALID_PAGE");
       case ANCHOR -> new InvalidField("anchor", "INVALID_ANCHOR");
+      case EDITOR_IDS -> new InvalidField("editorIds", "INVALID_EDITOR_IDS");
+      case YJS_VERSION -> new InvalidField("yjsVersion", "INVALID_YJS_VERSION");
+      case STREAM_ID -> new InvalidField("streamId", "INVALID_STREAM_ID");
+      case OBJECT_KEY -> new InvalidField("objectKey", "INVALID_OBJECT_KEY");
+      case REASON -> new InvalidField("reason", "INVALID_REASON");
     };
   }
 }

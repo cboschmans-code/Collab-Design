@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 
 /**
  * An interface in {@code application/port/in} that offers a use case. One class implements it,
- * named after it: {@code ManageCommentsHandler} for {@code ManageComments}.
+ * named after it: {@code QueryChatHandler} for {@code QueryChat}.
  */
 @Documented
 @Target(ElementType.TYPE)

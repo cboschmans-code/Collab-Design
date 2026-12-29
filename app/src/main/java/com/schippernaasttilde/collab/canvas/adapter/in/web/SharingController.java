@@ -1,6 +1,11 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
-import com.schippernaasttilde.collab.canvas.application.port.in.ShareDocuments;
+import static com.schippernaasttilde.collab.canvas.adapter.in.web.CanvasProblems.valid;
+
+import com.schippernaasttilde.collab.canvas.application.port.in.QueryGrants;
+import com.schippernaasttilde.collab.canvas.application.port.in.ReplaceGrantsUseCase;
+import com.schippernaasttilde.collab.canvas.application.port.in.ReplaceGrantsUseCase.NewGrant;
+import com.schippernaasttilde.collab.canvas.application.port.in.ReplaceGrantsUseCase.ReplaceGrants;
 import com.schippernaasttilde.collab.canvas.application.view.GrantView;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.canvas.api.SharingApi;
@@ -18,18 +23,20 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class SharingController implements SharingApi {
 
-  private final ShareDocuments sharing;
+  private final QueryGrants queries;
+  private final ReplaceGrantsUseCase replaceGrants;
 
-  SharingController(ShareDocuments sharing) {
-    this.sharing = sharing;
+  SharingController(QueryGrants queries, ReplaceGrantsUseCase replaceGrants) {
+    this.queries = queries;
+    this.replaceGrants = replaceGrants;
   }
 
   @Override
   public ResponseEntity<GrantList> listGrants(UUID id) {
     return ResponseEntity.ok(
         new GrantList(
-            sharing
-                .listGrants(CurrentUser.get().id(), id)
+            queries
+                .grants(CurrentUser.get().id(), id)
                 .getOrElseThrow(CanvasProblems::exception)
                 .stream()
                 .map(SharingController::grant)
@@ -47,17 +54,20 @@ class SharingController implements SharingApi {
 
   @Override
   public ResponseEntity<Void> replaceGrants(UUID id, NewGrants request) {
-    var grants =
-        request.getItems().stream()
-            .map(it ->
-                new ShareDocuments.NewGrant(
-                    GrantView.SubjectType.valueOf(it.getSubjectType().name()),
-                    it.getSubjectId(),
-                    GrantView.Role.valueOf(it.getRole().name())))
-            .toList();
-    sharing
-        .replaceGrants(CurrentUser.get().id(), id, grants)
+    var grants = request.getItems().stream().map(SharingController::wanted).toList();
+    valid(ReplaceGrants.validateThenCreate(CurrentUser.get().id(), id, grants))
+        .flatMap(replaceGrants::handle)
         .getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.noContent().build();
+  }
+
+  /** Null for a missing one, which the command refuses. */
+  private static NewGrant wanted(com.schippernaasttilde.contracts.canvas.model.NewGrant it) {
+    return it == null
+        ? null
+        : new NewGrant(
+            GrantView.SubjectType.valueOf(it.getSubjectType().name()),
+            it.getSubjectId(),
+            GrantView.Role.valueOf(it.getRole().name()));
   }
 }

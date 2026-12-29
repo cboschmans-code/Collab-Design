@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.OwnerAccessFixed;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentError.TooManyGrants;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.StaleBaseVersion;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.StateTooLarge;
 import com.schippernaasttilde.collab.canvas.domain.model.AccessLevel;
 import com.schippernaasttilde.collab.canvas.domain.model.AutomaticSnapshot;
 import com.schippernaasttilde.collab.canvas.domain.model.CanvasDocument;
@@ -183,6 +184,10 @@ class CanvasRulesTests {
     assertThat(document.recordSnapshot(0, 5, ProjectionStatus.OK, NOW).get()).isEqualTo(1);
     assertThat(document.recordSnapshot(0, 5, ProjectionStatus.OK, NOW).getLeft())
         .isEqualTo(new StaleBaseVersion(1));
+
+    assertThat(document.checkSnapshot(1, 10, 10).isRight()).isTrue();
+    assertThat(document.checkSnapshot(0, 10, 10).getLeft()).isEqualTo(new StaleBaseVersion(1));
+    assertThat(document.checkSnapshot(0, 11, 10).getLeft()).isEqualTo(new StateTooLarge(11, 10));
   }
 
   @Test

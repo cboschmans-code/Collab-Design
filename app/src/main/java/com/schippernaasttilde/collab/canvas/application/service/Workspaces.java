@@ -1,9 +1,12 @@
 package com.schippernaasttilde.collab.canvas.application.service;
 
 import com.schippernaasttilde.collab.canvas.application.port.out.WorkspaceMembership;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.WorkspaceNotFound;
 import com.schippernaasttilde.collab.canvas.domain.model.UserId;
 import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceId;
 import com.schippernaasttilde.collab.canvas.domain.model.WorkspaceRole;
+import io.vavr.control.Either;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -44,5 +47,12 @@ public class Workspaces {
 
   private static WorkspaceRole toDomain(WorkspaceMembership.Role role) {
     return WorkspaceRole.valueOf(role.name());
+  }
+
+  /** Someone who is not a member hears that there is no such workspace. */
+  Either<CanvasError, WorkspaceRole> requireRole(UserId user, WorkspaceId workspace) {
+    return roleOf(user, workspace)
+        .<Either<CanvasError, WorkspaceRole>>map(Either::right)
+        .orElseGet(() -> Either.left(new WorkspaceNotFound()));
   }
 }

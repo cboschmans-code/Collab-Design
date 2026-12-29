@@ -137,21 +137,26 @@ public sealed interface CanvasError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `ManageDocuments` | `create`, `rename`, `duplicate`, `delete`, `transferOwnership` | `ManageDocumentsHandler` |
-| `ShareDocuments` | `listGrants`, `replaceGrants` | `ShareDocumentsHandler` |
+| `CreateDocumentUseCase`, `RenameDocumentUseCase`, `DuplicateDocumentUseCase`, `DeleteDocumentUseCase`, `TransferOwnershipUseCase` | Documents | One per port |
+| `ReplaceGrantsUseCase`, `ForgetMemberUseCase` | Sharing; `ForgetMember` is the reaction to `auth.MemberRemoved` | One per port |
+| `StoreSnapshotUseCase`, `SaveStateUseCase`, `NameVersionUseCase` | A snapshot from sync; one from an editor when collaboration is off; naming the latest version | One per port |
+| `StartThreadUseCase`, `ReplyToThreadUseCase`, `EditCommentUseCase`, `DeleteCommentUseCase`, `ResolveThreadUseCase` | Comments. Resolving is also how to open a thread again | One per port |
+| `RequestExportUseCase`, `CompleteExportUseCase`, `FailExportUseCase`, `RecordThumbnailUseCase` | Asking for an export, and what the worker answers | One per port |
+| `SetCollaborationUseCase` | Turns collaboration on or off for a workspace | `SetCollaborationHandler` |
 | `ResolveAccess` | `accessOf`, `readableDocumentIds`; backs `DocumentAccess` and `/internal/.../access` | `ResolveAccessHandler` |
-| `StoreSnapshots` | `loadLatestState`, `storeSnapshot` (from sync), `saveSingleUser` (REST, flag off) | `StoreSnapshotsHandler` |
-| `ManageVersions` | `listVersions`, `nameVersion`, `versionState` | `ManageVersionsHandler` |
-| `ManageComments` | `list`, `create`, `reply`, `edit`, `resolve`, `reopen`, `delete` | `ManageCommentsHandler` |
-| `ManageExports` | `request`, `get`, `complete(ExportCompleted)` | `ManageExportsHandler` |
-| `ManageCanvasSettings` | `get`, `setCollaboration` | `ManageCanvasSettingsHandler` |
+| `AdmitToSync` | What sync needs to know when someone connects | `AdmitToSyncHandler` |
 | `QueryDocuments` | Lists and search by title for the document browser | `QueryDocumentsHandler` |
+| `QueryStates`, `QueryVersions`, `QueryGrants`, `QueryComments`, `QueryExports`, `QueryThumbnails`, `QueryCanvasSettings` | The other questions | One per port |
+| `ReadSnapshots` | Backs `CanvasSnapshots`, for the worker | `ReadSnapshotsHandler` |
+| `CleanUpExports` | Fails exports without an answer, and deletes old ones | `CleanUpExportsHandler` |
 | `RetainCanvas` | Snapshot pruning, purge of deleted documents | `RetainCanvasHandler` |
+
+Each `...UseCase` changes stored data. It has one method, `handle`, which takes the command of the same name: `RenameDocumentHandler` handles `RenameDocument`. What several handlers need is in `NewDocuments`, `CommentChanges`, `SnapshotWriter` and `ExportOutcomes`. The command checks that everything is there, and that nobody is in the grants twice; the domain checks the rest: titles, version names, comments, pages, anchors, the number of grants and the size of a state.
 
 Results follow the shared contracts: commands return `Either<CanvasFailure, Void>`, and use cases that return data return `Either<CanvasFailure, T>`. `CanvasFailure` is in `port/in`; the application layer maps `CanvasError` to it. `ResolveAccess` returns plain values, because `NONE` already is an answer.
 
-- `storeSnapshot` returns `Right(StoredSnapshot(version, overSoftLimit))` for a state over the soft limit or with an invalid projection, because the snapshot must be kept. `adapter.in.internal` answers 413 when `overSoftLimit` is true. Only a stale base or a state over the hard limit is a `Left`, and those store nothing.
-- A repeated `streamId`, or `complete` on an export that is already finished, returns `Right` and changes nothing.
+- `StoreSnapshotHandler` returns `Right(StoredSnapshot(version, overSoftLimit))` for a state over the soft limit or with an invalid projection, because the snapshot must be kept. `adapter.in.internal` answers 413 when `overSoftLimit` is true. Only a stale base or a state over the hard limit is a `Left`, and those store nothing.
+- A repeated `streamId` returns `Right` and changes nothing. The use cases for the worker’s answers and for a member who left cannot be refused, so they return nothing; an answer for an export that is already finished or gone changes nothing. A message of the worker without an object key goes to the dead-letter topic.
 
 ### Outbound ports and adapters
 
@@ -384,7 +389,7 @@ Canvas sync also listens to `auth:access-changed` for workspace-level removals. 
 
 ### Permission change
 
-1. An owner, editor or workspace admin calls `PUT /grants`. `ShareDocumentsHandler` computes who gained, lost or changed access (expanding channel and workspace grants), saves, and publishes `DocumentShared` for gains.
+1. An owner, editor or workspace admin calls `PUT /grants`. `ReplaceGrantsHandler` computes who gained, lost or changed access (expanding channel and workspace grants), saves, and publishes `DocumentShared` for gains.
 2. After commit, Canvas publishes `canvas:permissions-changed` with the affected users (or `null` when a channel or workspace grant changed).
 3. Each sync pod with the document open calls `access-batch` for its connected users and closes (`NONE`) or downgrades (`VIEW`) their connections.
 

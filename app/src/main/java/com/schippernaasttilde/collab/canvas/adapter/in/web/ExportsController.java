@@ -1,6 +1,10 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
-import com.schippernaasttilde.collab.canvas.application.port.in.ManageExports;
+import static com.schippernaasttilde.collab.canvas.adapter.in.web.CanvasProblems.valid;
+
+import com.schippernaasttilde.collab.canvas.application.port.in.QueryExports;
+import com.schippernaasttilde.collab.canvas.application.port.in.RequestExportUseCase;
+import com.schippernaasttilde.collab.canvas.application.port.in.RequestExportUseCase.RequestExport;
 import com.schippernaasttilde.collab.canvas.application.view.ExportView;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.canvas.api.ExportsApi;
@@ -18,23 +22,25 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class ExportsController implements ExportsApi {
 
-  private final ManageExports exports;
+  private final QueryExports queries;
+  private final RequestExportUseCase requestExport;
 
-  ExportsController(ManageExports exports) {
-    this.exports = exports;
+  ExportsController(QueryExports queries, RequestExportUseCase requestExport) {
+    this.queries = queries;
+    this.requestExport = requestExport;
   }
 
   @Override
   public ResponseEntity<ExportRequest> requestExport(UUID id, NewExport request) {
     var exportId =
-        exports
-            .request(
-                new ManageExports.NewExport(
+        valid(
+                RequestExport.validateThenCreate(
                     CurrentUser.get().id(),
                     id,
                     ExportView.Format.valueOf(request.getFormat().name()),
                     request.getPageId(),
                     request.getScale()))
+            .flatMap(requestExport::handle)
             .getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.accepted().body(new ExportRequest(exportId));
   }
@@ -42,7 +48,7 @@ class ExportsController implements ExportsApi {
   @Override
   public ResponseEntity<Export> getExport(UUID exportId) {
     var it =
-        exports.get(CurrentUser.get().id(), exportId).getOrElseThrow(CanvasProblems::exception);
+        queries.export(CurrentUser.get().id(), exportId).getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.ok(
         new Export(
                 it.id(),

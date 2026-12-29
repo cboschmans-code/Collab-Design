@@ -305,6 +305,30 @@ class CanvasFlowTests {
     problem(get(grace, "/documents/" + id), 404, "DOCUMENT_NOT_FOUND");
   }
 
+  /** What is missing or null is refused before any use case runs. */
+  @Test
+  void refusesIncompleteRequests() {
+    var id = id(create(ada, "Plan"));
+    var path = "/documents/" + id;
+    for (var body : List.of("", "not json", "[]", "{}")) {
+      problem(
+          call("POST", ada, "/workspaces/" + workspace + "/documents", body),
+          400,
+          "INVALID_REQUEST");
+      problem(call("PATCH", ada, path, body), 400, "INVALID_REQUEST");
+      problem(call("PUT", ada, path + "/grants", body), 400, "INVALID_REQUEST");
+      problem(call("POST", ada, path + "/versions", body), 400, "INVALID_REQUEST");
+    }
+    for (var grants : List.of("null", "{\"subjectType\": \"USER\", \"role\": \"VIEWER\"}")) {
+      var refused = share(ada, id, grants);
+      problem(refused, 400, "INVALID_REQUEST");
+      assertThat(refused.<List<String>>read("$.errors[*].code")).containsExactly("INVALID_GRANTS");
+    }
+    var blank = create(outsider, " ");
+    problem(blank, 400, "INVALID_REQUEST");
+    assertThat(blank.<List<String>>read("$.errors[*].field")).containsExactly("title");
+  }
+
   @Test
   void savesWithoutCollaboration() {
     var id = id(create(ada, "Plan"));

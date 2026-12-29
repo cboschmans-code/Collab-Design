@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import com.schippernaasttilde.collab.PostgresTest;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.canvas.application.port.in.ManageExports;
+import com.schippernaasttilde.collab.canvas.application.port.in.CleanUpExports;
 import com.schippernaasttilde.collab.events.EventHeader;
 import com.schippernaasttilde.collab.events.ExportCompleted;
 import com.schippernaasttilde.collab.events.ExportFormat;
@@ -109,7 +109,7 @@ class CommentsAndExportsTests {
   @Autowired TokenSigner signer;
   @Autowired StringRedisTemplate redisClient;
   @Autowired KafkaTemplate<Object, Object> records;
-  @Autowired ManageExports exports;
+  @Autowired CleanUpExports exports;
   @Autowired CanvasRetention retention;
 
   private UUID workspace;
@@ -326,6 +326,12 @@ class CommentsAndExportsTests {
     var broken = requested(export(ada, "{\"format\": \"png\"}"));
     result(new ExportCompleted(header(), broken, document, ExportStatus.FAILED, null, "boom"));
     awaitStatus(broken, "FAILED", ada);
+
+    // One without a file cannot be completed, and does not stop those behind it.
+    var silent = requested(export(ada, "{\"format\": \"png\"}"));
+    result(new ExportCompleted(header(), silent, document, ExportStatus.COMPLETED, " ", null));
+    result(new ExportCompleted(header(), silent, document, ExportStatus.FAILED, null, null));
+    awaitStatus(silent, "FAILED", ada);
 
     var stuck = requested(export(ada, "{\"format\": \"png\"}"));
     var recent = requested(export(ada, "{\"format\": \"png\"}"));

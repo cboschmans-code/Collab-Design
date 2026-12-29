@@ -42,8 +42,6 @@ final class CanvasFailures {
     return switch (error) {
       case InvalidInput.InvalidTitle it -> InvalidField.TITLE;
       case InvalidInput.InvalidVersionName it -> InvalidField.VERSION_NAME;
-      case InvalidInput.InvalidGrants it -> InvalidField.GRANTS;
-      case InvalidInput.EmptyState it -> InvalidField.STATE;
       case InvalidInput.InvalidComment it -> InvalidField.COMMENT;
       case InvalidInput.InvalidPage it -> InvalidField.PAGE;
       case InvalidInput.InvalidAnchor it -> InvalidField.ANCHOR;

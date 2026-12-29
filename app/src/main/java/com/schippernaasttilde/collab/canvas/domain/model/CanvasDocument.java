@@ -6,6 +6,7 @@ import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.DocumentErr
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidInput;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.InvalidRequest;
 import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.StaleBaseVersion;
+import com.schippernaasttilde.collab.canvas.domain.error.CanvasError.SnapshotError.StateTooLarge;
 import io.vavr.collection.Seq;
 import io.vavr.control.Either;
 import io.vavr.control.Validation;
@@ -186,6 +187,16 @@ public final class CanvasDocument {
         .values()
         .removeIf(
             it -> it.subject().equals(GrantSubject.user(user)) && !it.grantedAt().isAfter(leftAt));
+  }
+
+  /** Whether a snapshot can be stored, before the work of preparing it. */
+  public Either<CanvasError, Void> checkSnapshot(long baseVersion, long bytes, long hardLimit) {
+    if (bytes > hardLimit) {
+      return Either.left(new StateTooLarge(bytes, hardLimit));
+    }
+    return baseVersion == snapshotVersion
+        ? Either.right(null)
+        : Either.left(new StaleBaseVersion(snapshotVersion));
   }
 
   /** Returns the version of the new snapshot. */

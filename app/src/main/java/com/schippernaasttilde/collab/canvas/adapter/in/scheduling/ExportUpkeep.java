@@ -1,6 +1,6 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.scheduling;
 
-import com.schippernaasttilde.collab.canvas.application.port.in.ManageExports;
+import com.schippernaasttilde.collab.canvas.application.port.in.CleanUpExports;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 @Profile("app")
 class ExportUpkeep {
 
-  private final ManageExports exports;
+  private final CleanUpExports exports;
 
-  ExportUpkeep(ManageExports exports) {
+  ExportUpkeep(CleanUpExports exports) {
     this.exports = exports;
   }
 

@@ -1,6 +1,10 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
-import com.schippernaasttilde.collab.canvas.application.port.in.ManageVersions;
+import static com.schippernaasttilde.collab.canvas.adapter.in.web.CanvasProblems.valid;
+
+import com.schippernaasttilde.collab.canvas.application.port.in.NameVersionUseCase;
+import com.schippernaasttilde.collab.canvas.application.port.in.NameVersionUseCase.NameVersion;
+import com.schippernaasttilde.collab.canvas.application.port.in.QueryVersions;
 import com.schippernaasttilde.collab.canvas.application.view.VersionView;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Cursors;
@@ -20,10 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class VersionsController implements VersionsApi {
 
-  private final ManageVersions versions;
+  private final QueryVersions queries;
+  private final NameVersionUseCase nameVersion;
 
-  VersionsController(ManageVersions versions) {
-    this.versions = versions;
+  VersionsController(QueryVersions queries, NameVersionUseCase nameVersion) {
+    this.queries = queries;
+    this.nameVersion = nameVersion;
   }
 
   @Override
@@ -31,8 +37,8 @@ class VersionsController implements VersionsApi {
     var before =
         cursor == null ? null : Cursors.decode(cursor, 1, it -> Long.valueOf(it.getFirst()));
     var found =
-        versions
-            .list(CurrentUser.get().id(), id, before, limit)
+        queries
+            .versions(CurrentUser.get().id(), id, before, limit)
             .getOrElseThrow(CanvasProblems::exception);
     var page = new VersionPage(found.stream().map(VersionsController::version).toList());
     if (found.size() == limit) {
@@ -44,8 +50,8 @@ class VersionsController implements VersionsApi {
   @Override
   public ResponseEntity<Version> nameVersion(UUID id, NewVersionName request) {
     var named =
-        versions
-            .name(CurrentUser.get().id(), id, request.getName())
+        valid(NameVersion.validateThenCreate(CurrentUser.get().id(), id, request.getName()))
+            .flatMap(nameVersion::handle)
             .getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(version(named));
   }
@@ -64,7 +70,7 @@ class VersionsController implements VersionsApi {
   @Override
   public ResponseEntity<Resource> getVersionState(UUID id, Long version) {
     return StateResponses.of(
-        versions
+        queries
             .state(CurrentUser.get().id(), id, version)
             .getOrElseThrow(CanvasProblems::exception));
   }

@@ -1,6 +1,6 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
-import com.schippernaasttilde.collab.canvas.application.port.in.ManageThumbnails;
+import com.schippernaasttilde.collab.canvas.application.port.in.QueryThumbnails;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.canvas.api.ThumbnailsApi;
 import com.schippernaasttilde.contracts.canvas.model.SignedUrl;
@@ -14,16 +14,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class ThumbnailsController implements ThumbnailsApi {
 
-  private final ManageThumbnails thumbnails;
+  private final QueryThumbnails queries;
 
-  ThumbnailsController(ManageThumbnails thumbnails) {
-    this.thumbnails = thumbnails;
+  ThumbnailsController(QueryThumbnails queries) {
+    this.queries = queries;
   }
 
   @Override
   public ResponseEntity<SignedUrl> getDocumentThumbnail(UUID id, Boolean redirect) {
     var link =
-        thumbnails.link(CurrentUser.get().id(), id).getOrElseThrow(CanvasProblems::exception);
+        queries.thumbnail(CurrentUser.get().id(), id).getOrElseThrow(CanvasProblems::exception);
     return redirect
         ? ResponseEntity.status(HttpStatus.FOUND).location(link.url()).build()
         : ResponseEntity.ok(Links.body(link));

@@ -15,12 +15,6 @@ public sealed interface CanvasError {
 
     record InvalidVersionName() implements InvalidInput {}
 
-    /** The same person or channel twice, or one without an id. */
-    record InvalidGrants() implements InvalidInput {}
-
-    /** Even an empty document has a state of two bytes. */
-    record EmptyState() implements InvalidInput {}
-
     record InvalidComment() implements InvalidInput {}
 
     record InvalidPage() implements InvalidInput {}

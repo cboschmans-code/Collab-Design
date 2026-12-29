@@ -6,6 +6,6 @@ import java.util.UUID;
 
 public interface CommentQueries {
 
-  /** Without what is deleted, oldest first. See ManageComments. */
+  /** Without what is deleted, oldest first. See QueryComments. */
   List<CommentThreadView> threads(UUID documentId, Boolean resolved, UUID after, int limit);
 }

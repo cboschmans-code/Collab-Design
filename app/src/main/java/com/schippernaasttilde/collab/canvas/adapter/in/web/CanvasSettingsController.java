@@ -1,6 +1,8 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.web;
 
-import com.schippernaasttilde.collab.canvas.application.port.in.ManageCanvasSettings;
+import com.schippernaasttilde.collab.canvas.application.port.in.QueryCanvasSettings;
+import com.schippernaasttilde.collab.canvas.application.port.in.SetCollaborationUseCase;
+import com.schippernaasttilde.collab.canvas.application.port.in.SetCollaborationUseCase.SetCollaboration;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.canvas.api.CanvasSettingsApi;
 import com.schippernaasttilde.contracts.canvas.model.CanvasSettings;
@@ -13,25 +15,29 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class CanvasSettingsController implements CanvasSettingsApi {
 
-  private final ManageCanvasSettings settings;
+  private final QueryCanvasSettings queries;
+  private final SetCollaborationUseCase setCollaboration;
 
-  CanvasSettingsController(ManageCanvasSettings settings) {
-    this.settings = settings;
+  CanvasSettingsController(QueryCanvasSettings queries, SetCollaborationUseCase setCollaboration) {
+    this.queries = queries;
+    this.setCollaboration = setCollaboration;
   }
 
   @Override
   public ResponseEntity<CanvasSettings> getCanvasSettings(UUID workspaceId) {
     return ResponseEntity.ok(
         new CanvasSettings(
-            settings
+            queries
                 .isCollaborationEnabled(CurrentUser.get().id(), workspaceId)
                 .getOrElseThrow(CanvasProblems::exception)));
   }
 
   @Override
   public ResponseEntity<Void> updateCanvasSettings(UUID workspaceId, CanvasSettings request) {
-    settings
-        .setCollaboration(CurrentUser.get().id(), workspaceId, request.getCollaborationEnabled())
+    setCollaboration
+        .handle(
+            new SetCollaboration(
+                CurrentUser.get().id(), workspaceId, request.getCollaborationEnabled()))
         .getOrElseThrow(CanvasProblems::exception);
     return ResponseEntity.noContent().build();
   }

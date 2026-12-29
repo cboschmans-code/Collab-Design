@@ -1,13 +1,16 @@
 package com.schippernaasttilde.collab.canvas.adapter.in.internal;
 
+import static com.schippernaasttilde.collab.canvas.adapter.in.web.CanvasProblems.valid;
+
 import com.schippernaasttilde.collab.canvas.DocumentAccessLevel;
 import com.schippernaasttilde.collab.canvas.adapter.in.web.CanvasProblems;
 import com.schippernaasttilde.collab.canvas.adapter.in.web.StateResponses;
 import com.schippernaasttilde.collab.canvas.adapter.in.web.Uploads;
 import com.schippernaasttilde.collab.canvas.application.port.in.AdmitToSync;
+import com.schippernaasttilde.collab.canvas.application.port.in.QueryStates;
 import com.schippernaasttilde.collab.canvas.application.port.in.ResolveAccess;
-import com.schippernaasttilde.collab.canvas.application.port.in.StoreSnapshots;
-import com.schippernaasttilde.collab.canvas.application.port.in.StoreSnapshots.SyncedState;
+import com.schippernaasttilde.collab.canvas.application.port.in.StoreSnapshotUseCase;
+import com.schippernaasttilde.collab.canvas.application.port.in.StoreSnapshotUseCase.StoreSnapshot;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import com.schippernaasttilde.contracts.canvasinternal.api.CanvasInternalApi;
 import com.schippernaasttilde.contracts.canvasinternal.model.AccessBatchRequest;
@@ -34,12 +37,18 @@ class CanvasSyncController implements CanvasInternalApi {
 
   private final AdmitToSync admissions;
   private final ResolveAccess access;
-  private final StoreSnapshots snapshots;
+  private final QueryStates states;
+  private final StoreSnapshotUseCase storeSnapshot;
 
-  CanvasSyncController(AdmitToSync admissions, ResolveAccess access, StoreSnapshots snapshots) {
+  CanvasSyncController(
+      AdmitToSync admissions,
+      ResolveAccess access,
+      QueryStates states,
+      StoreSnapshotUseCase storeSnapshot) {
     this.admissions = admissions;
     this.access = access;
-    this.snapshots = snapshots;
+    this.states = states;
+    this.storeSnapshot = storeSnapshot;
   }
 
   @Override
@@ -65,7 +74,7 @@ class CanvasSyncController implements CanvasInternalApi {
 
   @Override
   public ResponseEntity<Resource> loadState(UUID id) {
-    var state = snapshots.latestState(id).getOrElseThrow(CanvasProblems::exception);
+    var state = states.latest(id).getOrElseThrow(CanvasProblems::exception);
     return StateResponses.headers(state)
         .header("X-Workspace-Id", state.workspaceId().toString())
         .body(StateResponses.body(state));
@@ -75,9 +84,8 @@ class CanvasSyncController implements CanvasInternalApi {
   public ResponseEntity<StoredSnapshot> storeSnapshot(
       UUID id, MultipartFile state, SnapshotMeta meta, MultipartFile projection) {
     var stored =
-        snapshots
-            .store(
-                new SyncedState(
+        valid(
+                StoreSnapshot.validateThenCreate(
                     id,
                     meta.getBaseVersion(),
                     Uploads.bytes(state),
@@ -85,6 +93,7 @@ class CanvasSyncController implements CanvasInternalApi {
                     meta.getEditorIds(),
                     meta.getYjsVersion(),
                     meta.getStreamId()))
+            .flatMap(storeSnapshot::handle)
             .getOrElseThrow(CanvasProblems::exception);
     if (stored.overSoftLimit()) {
       throw overSoftLimit(stored.version());

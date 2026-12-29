@@ -317,7 +317,7 @@ class LayerRulesTests {
         .anyMatch(it -> it.getTargetOwner().isAssignableTo(Throwable.class));
   }
 
-  /** ManageComments, or ManageCommentsUseCase, is implemented by ManageCommentsHandler. */
+  /** QueryChat, or QueryChatUseCase, is implemented by QueryChatHandler. */
   @Test
   void handlersAreNamedAfterTheirUseCase() {
     classes()
@@ -364,7 +364,7 @@ class LayerRulesTests {
 
   /** Modules join this list when their use cases take commands. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging"})
+  @ValueSource(strings = {"messaging", "canvas"})
   void changesComeInAsCommands(String name) {
     methods()
         .that()
@@ -410,7 +410,7 @@ class LayerRulesTests {
 
   /** They pass on what a command or the domain refuses. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging"})
+  @ValueSource(strings = {"messaging", "canvas"})
   void handlersDoNotValidate(String name) {
     noClasses()
         .that()
