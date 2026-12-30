@@ -401,12 +401,39 @@ class WorkspaceFlowTests {
     assertThat((String) JsonPath.read(body, "$.user.displayName")).isEqualTo("Countess");
     assertThat((String) JsonPath.read(body, "$.user.timezone")).isEqualTo("Asia/Tokyo");
 
-    assertThat(call(ada, HttpMethod.PATCH, me, "{\"displayName\":\" \",\"timezone\":\"Mars\"}"))
-        .hasStatus(400)
-        .bodyJson()
-        .extractingPath("$.errors[*].code")
-        .asArray()
+    var tooLong = "x".repeat(81);
+    assertThat(
+            errors(
+                HttpMethod.PATCH,
+                me,
+                "{\"displayName\":\"" + tooLong + "\",\"timezone\":\"Mars\"}"))
         .containsExactly("INVALID_DISPLAY_NAME", "INVALID_TIMEZONE");
+    assertThat(errors(HttpMethod.PATCH, me, "{\"displayName\":\" \",\"timezone\":\"\"}"))
+        .containsExactly("INVALID_DISPLAY_NAME", "INVALID_TIMEZONE");
+  }
+
+  @Test
+  void refusesIncompleteRequests() throws Exception {
+    var before = traces();
+    assertThat(errors(HttpMethod.POST, WORKSPACES, "{\"name\":\" \",\"slug\":\"\"}"))
+        .containsExactly("INVALID_WORKSPACE_NAME", "INVALID_SLUG");
+    assertThat(errors(HttpMethod.PATCH, path(""), "{\"name\":\" \"}"))
+        .containsExactly("INVALID_WORKSPACE_NAME");
+    assertThat(errors(HttpMethod.PUT, path("/legal-hold"), "{\"enabled\":true}"))
+        .containsExactly("INVALID_LEGAL_HOLD_REASON");
+    assertThat(
+            errors(
+                HttpMethod.POST,
+                path("/invitations"),
+                "{\"emails\":[\"x@example.com\",\" \"],\"role\":\"MEMBER\"}"))
+        .containsExactly("INVALID_EMAIL");
+    assertThat(traces()).isEqualTo(before);
+  }
+
+  private List<String> errors(HttpMethod method, String uri, String body) throws Exception {
+    var result = call(ada, method, uri, body);
+    assertThat(result).hasStatus(400);
+    return JsonPath.read(result.getResponse().getContentAsString(), "$.errors[*].code");
   }
 
   // Requests

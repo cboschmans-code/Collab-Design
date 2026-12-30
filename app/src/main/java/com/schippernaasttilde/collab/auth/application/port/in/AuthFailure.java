@@ -43,7 +43,15 @@ public sealed interface AuthFailure {
     DISPLAY_NAME,
     TIMEZONE,
     LEGAL_HOLD_REASON,
-    RETURN_TO
+    RETURN_TO,
+    /** The whole list. */
+    EMAILS,
+    AUDIT_ACTION,
+    /** Missing from a sign-in or a session, which answer that with a failure of their own. */
+    TOKEN,
+    LOGIN_CODE,
+    LOGIN_STATE,
+    LOGIN_BROWSER
   }
 
   /** The index is the position in the request. */

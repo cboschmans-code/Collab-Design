@@ -1,6 +1,10 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
-import com.schippernaasttilde.collab.auth.application.port.in.ManageMembers;
+import com.schippernaasttilde.collab.auth.application.port.in.ChangeMemberRoleUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.ChangeMemberRoleUseCase.ChangeMemberRole;
+import com.schippernaasttilde.collab.auth.application.port.in.QueryMembers;
+import com.schippernaasttilde.collab.auth.application.port.in.RemoveWorkspaceMemberUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RemoveWorkspaceMemberUseCase.RemoveWorkspaceMember;
 import com.schippernaasttilde.collab.auth.application.view.MemberView;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.auth.api.MembersApi;
@@ -16,9 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class MembersController implements MembersApi {
 
-  private final ManageMembers members;
+  private final ChangeMemberRoleUseCase changeRole;
+  private final RemoveWorkspaceMemberUseCase removeMember;
+  private final QueryMembers members;
 
-  MembersController(ManageMembers members) {
+  MembersController(
+      ChangeMemberRoleUseCase changeRole,
+      RemoveWorkspaceMemberUseCase removeMember,
+      QueryMembers members) {
+    this.changeRole = changeRole;
+    this.removeMember = removeMember;
     this.members = members;
   }
 
@@ -36,15 +47,19 @@ class MembersController implements MembersApi {
 
   @Override
   public ResponseEntity<Void> changeMemberRole(UUID id, UUID userId, RoleChange change) {
-    members
-        .changeRole(CurrentUser.get().id(), id, userId, ApiModels.role(change.getRole()))
+    changeRole
+        .handle(
+            new ChangeMemberRole(
+                CurrentUser.get().id(), id, userId, ApiModels.role(change.getRole())))
         .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> removeMember(UUID id, UUID userId) {
-    members.remove(CurrentUser.get().id(), id, userId).getOrElseThrow(AuthProblems::exception);
+    removeMember
+        .handle(new RemoveWorkspaceMember(CurrentUser.get().id(), id, userId))
+        .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }
 

@@ -1,6 +1,18 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
-import com.schippernaasttilde.collab.auth.application.port.in.ManageWorkspaces;
+import static com.schippernaasttilde.collab.auth.adapter.in.web.AuthProblems.valid;
+
+import com.schippernaasttilde.collab.auth.application.port.in.CreateWorkspaceUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.CreateWorkspaceUseCase.CreateWorkspace;
+import com.schippernaasttilde.collab.auth.application.port.in.DeleteWorkspaceUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.DeleteWorkspaceUseCase.DeleteWorkspace;
+import com.schippernaasttilde.collab.auth.application.port.in.QueryWorkspaces;
+import com.schippernaasttilde.collab.auth.application.port.in.RenameWorkspaceUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RenameWorkspaceUseCase.RenameWorkspace;
+import com.schippernaasttilde.collab.auth.application.port.in.RestoreWorkspaceUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RestoreWorkspaceUseCase.RestoreWorkspace;
+import com.schippernaasttilde.collab.auth.application.port.in.SetLegalHoldUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.SetLegalHoldUseCase.SetLegalHold;
 import com.schippernaasttilde.collab.auth.application.view.AuditEntryView;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.auth.api.WorkspacesApi;
@@ -21,9 +33,25 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class WorkspacesController implements WorkspacesApi {
 
-  private final ManageWorkspaces workspaces;
+  private final CreateWorkspaceUseCase createWorkspace;
+  private final RenameWorkspaceUseCase renameWorkspace;
+  private final DeleteWorkspaceUseCase deleteWorkspace;
+  private final RestoreWorkspaceUseCase restoreWorkspace;
+  private final SetLegalHoldUseCase setLegalHold;
+  private final QueryWorkspaces workspaces;
 
-  WorkspacesController(ManageWorkspaces workspaces) {
+  WorkspacesController(
+      CreateWorkspaceUseCase createWorkspace,
+      RenameWorkspaceUseCase renameWorkspace,
+      DeleteWorkspaceUseCase deleteWorkspace,
+      RestoreWorkspaceUseCase restoreWorkspace,
+      SetLegalHoldUseCase setLegalHold,
+      QueryWorkspaces workspaces) {
+    this.createWorkspace = createWorkspace;
+    this.renameWorkspace = renameWorkspace;
+    this.deleteWorkspace = deleteWorkspace;
+    this.restoreWorkspace = restoreWorkspace;
+    this.setLegalHold = setLegalHold;
     this.workspaces = workspaces;
   }
 
@@ -40,29 +68,35 @@ class WorkspacesController implements WorkspacesApi {
   public ResponseEntity<com.schippernaasttilde.contracts.auth.model.Workspace> createWorkspace(
       NewWorkspace request) {
     var created =
-        workspaces
-            .create(CurrentUser.get().id(), request.getName(), request.getSlug())
+        valid(
+                CreateWorkspace.validateThenCreate(
+                    CurrentUser.get().id(), request.getName(), request.getSlug()))
+            .flatMap(createWorkspace::handle)
             .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED).body(ApiModels.workspace(created));
   }
 
   @Override
   public ResponseEntity<Void> renameWorkspace(UUID id, WorkspaceChange change) {
-    workspaces
-        .rename(CurrentUser.get().id(), id, change.getName())
+    valid(RenameWorkspace.validateThenCreate(CurrentUser.get().id(), id, change.getName()))
+        .flatMap(renameWorkspace::handle)
         .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> deleteWorkspace(UUID id) {
-    workspaces.delete(CurrentUser.get().id(), id).getOrElseThrow(AuthProblems::exception);
+    deleteWorkspace
+        .handle(new DeleteWorkspace(CurrentUser.get().id(), id))
+        .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> restoreWorkspace(UUID id) {
-    workspaces.restore(CurrentUser.get().id(), id).getOrElseThrow(AuthProblems::exception);
+    restoreWorkspace
+        .handle(new RestoreWorkspace(CurrentUser.get().id(), id))
+        .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
@@ -75,7 +109,7 @@ class WorkspacesController implements WorkspacesApi {
                 .toList()));
   }
 
-  private static DeletedWorkspace deleted(ManageWorkspaces.DeletedWorkspace it) {
+  private static DeletedWorkspace deleted(QueryWorkspaces.DeletedWorkspace it) {
     var workspace = it.workspace();
     return new DeletedWorkspace(
             workspace.id(),
@@ -89,8 +123,10 @@ class WorkspacesController implements WorkspacesApi {
   @Override
   public ResponseEntity<Void> setLegalHold(
       UUID id, com.schippernaasttilde.contracts.auth.model.LegalHold hold) {
-    workspaces
-        .setLegalHold(CurrentUser.get().id(), id, hold.getEnabled(), hold.getReason())
+    valid(
+            SetLegalHold.validateThenCreate(
+                CurrentUser.get().id(), id, hold.getEnabled(), hold.getReason()))
+        .flatMap(setLegalHold::handle)
         .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }

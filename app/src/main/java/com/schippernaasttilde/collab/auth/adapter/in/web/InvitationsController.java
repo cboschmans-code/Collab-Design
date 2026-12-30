@@ -1,6 +1,12 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
-import com.schippernaasttilde.collab.auth.application.port.in.ManageInvitations;
+import static com.schippernaasttilde.collab.auth.adapter.in.web.AuthProblems.valid;
+
+import com.schippernaasttilde.collab.auth.application.port.in.InviteMembersUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.InviteMembersUseCase.InviteMembers;
+import com.schippernaasttilde.collab.auth.application.port.in.QueryInvitations;
+import com.schippernaasttilde.collab.auth.application.port.in.RevokeInvitationUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RevokeInvitationUseCase.RevokeInvitation;
 import com.schippernaasttilde.collab.auth.application.view.InvitationView;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.contracts.auth.api.InvitationsApi;
@@ -16,18 +22,29 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("app")
 class InvitationsController implements InvitationsApi {
 
-  private final ManageInvitations invitations;
+  private final InviteMembersUseCase inviteMembers;
+  private final RevokeInvitationUseCase revokeInvitation;
+  private final QueryInvitations invitations;
 
-  InvitationsController(ManageInvitations invitations) {
+  InvitationsController(
+      InviteMembersUseCase inviteMembers,
+      RevokeInvitationUseCase revokeInvitation,
+      QueryInvitations invitations) {
+    this.inviteMembers = inviteMembers;
+    this.revokeInvitation = revokeInvitation;
     this.invitations = invitations;
   }
 
   @Override
   public ResponseEntity<InvitationResult> inviteMembers(UUID id, NewInvitations request) {
     var result =
-        invitations
-            .invite(
-                CurrentUser.get().id(), id, request.getEmails(), ApiModels.role(request.getRole()))
+        valid(
+                InviteMembers.validateThenCreate(
+                    CurrentUser.get().id(),
+                    id,
+                    request.getEmails(),
+                    ApiModels.role(request.getRole())))
+            .flatMap(inviteMembers::handle)
             .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.ok(new InvitationResult(result.added(), result.invited()));
   }
@@ -42,8 +59,8 @@ class InvitationsController implements InvitationsApi {
 
   @Override
   public ResponseEntity<Void> revokeInvitation(UUID id, UUID invitationId) {
-    invitations
-        .revoke(CurrentUser.get().id(), id, invitationId)
+    revokeInvitation
+        .handle(new RevokeInvitation(CurrentUser.get().id(), id, invitationId))
         .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }

@@ -10,30 +10,12 @@ import java.util.List;
 import java.util.UUID;
 
 @UseCase
-public interface ManageWorkspaces {
+public interface QueryWorkspaces {
 
-  /** The creator becomes its owner. */
-  Either<AuthFailure, WorkspaceView> create(UUID actorId, String name, String slug);
-
-  Either<AuthFailure, Void> rename(UUID actorId, UUID workspaceId, String name);
-
-  Either<AuthFailure, Void> delete(UUID actorId, UUID workspaceId);
-
-  /** Not found for who is not an owner, and when it was deleted too long ago. */
-  Either<AuthFailure, Void> restore(UUID actorId, UUID workspaceId);
+  List<WorkspaceView> listMine(UUID userId);
 
   /** What the user can restore, the last deleted first. */
   List<DeletedWorkspace> listDeleted(UUID userId);
-
-  record DeletedWorkspace(DeletedWorkspaceView workspace, Instant restorableUntil) {}
-
-  /**
-   * @param reason only used to set it
-   */
-  Either<AuthFailure, Void> setLegalHold(
-      UUID actorId, UUID workspaceId, boolean enabled, String reason);
-
-  List<WorkspaceView> listMine(UUID userId);
 
   /**
    * Newest first.
@@ -43,4 +25,6 @@ public interface ManageWorkspaces {
    */
   Either<AuthFailure, List<AuditEntryView>> listAuditEntries(
       UUID actorId, UUID workspaceId, String action, UUID before, int limit);
+
+  record DeletedWorkspace(DeletedWorkspaceView workspace, Instant restorableUntil) {}
 }

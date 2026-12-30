@@ -1,9 +1,21 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
+import static com.schippernaasttilde.collab.auth.adapter.in.web.AuthProblems.valid;
+
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.InvalidLogoutToken;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionInvalid;
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionRevoked;
-import com.schippernaasttilde.collab.auth.application.port.in.ManageSession;
-import com.schippernaasttilde.collab.auth.application.port.in.ManageSession.Profile;
+import com.schippernaasttilde.collab.auth.application.port.in.BackchannelLogoutUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.BackchannelLogoutUseCase.BackchannelLogout;
+import com.schippernaasttilde.collab.auth.application.port.in.LogoutUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.LogoutUseCase.Logout;
+import com.schippernaasttilde.collab.auth.application.port.in.QuerySessions;
+import com.schippernaasttilde.collab.auth.application.port.in.RefreshSessionUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RefreshSessionUseCase.Profile;
+import com.schippernaasttilde.collab.auth.application.port.in.RefreshSessionUseCase.RefreshSession;
+import com.schippernaasttilde.collab.auth.application.port.in.RevokeSessionUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RevokeSessionUseCase.RevokeSession;
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Problems;
 import com.schippernaasttilde.contracts.auth.api.SessionsApi;
@@ -26,11 +38,26 @@ import org.springframework.web.bind.annotation.RestController;
 @org.springframework.context.annotation.Profile("app")
 class SessionsController implements SessionsApi {
 
-  private final ManageSession sessions;
+  private final RefreshSessionUseCase refreshSession;
+  private final LogoutUseCase logout;
+  private final BackchannelLogoutUseCase backchannelLogout;
+  private final RevokeSessionUseCase revokeSession;
+  private final QuerySessions sessions;
   private final HttpServletResponse response;
   private final MeterRegistry meters;
 
-  SessionsController(ManageSession sessions, HttpServletResponse response, MeterRegistry meters) {
+  SessionsController(
+      RefreshSessionUseCase refreshSession,
+      LogoutUseCase logout,
+      BackchannelLogoutUseCase backchannelLogout,
+      RevokeSessionUseCase revokeSession,
+      QuerySessions sessions,
+      HttpServletResponse response,
+      MeterRegistry meters) {
+    this.refreshSession = refreshSession;
+    this.logout = logout;
+    this.backchannelLogout = backchannelLogout;
+    this.revokeSession = revokeSession;
     this.sessions = sessions;
     this.response = response;
     this.meters = meters;
@@ -39,7 +66,10 @@ class SessionsController implements SessionsApi {
   @Override
   public ResponseEntity<AccessToken> refreshSession(String requestedWith, String token) {
     requireOwnPage(requestedWith);
-    var refreshed = sessions.refresh(token).getOrElseThrow(this::refreshFailed);
+    var refreshed =
+        valid(RefreshSession.validateThenCreate(token), new SessionInvalid())
+            .flatMap(refreshSession::handle)
+            .getOrElseThrow(this::refreshFailed);
     count("SUCCESS");
     return ResponseEntity.ok()
         .header(HttpHeaders.SET_COOKIE, AuthCookies.refresh(refreshed.refreshToken()).toString())
@@ -60,7 +90,7 @@ class SessionsController implements SessionsApi {
   @Override
   public ResponseEntity<LoggedOut> logout(String requestedWith, String token) {
     requireOwnPage(requestedWith);
-    var endSessionUrl = sessions.logout(token).map(URI::toString).orElse(null);
+    var endSessionUrl = logout.handle(new Logout(token)).map(URI::toString).orElse(null);
     return ResponseEntity.ok()
         .header(HttpHeaders.SET_COOKIE, AuthCookies.clearRefresh().toString())
         .body(new LoggedOut(endSessionUrl));
@@ -68,7 +98,9 @@ class SessionsController implements SessionsApi {
 
   @Override
   public ResponseEntity<Void> backchannelLogout(String logoutToken) {
-    sessions.backchannelLogout(logoutToken).getOrElseThrow(AuthProblems::exception);
+    valid(BackchannelLogout.validateThenCreate(logoutToken), new InvalidLogoutToken())
+        .flatMap(backchannelLogout::handle)
+        .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
@@ -90,8 +122,8 @@ class SessionsController implements SessionsApi {
 
   @Override
   public ResponseEntity<Void> revokeSession(UUID sessionId) {
-    sessions
-        .revokeSession(CurrentUser.get().id(), sessionId)
+    revokeSession
+        .handle(new RevokeSession(CurrentUser.get().id(), sessionId))
         .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.noContent().build();
   }

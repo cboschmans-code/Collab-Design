@@ -18,20 +18,17 @@ import java.util.List;
 
 /**
  * Creates or updates the user who signs in, and accepts their invitations. Apart from {@link
- * SignInHandler}, so that no database transaction is open while Keycloak is called.
+ * CompleteLoginHandler}, so that no database transaction is open while Keycloak is called.
  */
 public class UserProvisioning {
 
   private final UserRepository users;
-  private final ManageInvitationsHandler invitations;
+  private final PendingInvitations invitations;
   private final UserFactory factory;
   private final Clock clock;
 
   public UserProvisioning(
-      UserRepository users,
-      ManageInvitationsHandler invitations,
-      UserFactory factory,
-      Clock clock) {
+      UserRepository users, PendingInvitations invitations, UserFactory factory, Clock clock) {
     this.users = users;
     this.invitations = invitations;
     this.factory = factory;
@@ -71,7 +68,7 @@ public class UserProvisioning {
 
   private Either<AuthError, UserId> save(User user) {
     users.save(user);
-    invitations.acceptPendingFor(user);
+    invitations.acceptFor(user);
     return Either.right(user.id());
   }
 

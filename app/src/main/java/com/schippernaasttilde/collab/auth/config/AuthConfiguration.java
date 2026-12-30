@@ -1,21 +1,41 @@
 package com.schippernaasttilde.collab.auth.config;
 
+import com.schippernaasttilde.collab.auth.application.service.BackchannelLogoutHandler;
+import com.schippernaasttilde.collab.auth.application.service.ChangeMemberRoleHandler;
+import com.schippernaasttilde.collab.auth.application.service.CompleteLoginHandler;
+import com.schippernaasttilde.collab.auth.application.service.CreateWorkspaceHandler;
+import com.schippernaasttilde.collab.auth.application.service.DeleteWorkspaceHandler;
+import com.schippernaasttilde.collab.auth.application.service.InvitationChanges;
+import com.schippernaasttilde.collab.auth.application.service.InviteMembersHandler;
 import com.schippernaasttilde.collab.auth.application.service.IssueServiceTokenHandler;
-import com.schippernaasttilde.collab.auth.application.service.ManageInvitationsHandler;
-import com.schippernaasttilde.collab.auth.application.service.ManageMembersHandler;
-import com.schippernaasttilde.collab.auth.application.service.ManageProfileHandler;
-import com.schippernaasttilde.collab.auth.application.service.ManageSessionHandler;
-import com.schippernaasttilde.collab.auth.application.service.ManageWorkspacesHandler;
+import com.schippernaasttilde.collab.auth.application.service.LogoutHandler;
+import com.schippernaasttilde.collab.auth.application.service.MemberChanges;
+import com.schippernaasttilde.collab.auth.application.service.PendingInvitations;
+import com.schippernaasttilde.collab.auth.application.service.QueryInvitationsHandler;
+import com.schippernaasttilde.collab.auth.application.service.QueryMembersHandler;
+import com.schippernaasttilde.collab.auth.application.service.QuerySessionsHandler;
+import com.schippernaasttilde.collab.auth.application.service.QueryUsersHandler;
+import com.schippernaasttilde.collab.auth.application.service.QueryWorkspacesHandler;
+import com.schippernaasttilde.collab.auth.application.service.RefreshSessionHandler;
+import com.schippernaasttilde.collab.auth.application.service.RemoveWorkspaceMemberHandler;
+import com.schippernaasttilde.collab.auth.application.service.RenameWorkspaceHandler;
 import com.schippernaasttilde.collab.auth.application.service.RestorePolicy;
+import com.schippernaasttilde.collab.auth.application.service.RestoreWorkspaceHandler;
+import com.schippernaasttilde.collab.auth.application.service.RevokeInvitationHandler;
+import com.schippernaasttilde.collab.auth.application.service.RevokeSessionHandler;
+import com.schippernaasttilde.collab.auth.application.service.SessionEnding;
 import com.schippernaasttilde.collab.auth.application.service.SessionTokenCipher;
-import com.schippernaasttilde.collab.auth.application.service.SignInHandler;
+import com.schippernaasttilde.collab.auth.application.service.SetLegalHoldHandler;
+import com.schippernaasttilde.collab.auth.application.service.StartLoginHandler;
 import com.schippernaasttilde.collab.auth.application.service.StoredInvitationRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredMembershipRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredSessionRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredUserRepository;
 import com.schippernaasttilde.collab.auth.application.service.StoredWorkspaceRepository;
+import com.schippernaasttilde.collab.auth.application.service.UpdateProfileHandler;
 import com.schippernaasttilde.collab.auth.application.service.UserProvisioning;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceAccess;
+import com.schippernaasttilde.collab.auth.application.service.WorkspaceChanges;
 import com.schippernaasttilde.collab.auth.application.service.WorkspaceEventRecorder;
 import com.schippernaasttilde.collab.auth.domain.factory.InvitationFactory;
 import com.schippernaasttilde.collab.auth.domain.factory.SessionFactory;
@@ -53,14 +73,34 @@ import org.springframework.security.web.SecurityFilterChain;
   SessionTokenCipher.class,
   SessionFactory.class,
   UserProvisioning.class,
-  ManageInvitationsHandler.class,
-  ManageMembersHandler.class,
-  ManageProfileHandler.class,
   WorkspaceAccess.class,
   WorkspaceEventRecorder.class,
-  ManageWorkspacesHandler.class,
-  SignInHandler.class,
-  ManageSessionHandler.class,
+  WorkspaceChanges.class,
+  MemberChanges.class,
+  InvitationChanges.class,
+  PendingInvitations.class,
+  SessionEnding.class,
+  CreateWorkspaceHandler.class,
+  RenameWorkspaceHandler.class,
+  DeleteWorkspaceHandler.class,
+  RestoreWorkspaceHandler.class,
+  SetLegalHoldHandler.class,
+  QueryWorkspacesHandler.class,
+  ChangeMemberRoleHandler.class,
+  RemoveWorkspaceMemberHandler.class,
+  QueryMembersHandler.class,
+  InviteMembersHandler.class,
+  RevokeInvitationHandler.class,
+  QueryInvitationsHandler.class,
+  UpdateProfileHandler.class,
+  QueryUsersHandler.class,
+  StartLoginHandler.class,
+  CompleteLoginHandler.class,
+  RefreshSessionHandler.class,
+  LogoutHandler.class,
+  BackchannelLogoutHandler.class,
+  RevokeSessionHandler.class,
+  QuerySessionsHandler.class,
   IssueServiceTokenHandler.class
 })
 class AuthConfiguration {

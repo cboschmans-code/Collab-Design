@@ -6,10 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.NotFound;
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionInvalid;
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.SessionRevoked;
-import com.schippernaasttilde.collab.auth.application.port.in.ManageSession.Refreshed;
+import com.schippernaasttilde.collab.auth.application.port.in.LogoutUseCase.Logout;
+import com.schippernaasttilde.collab.auth.application.port.in.RefreshSessionUseCase.RefreshSession;
+import com.schippernaasttilde.collab.auth.application.port.in.RefreshSessionUseCase.Refreshed;
+import com.schippernaasttilde.collab.auth.application.port.in.RevokeSessionUseCase.RevokeSession;
 import com.schippernaasttilde.collab.auth.application.port.out.SecretCipher;
 import com.schippernaasttilde.collab.auth.application.port.out.TokenSigner;
-import com.schippernaasttilde.collab.auth.application.service.ManageSessionHandler;
+import com.schippernaasttilde.collab.auth.application.service.LogoutHandler;
+import com.schippernaasttilde.collab.auth.application.service.QuerySessionsHandler;
+import com.schippernaasttilde.collab.auth.application.service.RefreshSessionHandler;
+import com.schippernaasttilde.collab.auth.application.service.RevokeSessionHandler;
+import com.schippernaasttilde.collab.auth.application.service.SessionEnding;
 import com.schippernaasttilde.collab.auth.domain.model.IdentityLink;
 import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
 import com.schippernaasttilde.collab.auth.domain.model.Session;
@@ -32,7 +39,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class ManageSessionHandlerTests {
+class SessionHandlersTests {
 
   private static final String FIRST_TOKEN = "first-token";
 
@@ -42,22 +49,30 @@ class ManageSessionHandlerTests {
   private final FakeIdentityProvider keycloak = new FakeIdentityProvider();
   private final UserId ada = new UserId(UUID.randomUUID());
   private final SessionId sessionId = new SessionId(UUID.randomUUID());
-  private ManageSessionHandler service;
+  private RefreshSessionHandler refreshing;
+  private RevokeSessionHandler revoking;
+  private LogoutHandler loggingOut;
+  private QuerySessionsHandler listing;
 
   @BeforeEach
   void signIn() {
     var clock = new TestClock();
     var cipher = new PlainCipher();
-    service =
-        new ManageSessionHandler(
+    var ending = new SessionEnding(sessions);
+    refreshing =
+        new RefreshSessionHandler(
             sessions,
             users,
             new NoMembers(),
             keycloak,
             new FakeSigner(),
             cipher,
+            ending,
             new SessionPolicy(Duration.ofDays(30), Duration.ofMinutes(15)),
             clock);
+    revoking = new RevokeSessionHandler(sessions, keycloak, cipher, ending);
+    loggingOut = new LogoutHandler(sessions, keycloak, ending);
+    listing = new QuerySessionsHandler(sessions);
     users.save(
         User.validateThenCreate(
                 ada, new IdentityLink("idp", "ada"), "ada@example.com", true, "Ada Lovelace", now)
@@ -103,8 +118,10 @@ class ManageSessionHandlerTests {
     var second = refresh(FIRST_TOKEN);
     now = now.plusSeconds(11);
 
-    assertThat(service.refresh(FIRST_TOKEN).getLeft()).isInstanceOf(SessionRevoked.class);
-    assertThat(service.refresh(second).getLeft()).isInstanceOf(SessionInvalid.class);
+    assertThat(refreshing.handle(new RefreshSession(FIRST_TOKEN)).getLeft())
+        .isInstanceOf(SessionRevoked.class);
+    assertThat(refreshing.handle(new RefreshSession(second)).getLeft())
+        .isInstanceOf(SessionInvalid.class);
   }
 
   @Test
@@ -115,7 +132,8 @@ class ManageSessionHandlerTests {
       latest = refresh(latest);
     }
 
-    assertThat(service.refresh(FIRST_TOKEN).getLeft()).isInstanceOf(SessionRevoked.class);
+    assertThat(refreshing.handle(new RefreshSession(FIRST_TOKEN)).getLeft())
+        .isInstanceOf(SessionRevoked.class);
   }
 
   @Test
@@ -152,7 +170,8 @@ class ManageSessionHandlerTests {
     keycloak.sessionEnded = true;
     now = now.plus(Duration.ofMinutes(16));
 
-    assertThat(service.refresh(FIRST_TOKEN).getLeft()).isInstanceOf(SessionInvalid.class);
+    assertThat(refreshing.handle(new RefreshSession(FIRST_TOKEN)).getLeft())
+        .isInstanceOf(SessionInvalid.class);
     assertThat(sessions.findById(sessionId)).isEmpty();
   }
 
@@ -163,31 +182,34 @@ class ManageSessionHandlerTests {
     var second = refresh(FIRST_TOKEN);
 
     now = now.plus(Duration.ofMinutes(2));
-    assertThatThrownBy(() -> service.refresh(second)).isInstanceOf(DependencyUnavailable.class);
+    assertThatThrownBy(() -> refreshing.handle(new RefreshSession(second)))
+        .isInstanceOf(DependencyUnavailable.class);
 
     keycloak.reachable = true;
-    assertThat(service.refresh(second).isRight()).isTrue();
+    assertThat(refreshing.handle(new RefreshSession(second)).isRight()).isTrue();
   }
 
   @Test
   void hidesTheSessionsOfOthers() {
     var stranger = UUID.randomUUID();
 
-    assertThat(service.revokeSession(stranger, sessionId.value()).getLeft())
+    assertThat(revoking.handle(new RevokeSession(stranger, sessionId.value())).getLeft())
         .isInstanceOf(NotFound.class);
-    assertThat(service.revokeSession(ada.value(), sessionId.value()).isRight()).isTrue();
-    assertThat(service.listSessions(ada.value())).isEmpty();
+    assertThat(revoking.handle(new RevokeSession(ada.value(), sessionId.value())).isRight())
+        .isTrue();
+    assertThat(listing.listSessions(ada.value())).isEmpty();
   }
 
   @Test
   void keepsASessionThatKeycloakCannotEndNow() {
     keycloak.reachable = false;
-    assertThatThrownBy(() -> service.revokeSession(ada.value(), sessionId.value()))
+    assertThatThrownBy(() -> revoking.handle(new RevokeSession(ada.value(), sessionId.value())))
         .isInstanceOf(DependencyUnavailable.class);
-    assertThat(service.listSessions(ada.value())).hasSize(1);
+    assertThat(listing.listSessions(ada.value())).hasSize(1);
 
     keycloak.reachable = true;
-    assertThat(service.revokeSession(ada.value(), sessionId.value()).isRight()).isTrue();
+    assertThat(revoking.handle(new RevokeSession(ada.value(), sessionId.value())).isRight())
+        .isTrue();
     assertThat(keycloak.sessionEnded).isTrue();
   }
 
@@ -195,12 +217,20 @@ class ManageSessionHandlerTests {
   void signsOutWithoutKeycloak() {
     keycloak.reachable = false;
 
-    assertThat(service.logout(FIRST_TOKEN)).isEmpty();
+    assertThat(loggingOut.handle(new Logout(FIRST_TOKEN))).isEmpty();
     assertThat(sessions.findById(sessionId)).isEmpty();
   }
 
+  @Test
+  void signsOutWithoutASession() {
+    assertThat(loggingOut.handle(new Logout(null))).isPresent();
+    assertThat(loggingOut.handle(new Logout(" "))).isPresent();
+    assertThat(loggingOut.handle(new Logout("unknown"))).isPresent();
+    assertThat(sessions.findById(sessionId)).isPresent();
+  }
+
   private String refresh(String token) {
-    return token(service.refresh(token).get());
+    return token(refreshing.handle(new RefreshSession(token)).get());
   }
 
   private String token(Refreshed refreshed) {

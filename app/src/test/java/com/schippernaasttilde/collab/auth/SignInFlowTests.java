@@ -238,6 +238,31 @@ class SignInFlowTests {
         .hasStatus(400);
   }
 
+  /** Someone without a session gets the answer that the page knows, not a bad request. */
+  @Test
+  void answersWhoHasNothingToShow() {
+    assertThat(mvc.get().uri(AUTH + "/callback").param("code", "a").param("state", "b"))
+        .hasStatus(400)
+        .bodyText()
+        .contains("LOGIN_EXPIRED");
+    assertThat(mvc.post().uri(AUTH + "/refresh").header("X-Requested-With", "collab"))
+        .hasStatus(401)
+        .bodyJson()
+        .extractingPath("$.code")
+        .isEqualTo("SESSION_INVALID");
+    assertThat(mvc.post().uri(AUTH + "/logout").header("X-Requested-With", "collab"))
+        .hasStatus(200);
+    assertThat(
+            mvc.post()
+                .uri(AUTH + "/backchannel-logout")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("logout_token", " "))
+        .hasStatus(400)
+        .bodyJson()
+        .extractingPath("$.code")
+        .isEqualTo("INVALID_LOGOUT_TOKEN");
+  }
+
   @Test
   void refusesToReturnToAnotherSite() {
     assertThat(mvc.get().uri(AUTH + "/login").param("returnTo", "https://evil.example"))

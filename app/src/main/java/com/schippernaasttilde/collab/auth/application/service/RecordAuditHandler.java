@@ -1,18 +1,16 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
-import com.schippernaasttilde.collab.auth.application.port.in.RecordAudit;
+import com.schippernaasttilde.collab.auth.application.port.in.RecordAuditUseCase;
 import com.schippernaasttilde.collab.auth.application.port.out.AuditLog;
 import com.schippernaasttilde.collab.auth.application.view.AuditEntryView;
 import com.schippernaasttilde.collab.shared.domain.IdGenerator;
 import com.schippernaasttilde.collab.shared.transaction.UseCaseTransaction;
 import java.time.Clock;
-import java.util.Map;
-import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 /** In both roles, like the module API that uses it. */
 @Service
-class RecordAuditHandler implements RecordAudit {
+class RecordAuditHandler implements RecordAuditUseCase {
 
   private final AuditLog audit;
   private final IdGenerator ids;
@@ -26,9 +24,15 @@ class RecordAuditHandler implements RecordAudit {
 
   @Override
   @UseCaseTransaction
-  public void record(UUID workspaceId, UUID actorId, String action, Map<String, String> details) {
+  public void handle(RecordAudit command) {
     audit.record(
-        workspaceId,
-        new AuditEntryView(ids.next(), action, actorId, null, details, clock.instant()));
+        command.workspaceId(),
+        new AuditEntryView(
+            ids.next(),
+            command.action(),
+            command.actorId(),
+            null,
+            command.details(),
+            clock.instant()));
   }
 }

@@ -136,22 +136,41 @@ public sealed interface AuthError {
 
 | Port (`application.port.in`) | Use cases | Service |
 | --- | --- | --- |
-| `SignIn` | `startLogin(returnTo)`, `completeLogin(code, state)` | `SignInHandler` |
-| `ManageSession` | `refresh(token)`, `logout(token)`, `backchannelLogout(logoutToken)`, `listSessions`, `revokeSession` | `ManageSessionHandler` |
-| `IssueServiceToken` | `issue(clientId, secret)` | `IssueServiceTokenHandler` |
-| `ManageProfile` | `me`, `updateProfile`, `findUsers(ids)` | `ManageProfileHandler` |
-| `ManageWorkspaces` | `create`, `rename`, `delete`, `restore`, `listDeleted`, `setLegalHold`, `listMine` | `ManageWorkspacesHandler` |
-| `ManageMembers` | `listMembers`, `changeRole`, `remove`, `leave` | `ManageMembersHandler` |
-| `ManageInvitations` | `invite(emails, role)`, `list`, `revoke`, `acceptPendingFor(user)` | `ManageInvitationsHandler` |
+| `StartLoginUseCase` | `StartLogin`: where to sign in at Keycloak, and the login cookie | `StartLoginHandler` |
+| `CompleteLoginUseCase` | `CompleteLogin`: back from Keycloak: provisions the user and starts the session | `CompleteLoginHandler` |
+| `RefreshSessionUseCase` | `RefreshSession`: rotates the refresh token, gives an access token | `RefreshSessionHandler` |
+| `LogoutUseCase` | `Logout`: also succeeds without a session | `LogoutHandler` |
+| `BackchannelLogoutUseCase` | `BackchannelLogout`: Keycloak ended a session | `BackchannelLogoutHandler` |
+| `RevokeSessionUseCase` | `RevokeSession`: signs out another browser | `RevokeSessionHandler` |
+| `CreateWorkspaceUseCase` | `CreateWorkspace`: the creator becomes its owner | `CreateWorkspaceHandler` |
+| `RenameWorkspaceUseCase` | `RenameWorkspace` | `RenameWorkspaceHandler` |
+| `DeleteWorkspaceUseCase` | `DeleteWorkspace` | `DeleteWorkspaceHandler` |
+| `RestoreWorkspaceUseCase` | `RestoreWorkspace`: within the restore window | `RestoreWorkspaceHandler` |
+| `SetLegalHoldUseCase` | `SetLegalHold`: sets or lifts it | `SetLegalHoldHandler` |
+| `ChangeMemberRoleUseCase` | `ChangeMemberRole` | `ChangeMemberRoleHandler` |
+| `RemoveWorkspaceMemberUseCase` | `RemoveWorkspaceMember`: also for leaving | `RemoveWorkspaceMemberHandler` |
+| `InviteMembersUseCase` | `InviteMembers` with `emails`, `role` | `InviteMembersHandler` |
+| `RevokeInvitationUseCase` | `RevokeInvitation` | `RevokeInvitationHandler` |
+| `UpdateProfileUseCase` | `UpdateProfile`: what is null stays as it is | `UpdateProfileHandler` |
+| `QueryWorkspaces` | `listMine`, `listDeleted`, `listAuditEntries` | `QueryWorkspacesHandler` |
+| `QueryMembers` | `listMembers` | `QueryMembersHandler` |
+| `QueryInvitations` | `list` | `QueryInvitationsHandler` |
+| `QueryUsers` | `me`, `findUsers(ids)` | `QueryUsersHandler` |
+| `QuerySessions` | `listSessions` | `QuerySessionsHandler` |
+| `IssueServiceToken` | `issue(clientId, secret)`, `publicKeys` | `IssueServiceTokenHandler` |
 | `QueryWorkspaceDirectory` | Backs the `WorkspaceDirectory` module API | `QueryWorkspaceDirectoryHandler` |
 | `RetainWorkspaces` | Backs the `WorkspaceRetention` module API, which the Worker doc defines | `RetainWorkspacesHandler` |
-| `RecordAudit` | Backs the `AuditApi` module API, which the Worker doc defines | `RecordAuditHandler` |
+| `RecordAuditUseCase` | `RecordAudit`: backs the `AuditApi` module API, which the Worker doc defines | `RecordAuditHandler` |
 
 Results follow the shared contracts: commands return `Either<AuthFailure, Void>`, and use cases that return data return `Either<AuthFailure, T>`. `AuthFailure` is in `port/in`; the application layer maps `AuthError` to it. `QueryWorkspaceDirectory` returns plain values, because its module API does.
 
-- `invite` validates every email before it writes, so one response lists all invalid ones.
-- `acceptPendingFor` runs at every sign-in, because an email address can change later. It skips expired and revoked invitations instead of returning `Left`, so sign-in never fails on an old invitation.
-- `refresh` deletes the session and returns `Left(SessionRevoked)` when a retired token is reused. That deletion must survive the `Left`. It does, because sessions live in Redis, outside the database transaction. Keep Redis transaction support off for `RedisSessionRecords`.
+What changes something takes a command, as in the shared contracts. The commands only check that what is required is there; lengths, formats and known time zones are rules of the domain. So blank fields are reported first, and the rest once nothing is blank.
+
+- A missing cookie, code or token is not a bad request: `RefreshSession`, `CompleteLogin` and `BackchannelLogout` refuse it, and the controllers answer with `SESSION_INVALID`, `LOGIN_EXPIRED` and `INVALID_LOGOUT_TOKEN`. `StartLogin` and `Logout` work without a cookie, so they check nothing.
+- Commands with a token, code or cookie show none of it in `toString`, because commands may be logged.
+- `InviteMembers` validates every email before it writes, so one response lists all invalid ones.
+- `PendingInvitations.acceptFor` runs at every sign-in, because an email address can change later. It skips expired and revoked invitations instead of returning `Left`, so sign-in never fails on an old invitation.
+- `RefreshSessionHandler` deletes the session and returns `Left(SessionRevoked)` when a retired token is reused. That deletion must survive the `Left`. It does, because sessions live in Redis, outside the database transaction. Keep Redis transaction support off for `RedisSessionRecords`.
 
 ### Outbound ports and adapters
 

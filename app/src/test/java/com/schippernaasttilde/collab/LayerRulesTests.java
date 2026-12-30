@@ -364,7 +364,7 @@ class LayerRulesTests {
 
   /** Modules join this list when their use cases take commands. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging", "canvas", "assets"})
+  @ValueSource(strings = {"messaging", "canvas", "assets", "auth"})
   void changesComeInAsCommands(String name) {
     methods()
         .that()
@@ -395,6 +395,7 @@ class LayerRulesTests {
             .filter(LayerRulesTests::changesSomething)
             .map(it -> it.getRawParameterTypes().getFirst())
             .filter(LayerRulesTests::hasRawInput)
+            .filter(it -> !NOTHING_IS_REQUIRED.containsKey(it.getSimpleName()))
             .toList();
     assertThat(commands)
         .isNotEmpty()
@@ -408,9 +409,27 @@ class LayerRulesTests {
         });
   }
 
+  /** Commands with raw input that may all be missing, and why. */
+  private static final Map<String, String> NOTHING_IS_REQUIRED =
+      Map.of(
+          "StartLogin",
+          "a new browser has no cookie, and without a path people go to the home page",
+          "Logout",
+          "it also succeeds without a session");
+
+  @Test
+  void everyListedCommandStillRequiresNothing() {
+    var withoutValidation =
+        CLASSES.stream()
+            .filter(LayerRulesTests::isCommand)
+            .filter(it -> hasRawInput(it) && !has(it, "validateThenCreate"))
+            .map(JavaClass::getSimpleName);
+    assertThat(withoutValidation).containsAll(NOTHING_IS_REQUIRED.keySet());
+  }
+
   /** They pass on what a command or the domain refuses. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging", "canvas", "assets"})
+  @ValueSource(strings = {"messaging", "canvas", "assets", "auth"})
   void handlersDoNotValidate(String name) {
     noClasses()
         .that()
@@ -431,13 +450,19 @@ class LayerRulesTests {
           "RetainAssetsHandler",
           "CleanUpScansHandler",
           "RetainCanvasHandler",
-          "CleanUpExportsHandler");
+          "CleanUpExportsHandler",
+          "RetainWorkspacesHandler");
 
   /** Also when a class that it calls has the transaction, such as AssetTransitions. */
   private static boolean changesSomething(JavaMethod method) {
     return isUseCase(method)
         && !JOBS.contains(method.getOwner().getSimpleName())
-        && leadsToAChange(method);
+        && (isNamedAsAChange(method) || leadsToAChange(method));
+  }
+
+  private static boolean isNamedAsAChange(JavaMethod method) {
+    return useCasesOf(method.getOwner()).stream()
+        .anyMatch(it -> it.getSimpleName().endsWith("UseCase"));
   }
 
   private static boolean leadsToAChange(JavaMethod useCase) {
@@ -463,9 +488,16 @@ class LayerRulesTests {
 
   private static boolean writes(JavaCodeUnit method) {
     return method
-        .tryGetAnnotationOfType(UseCaseTransaction.class)
-        .filter(it -> !it.readOnly())
-        .isPresent();
+            .tryGetAnnotationOfType(UseCaseTransaction.class)
+            .filter(it -> !it.readOnly())
+            .isPresent()
+        || method.getMethodCallsFromSelf().stream().anyMatch(LayerRulesTests::isSaved);
+  }
+
+  /** Not everything is in the database: sessions are in Redis, without a transaction. */
+  private static boolean isSaved(JavaAccess<?> call) {
+    return call.getTargetOwner().getPackageName().endsWith(".domain.repository")
+        && (call.getName().startsWith("save") || call.getName().startsWith("delete"));
   }
 
   @Test

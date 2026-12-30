@@ -5,21 +5,25 @@ import io.vavr.control.Either;
 import java.net.URI;
 
 @UseCase
-public interface SignIn {
+public interface StartLoginUseCase {
+
+  Either<AuthFailure, LoginStarted> handle(StartLogin command);
 
   /**
+   * @param returnTo null for the home page
    * @param browser the value of the login cookie, null when the browser has none
    */
-  Either<AuthFailure, LoginStarted> startLogin(String returnTo, String browser);
+  record StartLogin(String returnTo, String browser) {
 
-  Either<AuthFailure, SignedIn> completeLogin(CompleteLogin command);
+    /** Without what is secret, because commands may be logged. */
+    @Override
+    public String toString() {
+      return "StartLogin[...]";
+    }
+  }
 
   /**
    * @param browser the value to set the login cookie to
    */
   record LoginStarted(URI authorizeUrl, String browser) {}
-
-  record CompleteLogin(String code, String state, String browser, String userAgent) {}
-
-  record SignedIn(RefreshToken refreshToken, String returnTo) {}
 }

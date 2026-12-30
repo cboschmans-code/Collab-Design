@@ -2,7 +2,8 @@ package com.schippernaasttilde.collab.auth.adapter.in.api;
 
 import com.schippernaasttilde.collab.auth.AuditApi;
 import com.schippernaasttilde.collab.auth.WorkspaceRetention;
-import com.schippernaasttilde.collab.auth.application.port.in.RecordAudit;
+import com.schippernaasttilde.collab.auth.application.port.in.RecordAuditUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.RecordAuditUseCase.RecordAudit;
 import com.schippernaasttilde.collab.auth.application.port.in.RetainWorkspaces;
 import java.time.Instant;
 import java.util.List;
@@ -15,11 +16,11 @@ import org.springframework.stereotype.Component;
 class WorkspaceRetentionAdapter implements WorkspaceRetention, AuditApi {
 
   private final RetainWorkspaces workspaces;
-  private final RecordAudit audit;
+  private final RecordAuditUseCase recordAudit;
 
-  WorkspaceRetentionAdapter(RetainWorkspaces workspaces, RecordAudit audit) {
+  WorkspaceRetentionAdapter(RetainWorkspaces workspaces, RecordAuditUseCase recordAudit) {
     this.workspaces = workspaces;
-    this.audit = audit;
+    this.recordAudit = recordAudit;
   }
 
   @Override
@@ -39,11 +40,14 @@ class WorkspaceRetentionAdapter implements WorkspaceRetention, AuditApi {
 
   @Override
   public void record(UUID workspaceId, String action, Map<String, String> details) {
-    audit.record(workspaceId, null, action, details);
+    record(workspaceId, null, action, details);
   }
 
   @Override
   public void record(UUID workspaceId, UUID actorId, String action, Map<String, String> details) {
-    audit.record(workspaceId, actorId, action, details);
+    recordAudit.handle(
+        RecordAudit.validateThenCreate(workspaceId, actorId, action, details)
+            .toEither()
+            .getOrElseThrow(fields -> new IllegalArgumentException("Incomplete: " + fields)));
   }
 }

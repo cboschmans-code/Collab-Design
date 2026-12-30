@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.auth.application.service;
 
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
-import com.schippernaasttilde.collab.auth.application.port.in.ManageSession;
+import com.schippernaasttilde.collab.auth.application.port.in.RefreshSessionUseCase;
 import com.schippernaasttilde.collab.auth.application.port.in.RefreshToken;
 import com.schippernaasttilde.collab.auth.application.port.out.IdentityProvider;
 import com.schippernaasttilde.collab.auth.application.port.out.MemberQueries;
@@ -13,10 +13,8 @@ import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.Ses
 import com.schippernaasttilde.collab.auth.domain.error.AuthError.SignInError.UserDisabled;
 import com.schippernaasttilde.collab.auth.domain.model.RefreshTokenHash;
 import com.schippernaasttilde.collab.auth.domain.model.Session;
-import com.schippernaasttilde.collab.auth.domain.model.SessionId;
 import com.schippernaasttilde.collab.auth.domain.model.SessionPolicy;
 import com.schippernaasttilde.collab.auth.domain.model.User;
-import com.schippernaasttilde.collab.auth.domain.model.UserId;
 import com.schippernaasttilde.collab.auth.domain.repository.SessionRepository;
 import com.schippernaasttilde.collab.auth.domain.repository.UserRepository;
 import com.schippernaasttilde.collab.auth.domain.service.RandomTokens;
@@ -24,18 +22,14 @@ import com.schippernaasttilde.collab.auth.domain.service.RefreshTokenRotation;
 import com.schippernaasttilde.collab.auth.domain.service.RefreshTokenRotation.Outcome;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import io.vavr.control.Either;
-import java.net.URI;
 import java.time.Clock;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class ManageSessionHandler implements ManageSession {
+public class RefreshSessionHandler implements RefreshSessionUseCase {
 
-  private static final Logger LOG = LoggerFactory.getLogger(ManageSessionHandler.class);
+  private static final Logger LOG = LoggerFactory.getLogger(RefreshSessionHandler.class);
 
   /** Each attempt fails only because another refresh of the same session succeeded. */
   private static final int MAX_ATTEMPTS = 10;
@@ -46,16 +40,18 @@ public class ManageSessionHandler implements ManageSession {
   private final IdentityProvider identityProvider;
   private final TokenSigner signer;
   private final SecretCipher cipher;
+  private final SessionEnding ending;
   private final SessionPolicy policy;
   private final Clock clock;
 
-  public ManageSessionHandler(
+  public RefreshSessionHandler(
       SessionRepository sessions,
       UserRepository users,
       MemberQueries members,
       IdentityProvider identityProvider,
       TokenSigner signer,
       SecretCipher cipher,
+      SessionEnding ending,
       SessionPolicy policy,
       Clock clock) {
     this.sessions = sessions;
@@ -64,19 +60,17 @@ public class ManageSessionHandler implements ManageSession {
     this.identityProvider = identityProvider;
     this.signer = signer;
     this.cipher = cipher;
+    this.ending = ending;
     this.policy = policy;
     this.clock = clock;
   }
 
   @Override
-  public Either<AuthFailure, Refreshed> refresh(String token) {
-    return refreshOrEnd(token).mapLeft(AuthFailures::of);
+  public Either<AuthFailure, Refreshed> handle(RefreshSession command) {
+    return refreshOrEnd(command.token()).mapLeft(AuthFailures::of);
   }
 
   private Either<AuthError, Refreshed> refreshOrEnd(String token) {
-    if (token == null || token.isBlank()) {
-      return Either.left(new SessionInvalid());
-    }
     var presented = RefreshTokenHash.of(token);
     for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       var found = sessions.findByToken(presented);
@@ -185,69 +179,9 @@ public class ManageSessionHandler implements ManageSession {
             state.timezone()));
   }
 
-  @Override
-  public Optional<URI> logout(String token) {
-    if (token != null && !token.isBlank()) {
-      sessions
-          .findByToken(RefreshTokenHash.of(token))
-          .ifPresent(session -> delete(session, "signed out"));
-    }
-    try {
-      return Optional.of(identityProvider.endSessionUrl());
-    } catch (DependencyUnavailable e) {
-      return Optional.empty();
-    }
-  }
-
-  @Override
-  public Either<AuthFailure, Void> backchannelLogout(String logoutToken) {
-    var identitySession = identityProvider.validateLogoutToken(logoutToken);
-    if (identitySession.isEmpty()) {
-      return Either.left(new AuthFailure.InvalidLogoutToken());
-    }
-    sessions
-        .findByIdentitySession(identitySession.get())
-        .forEach(session -> delete(session, "Keycloak session ended"));
-    return Either.right(null);
-  }
-
-  @Override
-  public List<SessionView> listSessions(UUID userId) {
-    return sessions.findByUser(new UserId(userId)).stream()
-        .map(Session::state)
-        .map(it -> new SessionView(it.id(), it.createdAt(), it.lastUsedAt(), it.userAgent()))
-        .sorted(Comparator.comparing(SessionView::lastUsedAt).reversed())
-        .toList();
-  }
-
-  @Override
-  public Either<AuthFailure, Void> revokeSession(UUID userId, UUID sessionId) {
-    var session =
-        sessions
-            .findById(new SessionId(sessionId))
-            .filter(it -> it.userId().value().equals(userId));
-    if (session.isEmpty()) {
-      return Either.left(new AuthFailure.NotFound());
-    }
-    // Or that browser would be signed in again at its next visit, without a password.
-    identityProvider.endSession(
-        cipher.decrypt(session.get().encryptedIdentityToken(), context(session.get())));
-    delete(session.get(), "revoked by the user");
-    return Either.right(null);
-  }
-
   private <T> Either<AuthError, T> end(Session session, AuthError reason) {
-    delete(session, reason.getClass().getSimpleName());
+    ending.end(session, reason.getClass().getSimpleName());
     return Either.left(reason);
-  }
-
-  private void delete(Session session, String reason) {
-    sessions.delete(session);
-    LOG.info(
-        "Session ended: userId={} sessionId={} reason={}",
-        session.userId().value(),
-        session.id().value(),
-        reason);
   }
 
   private static String context(Session session) {

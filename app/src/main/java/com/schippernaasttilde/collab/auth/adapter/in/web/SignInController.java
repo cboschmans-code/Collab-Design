@@ -1,8 +1,13 @@
 package com.schippernaasttilde.collab.auth.adapter.in.web;
 
+import static com.schippernaasttilde.collab.auth.adapter.in.web.AuthProblems.valid;
+
 import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure;
-import com.schippernaasttilde.collab.auth.application.port.in.SignIn;
-import com.schippernaasttilde.collab.auth.application.port.in.SignIn.CompleteLogin;
+import com.schippernaasttilde.collab.auth.application.port.in.AuthFailure.LoginExpired;
+import com.schippernaasttilde.collab.auth.application.port.in.CompleteLoginUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.CompleteLoginUseCase.CompleteLogin;
+import com.schippernaasttilde.collab.auth.application.port.in.StartLoginUseCase;
+import com.schippernaasttilde.collab.auth.application.port.in.StartLoginUseCase.StartLogin;
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
 import com.schippernaasttilde.contracts.auth.api.SignInApi;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -50,19 +55,28 @@ class SignInController implements SignInApi {
     }
   }
 
-  private final SignIn signIn;
+  private final StartLoginUseCase startLogin;
+  private final CompleteLoginUseCase completeLogin;
   private final HttpServletRequest request;
   private final MeterRegistry meters;
 
-  SignInController(SignIn signIn, HttpServletRequest request, MeterRegistry meters) {
-    this.signIn = signIn;
+  SignInController(
+      StartLoginUseCase startLogin,
+      CompleteLoginUseCase completeLogin,
+      HttpServletRequest request,
+      MeterRegistry meters) {
+    this.startLogin = startLogin;
+    this.completeLogin = completeLogin;
     this.request = request;
     this.meters = meters;
   }
 
   @Override
   public ResponseEntity<Void> startLogin(String returnTo, String browser) {
-    var started = signIn.startLogin(returnTo, browser).getOrElseThrow(AuthProblems::exception);
+    var started =
+        startLogin
+            .handle(new StartLogin(returnTo, browser))
+            .getOrElseThrow(AuthProblems::exception);
     return ResponseEntity.status(HttpStatus.FOUND)
         .location(started.authorizeUrl())
         .header(HttpHeaders.SET_COOKIE, AuthCookies.login(started.browser()).toString())
@@ -72,9 +86,11 @@ class SignInController implements SignInApi {
   @Override
   public ResponseEntity<Void> completeLogin(String code, String state, String browser) {
     var signedIn =
-        signIn
-            .completeLogin(
-                new CompleteLogin(code, state, browser, request.getHeader(HttpHeaders.USER_AGENT)))
+        valid(
+                CompleteLogin.validateThenCreate(
+                    code, state, browser, request.getHeader(HttpHeaders.USER_AGENT)),
+                new LoginExpired())
+            .flatMap(completeLogin::handle)
             .getOrElseThrow(SignInFailed::new);
     count("SUCCESS");
     return ResponseEntity.status(HttpStatus.FOUND)
