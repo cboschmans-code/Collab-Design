@@ -116,7 +116,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - To call another module, define a port in `application/port/out` and an adapter in `adapter/out/modules`. Never import the other module's API in the application layer.
 - Every interface in `application/port/in` has `@UseCase`, and one class implements it, named after it: `QueryChatHandler` for `QueryChat`. `LayerRulesTests` checks both.
 - Handlers make aggregates only through a class like `MessageFactory` in `domain/factory`, which gets what it needs injected (id, clock, policy) and calls the factory method on the aggregate. It has no business rules and no Spring annotation: the `config` class imports it. It never sees a port; `TokenCipher` shows what to do instead. `LayerRulesTests` checks who calls.
-- In `messaging` and `canvas`, whatever changes something takes a command, such as `SendMessage` in `SendMessageUseCase`, and `SendMessageHandler` handles only that one. What handlers share is in a class of its own, such as `MessageTexts`. A command’s `validateThenCreate` checks only that everything is there (`Input`); limits and formats belong in the domain. Handlers do not validate. The other modules follow; add each to the two lists in `LayerRulesTests` then.
+- In `messaging`, `canvas` and `assets`, whatever changes something takes a command, such as `SendMessage` in `SendMessageUseCase`, and `SendMessageHandler` handles only that one. What handlers share is in a class of its own, such as `MessageTexts`. A command’s `validateThenCreate` checks only that everything is there (`Input`); limits and formats belong in the domain. Handlers do not validate. The other modules follow; add each to the two lists in `LayerRulesTests` then. Cleanup jobs take no command; `JOBS` there names them.
 - REST is OpenAPI-first: edit `contracts/openapi/<module>.yaml`, then implement the generated interface.
 
 ### What the scaffold enforces
@@ -151,7 +151,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - Worker jobs report failures with `WorkerMetrics.measure`. Add a new job name to the list in `MicrometerWorkerMetrics`, or its first failure raises no alert.
 - Retention APIs delete objects from storage before the rows that name them, through a callback. The other way round, a crash leaves files that nobody finds again.
 - `WorkerInstance` starts a worker next to the app in a test. `WorkerFlowTests` runs both roles with real storage, ClamAV and libvips. Libvips runs in a container from `deploy/images/app-base`, so the tests do not need it on the machine.
-- Never scan or serve the object key that a browser can write to: its upload URL still works afterwards. `UploadAssetsHandler` copies the file to a new key first.
+- Never scan or serve the object key that a browser can write to: its upload URL still works afterwards. `ConfirmUploadHandler` copies the file to a new key first.
 - `namastack.outbox.retry.max-retries` stays at the maximum. Any lower value silently drops events when Kafka is down for longer than the retries last.
 - The outbox runs in both roles, because worker jobs can call use cases that publish events. The worker therefore only starts on a migrated database; on a new environment it restarts until the app role has migrated.
 - Readiness covers PostgreSQL only. Do not add Redis or Kafka: chat has to stay up without them. The alerts in `deploy/helm/collab-env/files/alerts.yaml` watch them instead.

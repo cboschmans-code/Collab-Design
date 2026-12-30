@@ -10,6 +10,9 @@ import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.Quo
 import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.ThumbnailNotFound;
 import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure.UploadIncomplete;
 import com.schippernaasttilde.collab.shared.web.Problems;
+import io.vavr.collection.Seq;
+import io.vavr.control.Either;
+import io.vavr.control.Validation;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -21,6 +24,11 @@ final class AssetProblems {
   record InvalidField(String field, String code) {}
 
   private AssetProblems() {}
+
+  /** A command as the use cases take it, or the refusal that says what is wrong with it. */
+  static <T> Either<AssetFailure, T> valid(Validation<Seq<AssetFailure.InvalidField>, T> command) {
+    return command.toEither().mapLeft(fields -> new InvalidUpload(fields.toJavaList()));
+  }
 
   static ErrorResponseException exception(AssetFailure failure) {
     var problem = of(failure);
@@ -51,6 +59,8 @@ final class AssetProblems {
       case FILE_NAME -> new InvalidField("fileName", "INVALID_FILE_NAME");
       case CONTENT_TYPE -> new InvalidField("contentType", "INVALID_CONTENT_TYPE");
       case SIZE -> new InvalidField("sizeBytes", "INVALID_FILE_SIZE");
+      case SCAN_STATUS -> new InvalidField("scanStatus", "INVALID_SCAN_STATUS");
+      case THUMBNAIL_KEYS -> new InvalidField("thumbnailKeys", "INVALID_THUMBNAIL_KEYS");
     };
   }
 }

@@ -143,7 +143,7 @@ class AssetsFlowTests {
   @Autowired KafkaTemplate<Object, Object> worker;
   @Autowired AssetsApi api;
   @Autowired AssetRetention retention;
-  @Autowired com.schippernaasttilde.collab.assets.application.port.in.RecordProcessing processing;
+  @Autowired com.schippernaasttilde.collab.assets.application.port.in.CleanUpScans scans;
 
   private final HttpClient browser = HttpClient.newHttpClient();
   private UUID workspace;
@@ -270,6 +270,12 @@ class AssetsFlowTests {
         .extractingPath("$.errors[*].code")
         .asArray()
         .containsExactly("INVALID_FILE_NAME", "INVALID_CONTENT_TYPE", "INVALID_FILE_SIZE");
+    assertThat(request(ada, " ", "", 5))
+        .hasStatus(400)
+        .bodyJson()
+        .extractingPath("$.errors[*].code")
+        .asArray()
+        .containsExactly("INVALID_FILE_NAME", "INVALID_CONTENT_TYPE");
     assertProblem(request(outsider, "a.txt", "text/plain", 5), 403, "NOT_PERMITTED");
     Channels.MEMBERS.put(channel, Set.of(ada, outsider));
     assertProblem(request(outsider, "a.txt", "text/plain", 5), 403, "NOT_PERMITTED");
@@ -381,7 +387,7 @@ class AssetsFlowTests {
         .param(stuck)
         .update();
 
-    processing.failStuckScans();
+    scans.failStuckScans();
     assertThat(status(stuck)).isEqualTo("FAILED");
     assertThat(status(busy)).isEqualTo("SCANNING");
 
@@ -424,7 +430,23 @@ class AssetsFlowTests {
         new ThumbnailCreated(header(), UUID.randomUUID(), 1L, "of/a/document")); // for Canvas
 
     report(id, ScanStatus.CLEAN, List.of());
+    awaitDeadLetter(poison);
+  }
 
+  /** Trying again does not complete it. */
+  @Test
+  void setsIncompleteResultsAside() throws Exception {
+    var id = scanning(ada);
+    var key = UUID.randomUUID().toString();
+    worker.send(
+        RESULTS,
+        key,
+        new AssetProcessed(header(), id, ScanStatus.CLEAN, List.of(" "), 4, 3, "abc", null));
+    awaitDeadLetter(key);
+    assertThat(status(id)).isEqualTo("SCANNING");
+  }
+
+  private void awaitDeadLetter(String key) {
     try (var consumer =
         new KafkaConsumer<>(
             consumerConfig(), new StringDeserializer(), new ByteArrayDeserializer())) {
@@ -433,7 +455,7 @@ class AssetsFlowTests {
           .atMost(Duration.ofSeconds(20))
           .until(() -> {
             for (var it : consumer.poll(Duration.ofMillis(200))) {
-              if (poison.equals(it.key()) && "not avro".equals(new String(it.value()))) {
+              if (key.equals(it.key())) {
                 return true;
               }
             }

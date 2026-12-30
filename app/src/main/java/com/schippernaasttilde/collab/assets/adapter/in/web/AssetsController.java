@@ -1,10 +1,15 @@
 package com.schippernaasttilde.collab.assets.adapter.in.web;
 
+import static com.schippernaasttilde.collab.assets.adapter.in.web.AssetProblems.valid;
+
 import com.schippernaasttilde.collab.assets.OwnerType;
-import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssets;
+import com.schippernaasttilde.collab.assets.application.port.in.ConfirmUploadUseCase;
+import com.schippernaasttilde.collab.assets.application.port.in.ConfirmUploadUseCase.ConfirmUpload;
+import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssetUseCase;
+import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssetUseCase.DeleteAsset;
 import com.schippernaasttilde.collab.assets.application.port.in.ReadAssets;
-import com.schippernaasttilde.collab.assets.application.port.in.UploadAssets;
-import com.schippernaasttilde.collab.assets.application.port.in.UploadAssets.RequestUpload;
+import com.schippernaasttilde.collab.assets.application.port.in.RequestUploadUseCase;
+import com.schippernaasttilde.collab.assets.application.port.in.RequestUploadUseCase.RequestUpload;
 import com.schippernaasttilde.collab.assets.application.view.AssetView;
 import com.schippernaasttilde.collab.assets.application.view.SignedUrl;
 import com.schippernaasttilde.collab.shared.ratelimit.RateLimits;
@@ -24,21 +29,24 @@ class AssetsController implements com.schippernaasttilde.contracts.assets.api.As
 
   private static final String UPLOADS = "asset-uploads";
 
-  private final UploadAssets uploads;
+  private final RequestUploadUseCase requestUpload;
+  private final ConfirmUploadUseCase confirmUpload;
   private final ReadAssets reads;
-  private final DeleteAssets deletions;
+  private final DeleteAssetUseCase deleteAsset;
   private final RateLimits rateLimits;
   private final int uploadsPerMinute;
 
   AssetsController(
-      UploadAssets uploads,
+      RequestUploadUseCase requestUpload,
+      ConfirmUploadUseCase confirmUpload,
       ReadAssets reads,
-      DeleteAssets deletions,
+      DeleteAssetUseCase deleteAsset,
       RateLimits rateLimits,
       @Value("${collab.assets.uploads-per-minute}") int uploadsPerMinute) {
-    this.uploads = uploads;
+    this.requestUpload = requestUpload;
+    this.confirmUpload = confirmUpload;
     this.reads = reads;
-    this.deletions = deletions;
+    this.deleteAsset = deleteAsset;
     this.rateLimits = rateLimits;
     this.uploadsPerMinute = uploadsPerMinute;
   }
@@ -49,9 +57,8 @@ class AssetsController implements com.schippernaasttilde.contracts.assets.api.As
     var userId = CurrentUser.get().id();
     rateLimits.check(UPLOADS, userId, uploadsPerMinute, Duration.ofMinutes(1));
     var ticket =
-        uploads
-            .requestUpload(
-                new RequestUpload(
+        valid(
+                RequestUpload.validateThenCreate(
                     userId,
                     request.getWorkspaceId(),
                     OwnerType.valueOf(request.getOwnerType().name()),
@@ -59,6 +66,7 @@ class AssetsController implements com.schippernaasttilde.contracts.assets.api.As
                     request.getFileName(),
                     request.getContentType(),
                     request.getSizeBytes()))
+            .flatMap(requestUpload::handle)
             .getOrElseThrow(AssetProblems::exception);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
@@ -74,8 +82,8 @@ class AssetsController implements com.schippernaasttilde.contracts.assets.api.As
       UUID id) {
     return ResponseEntity.ok(
         asset(
-            uploads
-                .confirmUpload(CurrentUser.get().id(), id)
+            confirmUpload
+                .handle(new ConfirmUpload(CurrentUser.get().id(), id))
                 .getOrElseThrow(AssetProblems::exception)));
   }
 
@@ -115,7 +123,9 @@ class AssetsController implements com.schippernaasttilde.contracts.assets.api.As
 
   @Override
   public ResponseEntity<Void> deleteAsset(UUID id) {
-    deletions.delete(CurrentUser.get().id(), id).getOrElseThrow(AssetProblems::exception);
+    deleteAsset
+        .handle(new DeleteAsset(CurrentUser.get().id(), id))
+        .getOrElseThrow(AssetProblems::exception);
     return ResponseEntity.noContent().build();
   }
 

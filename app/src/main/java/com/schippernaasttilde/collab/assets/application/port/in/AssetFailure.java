@@ -27,6 +27,9 @@ public sealed interface AssetFailure {
   enum InvalidField {
     FILE_NAME,
     CONTENT_TYPE,
-    SIZE
+    SIZE,
+    /** From the worker, like the next one. */
+    SCAN_STATUS,
+    THUMBNAIL_KEYS
   }
 }

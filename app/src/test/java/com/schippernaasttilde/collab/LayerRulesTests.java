@@ -364,7 +364,7 @@ class LayerRulesTests {
 
   /** Modules join this list when their use cases take commands. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging", "canvas"})
+  @ValueSource(strings = {"messaging", "canvas", "assets"})
   void changesComeInAsCommands(String name) {
     methods()
         .that()
@@ -410,7 +410,7 @@ class LayerRulesTests {
 
   /** They pass on what a command or the domain refuses. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging", "canvas"})
+  @ValueSource(strings = {"messaging", "canvas", "assets"})
   void handlersDoNotValidate(String name) {
     noClasses()
         .that()
@@ -425,12 +425,58 @@ class LayerRulesTests {
         .check(CLASSES);
   }
 
+  /** Change something without a command, because nobody asks for it: a job cleans up. */
+  private static final List<String> JOBS =
+      List.of(
+          "RetainAssetsHandler",
+          "CleanUpScansHandler",
+          "RetainCanvasHandler",
+          "CleanUpExportsHandler");
+
+  /** Also when a class that it calls has the transaction, such as AssetTransitions. */
   private static boolean changesSomething(JavaMethod method) {
     return isUseCase(method)
-        && method
-            .tryGetAnnotationOfType(UseCaseTransaction.class)
-            .filter(it -> !it.readOnly())
-            .isPresent();
+        && !JOBS.contains(method.getOwner().getSimpleName())
+        && leadsToAChange(method);
+  }
+
+  private static boolean leadsToAChange(JavaMethod useCase) {
+    var seen = new HashSet<JavaCodeUnit>();
+    var open = new ArrayDeque<JavaCodeUnit>(List.of(useCase));
+    while (!open.isEmpty()) {
+      var method = open.pop();
+      if (!seen.add(method)) {
+        continue;
+      }
+      if (writes(method)) {
+        return true;
+      }
+      Stream.concat(
+              method.getMethodCallsFromSelf().stream(),
+              method.getMethodReferencesFromSelf().stream())
+          .map(it -> it.getTarget())
+          .filter(it -> it.getOwner().getPackageName().equals(useCase.getOwner().getPackageName()))
+          .forEach(it -> it.resolveMember().ifPresent(open::add));
+    }
+    return false;
+  }
+
+  private static boolean writes(JavaCodeUnit method) {
+    return method
+        .tryGetAnnotationOfType(UseCaseTransaction.class)
+        .filter(it -> !it.readOnly())
+        .isPresent();
+  }
+
+  @Test
+  void everyListedJobStillChangesSomething() {
+    assertThat(JOBS)
+        .allSatisfy(job ->
+            assertThat(
+                    CLASSES.stream()
+                        .filter(it -> it.getSimpleName().equals(job))
+                        .flatMap(it -> it.getMethods().stream()))
+                .anyMatch(LayerRulesTests::leadsToAChange));
   }
 
   private static boolean isCommand(JavaClass type) {
@@ -449,7 +495,7 @@ class LayerRulesTests {
       Map.of(
           "RetainAssetsHandler.expireStaleUploads",
           "the upload was completed in the meantime",
-          "RecordProcessingHandler.failStuckScans",
+          "CleanUpScansHandler.failStuckScans",
           "the result of the scan came in the meantime",
           "LocateFilesHandler.ownedBy",
           "a file without a thumbnail is a normal answer",

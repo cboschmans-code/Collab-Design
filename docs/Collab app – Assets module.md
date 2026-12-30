@@ -144,14 +144,19 @@ public sealed interface AssetError {
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `UploadAssets` | `requestUpload`, `confirmUpload` | `UploadAssetsHandler` |
+| `RequestUploadUseCase` | `RequestUpload`: announces a file and returns where to put it | `RequestUploadHandler` |
+| `ConfirmUploadUseCase` | `ConfirmUpload`: the file is there, so the scan can start | `ConfirmUploadHandler` |
+| `DeleteAssetUseCase` | `DeleteAsset` | `DeleteAssetHandler` |
+| `RecordProcessingResultUseCase` | `RecordProcessingResult`, from `AssetProcessed` | `RecordProcessingResultHandler` |
+| `CleanUpScans` | `failStuckScans`, for the scheduled job | `CleanUpScansHandler` |
 | `ReadAssets` | `get`, `getMany`, `downloadUrl`, `thumbnailUrl` | `ReadAssetsHandler` |
-| `DeleteAssets` | `delete` | `DeleteAssetsHandler` |
-| `RecordProcessing` | `applyResult(AssetProcessed)`, `failStuckScans` | `RecordProcessingHandler` |
 | `CheckAttachments` | Backs `AssetsApi.checkAttachable` and `find` | `CheckAttachmentsHandler` |
+| `LocateFiles` | Backs `StoredFiles` | `LocateFilesHandler` |
 | `RetainAssets` | Backs `AssetRetention` (purge, expire stale uploads) | `RetainAssetsHandler` |
 
-Results follow the shared contracts. Use cases fail with `AssetFailure` from `port/in`, which the application layer maps from `AssetError`. Commands return `Either<AssetFailure, Void>`; `requestUpload` returns `Either<AssetFailure, UploadTicket>` (asset id, URL, headers, expiry), `confirmUpload` returns `Either<AssetFailure, AssetView>`, and `get`, `downloadUrl` and `thumbnailUrl` return `Either<AssetFailure, T>` with what they read. `getMany` returns a plain list, because unreadable ids are omitted. Use cases that write carry `@UseCaseTransaction`, so a `Left` rolls back.
+What changes something takes a command, as in the shared contracts. The commands only check that the file name, content type, scan status and thumbnail keys are there; the size, the allowed characters and the quota are rules of the domain. So a request with a blank name gets a 400 before anyone looks at its size.
+
+Results follow the shared contracts. Use cases fail with `AssetFailure` from `port/in`, which the application layer maps from `AssetError`. Commands return `Either<AssetFailure, Void>`, except `RequestUpload`, which returns `Either<AssetFailure, UploadTicket>` (asset id, URL, headers, expiry), and `ConfirmUpload`, which returns `Either<AssetFailure, AssetView>`, and `get`, `downloadUrl` and `thumbnailUrl` return `Either<AssetFailure, T>` with what they read. `getMany` returns a plain list, because unreadable ids are omitted. Use cases that write carry `@UseCaseTransaction`, so a `Left` rolls back. The others that change an asset do it through `AssetTransitions`, which has the transaction: slow storage may not hold on to a database connection.
 
 `failStuckScans` and expiring stale uploads handle each asset in its own transaction, so one `Left` does not undo the rest of the batch.
 
@@ -306,7 +311,7 @@ Expected failures reach `adapter.in.web` as a `Left` and map to one problem-deta
 | `IllegalTransition` | 409 `ILLEGAL_ASSET_TRANSITION` |
 | `QuotaExceeded` | 413 `QUOTA_EXCEEDED` |
 
-An `InvalidInput` only reaches the web adapter inside `InvalidUpload`; on its own it maps to the same 400. The `AssetProcessed` listener logs a `Left` and acknowledges the message, because a retry would give the same answer. Only exceptions are retried.
+An `InvalidInput` only reaches the web adapter inside `InvalidUpload`; on its own it maps to the same 400. The `AssetProcessed` listener logs a `Left` and acknowledges the message, because a retry would give the same answer. Only exceptions are retried. A result that misses something goes to the dead-letter topic at once.
 
 | Situation | Behaviour |
 | --- | --- |

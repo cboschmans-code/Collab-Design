@@ -1,7 +1,7 @@
 package com.schippernaasttilde.collab.assets.application.service;
 
 import com.schippernaasttilde.collab.assets.application.port.in.AssetFailure;
-import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssets;
+import com.schippernaasttilde.collab.assets.application.port.in.DeleteAssetUseCase;
 import com.schippernaasttilde.collab.assets.application.port.out.OwnerAccess;
 import com.schippernaasttilde.collab.assets.application.port.out.WorkspaceMembership;
 import com.schippernaasttilde.collab.assets.domain.error.AssetError;
@@ -14,14 +14,14 @@ import com.schippernaasttilde.collab.assets.domain.repository.AssetRepository;
 import io.vavr.control.Either;
 import java.util.UUID;
 
-public class DeleteAssetsHandler implements DeleteAssets {
+public class DeleteAssetHandler implements DeleteAssetUseCase {
 
   private final AssetRepository assets;
   private final AssetTransitions transitions;
   private final OwnerAccess access;
   private final WorkspaceMembership membership;
 
-  public DeleteAssetsHandler(
+  public DeleteAssetHandler(
       AssetRepository assets,
       AssetTransitions transitions,
       OwnerAccess access,
@@ -33,14 +33,14 @@ public class DeleteAssetsHandler implements DeleteAssets {
   }
 
   @Override
-  public Either<AssetFailure, Void> delete(UUID userId, UUID assetId) {
-    var id = new AssetId(assetId);
+  public Either<AssetFailure, Void> handle(DeleteAsset command) {
+    var id = new AssetId(command.assetId());
     return assets
         .findById(id)
         .<Either<AssetError, Asset>>map(Either::right)
         .orElseGet(() -> Either.left(new AssetNotFound(id)))
-        .flatMap(asset -> permit(userId, asset))
-        .flatMap(asset -> transitions.delete(id, new UserId(userId)))
+        .flatMap(asset -> permit(command.userId(), asset))
+        .flatMap(asset -> transitions.delete(id, new UserId(command.userId())))
         .<Void>map(asset -> null)
         .mapLeft(AssetFailures::of);
   }
