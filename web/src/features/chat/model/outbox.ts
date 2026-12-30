@@ -100,6 +100,12 @@ export class Outbox {
     this.#next();
   }
 
+  /** The message itself came back, perhaps before its ack or instead of it. */
+  arrived(clientId: string) {
+    this.#measure(clientId);
+    this.remove(clientId);
+  }
+
   remove(clientId: string) {
     clearTimeout(this.#timers.get(clientId));
     this.#timers.delete(clientId);

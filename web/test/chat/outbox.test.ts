@@ -4,6 +4,9 @@ import { Outbox, outboxStorage } from "@/features/chat/model/outbox";
 import type { Ack } from "@/shared/realtime";
 import { CHANNEL } from "./samples";
 
+const measure = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/telemetry", () => ({ measure }));
+
 class FakeSocket {
   status = createStore(() => ({ online: true }));
   sent: { clientId: string; text: string }[] = [];
@@ -40,6 +43,7 @@ beforeEach(() => {
   socket = new FakeSocket();
   user = `user-${++users}`;
   done = [];
+  measure.mockClear();
 });
 
 test("sends in order, not too fast, and lets go after the ack", async () => {
@@ -79,6 +83,26 @@ test("fails without an ack or with an error, and retries with the same id", asyn
   expect(socket.ids()).toEqual(["1", "1"]);
   outbox.remove("1");
   expect(states(outbox)).toEqual([]);
+});
+
+test("measures each message once, whether the ack or the message comes back first", async () => {
+  const outbox = await open();
+  add(outbox, "1");
+  vi.advanceTimersByTime(40);
+  outbox.arrived("1");
+  expect(states(outbox)).toEqual([]);
+  expect(measure.mock.calls).toEqual([[{ name: "chat send", ms: 40 }]]);
+  socket.ack({ clientId: "1", messageId: "m1", createdAt: "" });
+  expect(measure).toHaveBeenCalledTimes(1);
+
+  add(outbox, "2");
+  vi.advanceTimersByTime(300);
+  socket.ack({ clientId: "2", messageId: "m2", createdAt: "" });
+  outbox.arrived("2");
+  expect(measure).toHaveBeenCalledTimes(2);
+
+  outbox.arrived("from another tab");
+  expect(measure).toHaveBeenCalledTimes(2);
 });
 
 test("waits a moment when it was too fast", async () => {

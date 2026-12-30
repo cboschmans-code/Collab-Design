@@ -229,6 +229,7 @@ class LiveChatTests {
     var topic = "/channels/" + channel;
     try (var client = connect(otherPort, grace)) {
       client.subscribe("/topic" + topic);
+      waitUntilHandled(client);
       var root = send(ada, "root", null);
       client.event("message.created");
       send(ada, "reply", root);
@@ -256,6 +257,7 @@ class LiveChatTests {
   @Test
   void hearsAboutChannelsJoinedWhileConnected() throws Exception {
     try (var client = connect(otherPort, grace)) {
+      waitUntilHandled(client);
       var added = channel("later", "PRIVATE", grace);
       assertThat(client.event("channel.member-joined").<String>read("$.data.channelId"))
           .isEqualTo(added.toString());
@@ -271,6 +273,9 @@ class LiveChatTests {
     try (var one = connect(otherPort, grace);
         var two = connect(otherPort, grace);
         var three = connect(otherPort, grace)) {
+      for (var tab : List.of(one, two, three)) {
+        waitUntilHandled(tab);
+      }
       var texts = new java.util.ArrayList<String>();
       for (int i = 0; i < 8; i++) {
         texts.add(send(ada, "text " + i, null).toString());
@@ -458,6 +463,7 @@ class LiveChatTests {
         .update();
     try (var client = connect(otherPort, grace)) {
       client.subscribe("/topic/channels/" + open);
+      waitUntilHandled(client);
       send(open, ada, "hi", null);
       client.event("message.created");
       client.event("channel.activity");
@@ -488,7 +494,7 @@ class LiveChatTests {
     try (var watcher = connect(otherPort, grace);
         var client = connect(port, ada)) {
       watcher.subscribe("/topic/workspaces/" + workspace + "/presence");
-      waitUntilHandled(watcher, 1);
+      waitUntilHandled(watcher);
       client.send("/app/presence", "{\"status\": \"online\"}");
       watcher.event("presence.changed");
 
@@ -503,7 +509,7 @@ class LiveChatTests {
           .update();
       join(other, grace);
       watcher.subscribe("/topic/workspaces/" + other + "/presence");
-      waitUntilHandled(watcher, 2);
+      waitUntilHandled(watcher);
       join(other, ada);
       client.send("/app/presence", "{\"status\": \"online\"}");
       assertThat(
@@ -562,7 +568,7 @@ class LiveChatTests {
   void tellsInOneEventWhoCameTogether() throws Exception {
     try (var watcher = connect(otherPort, grace)) {
       watcher.subscribe("/topic/workspaces/" + workspace + "/presence");
-      waitUntilHandled(watcher, 1);
+      waitUntilHandled(watcher);
       var colleagues = Stream.generate(this::member).limit(50).toList();
       colleagues.forEach(it -> presence.heartbeat(it, PresenceView.Status.ONLINE));
 
@@ -764,10 +770,13 @@ class LiveChatTests {
         .update();
   }
 
-  /** The frames of a client are handled in order, so a refusal means the earlier ones are done. */
-  private void waitUntilHandled(StompClient client, int refusals) throws Exception {
-    client.send(
-        "/app/channels/" + UUID.randomUUID() + "/messages", message(UUID.randomUUID(), "?"));
-    client.acks(refusals);
+  /**
+   * A subscription has no answer. But the frames of a client are handled in order, so when this
+   * message is refused, the subscriptions before it are there.
+   */
+  private void waitUntilHandled(StompClient client) throws Exception {
+    var id = UUID.randomUUID();
+    client.send("/app/channels/" + UUID.randomUUID() + "/messages", message(id, "?"));
+    ack(client, id);
   }
 }

@@ -33,7 +33,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           queryClient,
           me,
           isViewing: (id) => document.hasFocus() && useChatStore.getState().viewing === id,
-          onOwnMessage: (clientId) => outbox.remove(clientId),
+          onOwnMessage: (clientId) => outbox.arrived(clientId),
         }),
       ),
       socket.on("reconnected", () => fetchAgain(queryClient)),
