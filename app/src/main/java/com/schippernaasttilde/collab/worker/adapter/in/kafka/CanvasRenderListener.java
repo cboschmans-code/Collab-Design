@@ -1,9 +1,18 @@
 package com.schippernaasttilde.collab.worker.adapter.in.kafka;
 
+import static com.schippernaasttilde.collab.worker.adapter.in.kafka.Commands.complete;
+
 import com.schippernaasttilde.collab.events.CanvasUpdated;
 import com.schippernaasttilde.collab.events.ExportRequested;
-import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.RenderCanvas;
-import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.RenderCanvas.WantedExport;
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure.InvalidField;
+import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.GiveUpOnExportUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.GiveUpOnExportUseCase.GiveUpOnExport;
+import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.RenderExportUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.RenderExportUseCase.RenderExport;
+import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.ScheduleThumbnailUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.canvasrender.ScheduleThumbnailUseCase.ScheduleThumbnail;
+import io.vavr.collection.Seq;
+import io.vavr.control.Validation;
 import java.nio.charset.StandardCharsets;
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -23,10 +32,17 @@ class CanvasRenderListener {
 
   private static final String GROUP = "collab-worker-canvas";
 
-  private final RenderCanvas canvases;
+  private final ScheduleThumbnailUseCase scheduleThumbnail;
+  private final RenderExportUseCase renderExport;
+  private final GiveUpOnExportUseCase giveUpOnExport;
 
-  CanvasRenderListener(RenderCanvas canvases) {
-    this.canvases = canvases;
+  CanvasRenderListener(
+      ScheduleThumbnailUseCase scheduleThumbnail,
+      RenderExportUseCase renderExport,
+      GiveUpOnExportUseCase giveUpOnExport) {
+    this.scheduleThumbnail = scheduleThumbnail;
+    this.renderExport = renderExport;
+    this.giveUpOnExport = giveUpOnExport;
   }
 
   @KafkaListener(
@@ -42,8 +58,9 @@ class CanvasRenderListener {
     switch (message.value()) {
       // Version 0 is a new canvas. Its first drawing should not have to wait for a minute.
       case CanvasUpdated it when it.getSnapshotVersion() > 0 ->
-          canvases.onCanvasChanged(it.getHeader().getWorkspaceId(), it.getDocumentId());
-      case ExportRequested it -> canvases.export(export(it));
+          scheduleThumbnail.handle(
+              new ScheduleThumbnail(it.getHeader().getWorkspaceId(), it.getDocumentId()));
+      case ExportRequested it -> renderExport.handle(complete(export(it)));
       case null, default -> {
         // Changes nothing about how a canvas looks.
       }
@@ -57,19 +74,21 @@ class CanvasRenderListener {
       @Header(name = KafkaHeaders.DLT_ORIGINAL_CONSUMER_GROUP, required = false) byte[] group) {
     var ours = group != null && GROUP.equals(new String(group, StandardCharsets.UTF_8));
     if (ours && message.value() instanceof ExportRequested it) {
-      canvases.giveUp(export(it));
+      giveUpOnExport.handle(
+          new GiveUpOnExport(
+              it.getHeader().getWorkspaceId(), it.getExportId(), it.getDocumentId()));
     }
   }
 
-  private static WantedExport export(ExportRequested it) {
-    return new WantedExport(
+  private static Validation<Seq<InvalidField>, RenderExport> export(ExportRequested it) {
+    return RenderExport.validateThenCreate(
         it.getHeader().getWorkspaceId(),
         it.getExportId(),
         it.getDocumentId(),
         it.getSnapshotVersion(),
         switch (it.getFormat()) {
-          case png -> WantedExport.Format.PNG;
-          case pdf -> WantedExport.Format.PDF;
+          case png -> RenderExport.Format.PNG;
+          case pdf -> RenderExport.Format.PDF;
         },
         it.getPageId() == null ? null : it.getPageId().toString(),
         it.getScale(),

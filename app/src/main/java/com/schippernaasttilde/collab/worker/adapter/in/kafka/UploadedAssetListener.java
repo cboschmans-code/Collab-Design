@@ -1,10 +1,17 @@
 package com.schippernaasttilde.collab.worker.adapter.in.kafka;
 
+import static com.schippernaasttilde.collab.worker.adapter.in.kafka.Commands.complete;
+
 import com.schippernaasttilde.collab.events.AssetUploaded;
 import com.schippernaasttilde.collab.shared.kafka.PoisonRecordException;
 import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
-import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset;
-import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset.UploadedFile;
+import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure.InvalidField;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.GiveUpOnAssetUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.GiveUpOnAssetUseCase.GiveUpOnAsset;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAssetUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAssetUseCase.ProcessAsset;
+import io.vavr.collection.Seq;
+import io.vavr.control.Validation;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.apache.avro.specific.SpecificRecord;
@@ -22,10 +29,12 @@ class UploadedAssetListener {
 
   private static final String GROUP = "collab-worker-assets";
 
-  private final ProcessAsset assets;
+  private final ProcessAssetUseCase processAsset;
+  private final GiveUpOnAssetUseCase giveUpOnAsset;
 
-  UploadedAssetListener(ProcessAsset assets) {
-    this.assets = assets;
+  UploadedAssetListener(ProcessAssetUseCase processAsset, GiveUpOnAssetUseCase giveUpOnAsset) {
+    this.processAsset = processAsset;
+    this.giveUpOnAsset = giveUpOnAsset;
   }
 
   @KafkaListener(
@@ -39,8 +48,8 @@ class UploadedAssetListener {
       })
   void process(ConsumerRecord<String, SpecificRecord> message) {
     if (message.value() instanceof AssetUploaded it) {
-      assets
-          .process(file(it))
+      processAsset
+          .handle(complete(file(it)))
           .getOrElseThrow(failure ->
               switch (failure) {
                 case WorkerFailure.SourceObjectMissing(var key) ->
@@ -62,22 +71,23 @@ class UploadedAssetListener {
       @Header(name = KafkaHeaders.DLT_ORIGINAL_CONSUMER_GROUP, required = false) byte[] group) {
     var ours = group != null && GROUP.equals(new String(group, StandardCharsets.UTF_8));
     if (ours && message.value() instanceof AssetUploaded it) {
-      assets.giveUp(file(it));
+      giveUpOnAsset.handle(
+          new GiveUpOnAsset(it.getHeader().getWorkspaceId(), it.getAssetId(), it.getOwnerId()));
     }
   }
 
-  private static UploadedFile file(AssetUploaded it) {
+  private static Validation<Seq<InvalidField>, ProcessAsset> file(AssetUploaded it) {
     var actor = it.getHeader().getActorId();
-    return new UploadedFile(
+    return ProcessAsset.validateThenCreate(
         it.getHeader().getWorkspaceId(),
         it.getAssetId(),
         it.getOwnerId(),
         it.getObjectKey().toString(),
         it.getContentType().toString(),
         switch (it.getOwnerType()) {
-          case CHANNEL -> UploadedFile.Owner.CHANNEL;
-          case DOCUMENT -> UploadedFile.Owner.DOCUMENT;
-          case USER -> UploadedFile.Owner.USER;
+          case CHANNEL -> ProcessAsset.Owner.CHANNEL;
+          case DOCUMENT -> ProcessAsset.Owner.DOCUMENT;
+          case USER -> ProcessAsset.Owner.USER;
         },
         it.getFileName().toString(),
         actor == null ? null : UUID.fromString(actor.toString()),

@@ -116,7 +116,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - To call another module, define a port in `application/port/out` and an adapter in `adapter/out/modules`. Never import the other module's API in the application layer.
 - Every interface in `application/port/in` has `@UseCase`, and one class implements it, named after it: `QueryChatHandler` for `QueryChat`. `LayerRulesTests` checks both.
 - Handlers make aggregates only through a class like `MessageFactory` in `domain/factory`, which gets what it needs injected (id, clock, policy) and calls the factory method on the aggregate. It has no business rules and no Spring annotation: the `config` class imports it. It never sees a port; `TokenCipher` shows what to do instead. `LayerRulesTests` checks who calls.
-- In `auth`, `messaging`, `canvas` and `assets`, whatever changes something takes a command, such as `SendMessage` in `SendMessageUseCase`, and `SendMessageHandler` handles only that one. What handlers share is in a class of its own, such as `MessageTexts`. A command’s `validateThenCreate` checks only that everything is there (`Input`); limits and formats belong in the domain. Handlers do not validate. `worker` follows; add it to the two lists in `LayerRulesTests` then. Cleanup jobs take no command; `JOBS` there names them. A command with a token or cookie must hide it in `toString`.
+- Whatever changes something takes a command, such as `SendMessage` in `SendMessageUseCase`, and `SendMessageHandler` handles only that one. What handlers share is in a class of its own, such as `MessageTexts`. A command’s `validateThenCreate` checks only that everything is there (`Input`); limits and formats belong in the domain. Handlers do not validate. `LayerRulesTests` checks this. Jobs take no command, nor does what only changes a cache or presence: `JOBS` and `ONLY_PASSING` there name them. A command with a token or cookie must hide it in `toString`.
 - REST is OpenAPI-first: edit `contracts/openapi/<module>.yaml`, then implement the generated interface.
 
 ### What the scaffold enforces
@@ -145,7 +145,7 @@ Hexagonal, with DDD building blocks. The full layer table is in the shared contr
 - The worker has one sub-package per capability below `application/port/{in,out}`, `application/service` and `domain/{model,service}`. Each needs its own `package-info.java` with the jMolecules role.
 - An event that arrives late or is replayed may not bring back what was deleted: `SearchIndex.remove` remembers the id, and `upsert` checks it. Keep that when adding a kind of search entry.
 - The search query must keep `plan_cache_mode = force_custom_plan`. Without it, searches get many times slower after a few calls on the same connection. `SearchTests` checks the speed.
-- `NotifyHandler` records an event as processed last, not in the transaction of its rows: a crash in between must not lose the pushes.
+- `NotificationDelivery` records an event as processed last, not in the transaction of its rows: a crash in between must not lose the pushes.
 - Pushes show on lock screens: `PushPolicy.title` has no message text, names of people or document titles. The worker calls the endpoints that browsers register, so only hosts in `PUSH_SERVICE_HOSTS` are accepted.
 - `POST /actuator/dlt/<topic>/replay` on the worker's management port sends dead letters to their topic again.
 - Worker jobs report failures with `WorkerMetrics.measure`. Add a new job name to the list in `MicrometerWorkerMetrics`, or its first failure raises no alert.

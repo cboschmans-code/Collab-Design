@@ -1,7 +1,8 @@
 package com.schippernaasttilde.collab.worker.application.service.push;
 
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
-import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPush;
+import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPushUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPushUseCase.DeliverPush;
 import com.schippernaasttilde.collab.worker.application.port.out.UserDirectory;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushGateway;
@@ -20,7 +21,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class DeliverPushHandler implements DeliverPush {
+public class DeliverPushHandler implements DeliverPushUseCase {
 
   private static final Logger LOG = LoggerFactory.getLogger(DeliverPushHandler.class);
 
@@ -53,11 +54,11 @@ public class DeliverPushHandler implements DeliverPush {
   }
 
   @Override
-  public void deliver(RequestedPush push) {
+  public void handle(DeliverPush push) {
     jobs.run("push", () -> sendAll(push));
   }
 
-  private void sendAll(RequestedPush push) {
+  private void sendAll(DeliverPush push) {
     var now = clock.instant();
     if (PushPolicy.isTooLate(push.requestedAt(), now)) {
       metrics.result("expired");
@@ -90,7 +91,7 @@ public class DeliverPushHandler implements DeliverPush {
   }
 
   /** False when it has to be tried again. */
-  private boolean send(RequestedPush push, PushSubscription to) {
+  private boolean send(DeliverPush push, PushSubscription to) {
     var result =
         gateway.send(
             PushSubscriptionRecordMapper.toRecord(to),

@@ -16,6 +16,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -362,9 +363,8 @@ class LayerRulesTests {
     return useCase.getSimpleName().replaceFirst("UseCase$", "") + "Handler";
   }
 
-  /** Modules join this list when their use cases take commands. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging", "canvas", "assets", "auth"})
+  @ValueSource(strings = {"messaging", "canvas", "assets", "auth", "worker"})
   void changesComeInAsCommands(String name) {
     methods()
         .that()
@@ -390,7 +390,7 @@ class LayerRulesTests {
 
     var commands =
         CLASSES.stream()
-            .filter(it -> it.getPackageName().equals(ROOT + name + ".application.service"))
+            .filter(it -> it.getPackageName().startsWith(ROOT + name + ".application.service"))
             .flatMap(it -> it.getMethods().stream())
             .filter(LayerRulesTests::changesSomething)
             .map(it -> it.getRawParameterTypes().getFirst())
@@ -415,7 +415,11 @@ class LayerRulesTests {
           "StartLogin",
           "a new browser has no cookie, and without a path people go to the home page",
           "Logout",
-          "it also succeeds without a session");
+          "it also succeeds without a session",
+          "IndexMessage",
+          "a message with only files has no text",
+          "IndexEditedMessage",
+          "a message with only files has no text");
 
   @Test
   void everyListedCommandStillRequiresNothing() {
@@ -429,7 +433,7 @@ class LayerRulesTests {
 
   /** They pass on what a command or the domain refuses. */
   @ParameterizedTest
-  @ValueSource(strings = {"messaging", "canvas", "assets", "auth"})
+  @ValueSource(strings = {"messaging", "canvas", "assets", "auth", "worker"})
   void handlersDoNotValidate(String name) {
     noClasses()
         .that()
@@ -451,12 +455,26 @@ class LayerRulesTests {
           "CleanUpScansHandler",
           "RetainCanvasHandler",
           "CleanUpExportsHandler",
-          "RetainWorkspacesHandler");
+          "RetainWorkspacesHandler",
+          "PurgeMessagesHandler",
+          "MakeNextThumbnailHandler",
+          "RunRetentionHandler");
+
+  /** Only change what may be lost, and why that needs no command. */
+  private static final Map<String, String> ONLY_PASSING =
+      Map.of(
+          "CheckChannelAccessHandler",
+          "it remembers in a cache who may read what",
+          "ResolveAccessHandler",
+          "it remembers in a cache who may read what",
+          "TrackPresenceHandler",
+          "who is there or typing is forgotten within a minute");
 
   /** Also when a class that it calls has the transaction, such as AssetTransitions. */
   private static boolean changesSomething(JavaMethod method) {
     return isUseCase(method)
         && !JOBS.contains(method.getOwner().getSimpleName())
+        && !ONLY_PASSING.containsKey(method.getOwner().getSimpleName())
         && (isNamedAsAChange(method) || leadsToAChange(method));
   }
 
@@ -494,15 +512,24 @@ class LayerRulesTests {
         || method.getMethodCallsFromSelf().stream().anyMatch(LayerRulesTests::isSaved);
   }
 
-  /** Not everything is in the database: sessions are in Redis, without a transaction. */
-  private static boolean isSaved(JavaAccess<?> call) {
-    return call.getTargetOwner().getPackageName().endsWith(".domain.repository")
-        && (call.getName().startsWith("save") || call.getName().startsWith("delete"));
+  /**
+   * Not everything needs a transaction: sessions are in Redis, and the worker sends its results to
+   * Kafka. What a port or a repository returns nothing for, it does for its effect.
+   */
+  private static boolean isSaved(JavaMethodCall call) {
+    var owner = call.getTargetOwner();
+    var isPort = owner.getPackageName().contains(".application.port.out");
+    var isRepository = owner.getPackageName().endsWith(".domain.repository");
+    return isRepository
+            && (call.getName().startsWith("save") || call.getName().startsWith("delete"))
+        || (isPort || isRepository)
+            && call.getTarget().getRawReturnType().isEquivalentTo(void.class)
+            && !owner.getSimpleName().endsWith("Metrics");
   }
 
   @Test
-  void everyListedJobStillChangesSomething() {
-    assertThat(JOBS)
+  void everyListedHandlerStillChangesSomething() {
+    assertThat(Stream.concat(JOBS.stream(), ONLY_PASSING.keySet().stream()))
         .allSatisfy(job ->
             assertThat(
                     CLASSES.stream()

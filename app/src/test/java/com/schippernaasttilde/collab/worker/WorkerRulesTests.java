@@ -14,8 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure.SourceObjectMissing;
-import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset.UploadedFile;
-import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAssetUseCase.ProcessAsset;
 import com.schippernaasttilde.collab.worker.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
@@ -33,6 +32,7 @@ import com.schippernaasttilde.collab.worker.application.port.out.retention.OwnRe
 import com.schippernaasttilde.collab.worker.application.port.out.retention.Workspaces;
 import com.schippernaasttilde.collab.worker.application.service.assetprocessing.ProcessAssetHandler;
 import com.schippernaasttilde.collab.worker.application.service.retention.RunRetentionHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.FileIndexing;
 import com.schippernaasttilde.collab.worker.domain.service.retention.RetentionSchedule;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -59,7 +59,7 @@ class WorkerRulesTests {
   private final ContentTypeDetector types = mock();
   private final Thumbnailer thumbnailer = mock();
   private final JobResultPublisher results = mock();
-  private final IndexContent index = mock();
+  private final FileIndexing index = mock();
   private final ScratchSpace.Scratch scratch = mock();
 
   private final ModuleRetention modules = mock();
@@ -68,14 +68,14 @@ class WorkerRulesTests {
   private final AuditTrail audit = mock();
 
   private final UUID workspace = UUID.randomUUID();
-  private final UploadedFile file =
-      new UploadedFile(
+  private final ProcessAsset file =
+      new ProcessAsset(
           workspace,
           UUID.randomUUID(),
           UUID.randomUUID(),
           "the/key",
           "image/png",
-          UploadedFile.Owner.CHANNEL,
+          ProcessAsset.Owner.CHANNEL,
           "plan.png",
           UUID.randomUUID(),
           NOW);
@@ -105,7 +105,7 @@ class WorkerRulesTests {
   void reportsAnInfectionBeforeItDeletesTheFile() {
     when(scanner.scan(any())).thenReturn(ScanVerdict.INFECTED);
 
-    assertThat(assets.process(file).isRight()).isTrue();
+    assertThat(assets.handle(file).isRight()).isTrue();
 
     var order = inOrder(results, objects);
     order.verify(results).publish(argThat(it -> it.outcome() == Outcome.INFECTED));
@@ -117,12 +117,12 @@ class WorkerRulesTests {
   @Test
   void neverCallsAFileCleanWithoutAScan() {
     when(scanner.scan(any())).thenThrow(new IllegalStateException("no answer"));
-    assertThatThrownBy(() -> assets.process(file)).hasMessage("no answer");
+    assertThatThrownBy(() -> assets.handle(file)).hasMessage("no answer");
     verifyNoInteractions(results);
     verify(scratch).close();
 
     when(objects.download(any(), any())).thenReturn(Optional.empty());
-    assertThat(assets.process(file).getLeft()).isEqualTo(new SourceObjectMissing("the/key"));
+    assertThat(assets.handle(file).getLeft()).isEqualTo(new SourceObjectMissing("the/key"));
     verifyNoInteractions(results);
   }
 
@@ -133,7 +133,7 @@ class WorkerRulesTests {
         .thenReturn(new DetectedType("image/png", Optional.of("image/png")));
     when(thumbnailer.sizeOf(any())).thenReturn(Optional.of(new Size(50_001, 1_000)));
 
-    assets.process(file);
+    assets.handle(file);
 
     verify(thumbnailer, never()).shrink(any(), org.mockito.ArgumentMatchers.anyInt(), any());
     verify(results)

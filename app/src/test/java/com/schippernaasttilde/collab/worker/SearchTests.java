@@ -263,6 +263,10 @@ class SearchTests {
             "{}", "{\"ids\": []}", "{\"ids\": [null]}", read.replace("}", ", \"all\": true}"))) {
       assertThat(send(ada, "/api/v1/notifications/read", it)).as(it).hasStatus(400);
     }
+    assertThat(send(ada, "/api/v1/notifications/read", "{\"ids\": [null]}"))
+        .bodyJson()
+        .extractingPath("$.errors[0].code")
+        .isEqualTo("INVALID_NOTIFICATIONS");
   }
 
   @Test
@@ -316,6 +320,14 @@ class SearchTests {
         .bodyJson()
         .extractingPath("$.errors[0].code")
         .isEqualTo("INVALID_PUSH_SUBSCRIPTION");
+    for (var it :
+        List.of(send(ada, path, body.formatted(" ", key)), delete(ada, path + "?endpoint="))) {
+      assertThat(it)
+          .hasStatus(400)
+          .bodyJson()
+          .extractingPath("$.errors[0].code")
+          .isEqualTo("INVALID_PUSH_SUBSCRIPTION");
+    }
   }
 
   private int browsers(UUID user) {

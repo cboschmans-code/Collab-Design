@@ -1,10 +1,13 @@
 package com.schippernaasttilde.collab.worker.adapter.in.kafka;
 
-import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.PostedComment;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.PostedMessage;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.SharedDocument;
-import java.util.Set;
+import static com.schippernaasttilde.collab.worker.adapter.in.kafka.Commands.complete;
+
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutCommentUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutCommentUseCase.NotifyAboutComment;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutMessageUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutMessageUseCase.NotifyAboutMessage;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutSharedDocumentUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutSharedDocumentUseCase.NotifyAboutSharedDocument;
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.context.annotation.Profile;
@@ -15,10 +18,17 @@ import org.springframework.stereotype.Component;
 @Profile("worker")
 class NotifyListener {
 
-  private final Notify notify;
+  private final NotifyAboutMessageUseCase aboutMessage;
+  private final NotifyAboutSharedDocumentUseCase aboutSharedDocument;
+  private final NotifyAboutCommentUseCase aboutComment;
 
-  NotifyListener(Notify notify) {
-    this.notify = notify;
+  NotifyListener(
+      NotifyAboutMessageUseCase aboutMessage,
+      NotifyAboutSharedDocumentUseCase aboutSharedDocument,
+      NotifyAboutCommentUseCase aboutComment) {
+    this.aboutMessage = aboutMessage;
+    this.aboutSharedDocument = aboutSharedDocument;
+    this.aboutComment = aboutComment;
   }
 
   @KafkaListener(
@@ -28,41 +38,44 @@ class NotifyListener {
   void tell(ConsumerRecord<String, SpecificRecord> message) {
     switch (message.value()) {
       case com.schippernaasttilde.collab.events.MessageCreated it ->
-          notify.onMessageCreated(
-              new PostedMessage(
-                  it.getHeader().getEventId(),
-                  it.getHeader().getOccurredAt(),
-                  it.getHeader().getWorkspaceId(),
-                  it.getMessageId(),
-                  it.getChannelId(),
-                  it.getThreadRootId(),
-                  it.getAuthorId(),
-                  it.getText().toString(),
-                  Set.copyOf(it.getMentionedUserIds()),
-                  Set.copyOf(it.getNotifyUserIds())));
+          aboutMessage.handle(
+              complete(
+                  NotifyAboutMessage.validateThenCreate(
+                      it.getHeader().getEventId(),
+                      it.getHeader().getOccurredAt(),
+                      it.getHeader().getWorkspaceId(),
+                      it.getMessageId(),
+                      it.getChannelId(),
+                      it.getThreadRootId(),
+                      it.getAuthorId(),
+                      it.getText().toString(),
+                      it.getMentionedUserIds(),
+                      it.getNotifyUserIds())));
       case com.schippernaasttilde.collab.events.DocumentShared it ->
-          notify.onDocumentShared(
-              new SharedDocument(
-                  it.getHeader().getEventId(),
-                  it.getHeader().getOccurredAt(),
-                  it.getHeader().getWorkspaceId(),
-                  it.getDocumentId(),
-                  it.getTitle().toString(),
-                  it.getSharedBy(),
-                  Set.copyOf(it.getNewUserIds())));
+          aboutSharedDocument.handle(
+              complete(
+                  NotifyAboutSharedDocument.validateThenCreate(
+                      it.getHeader().getEventId(),
+                      it.getHeader().getOccurredAt(),
+                      it.getHeader().getWorkspaceId(),
+                      it.getDocumentId(),
+                      it.getTitle().toString(),
+                      it.getSharedBy(),
+                      it.getNewUserIds())));
       case com.schippernaasttilde.collab.events.CommentCreated it ->
-          notify.onCommentCreated(
-              new PostedComment(
-                  it.getHeader().getEventId(),
-                  it.getHeader().getOccurredAt(),
-                  it.getHeader().getWorkspaceId(),
-                  it.getDocumentId(),
-                  it.getTitle().toString(),
-                  it.getThreadId(),
-                  it.getAuthorId(),
-                  it.getText().toString(),
-                  Set.copyOf(it.getMentionedUserIds()),
-                  Set.copyOf(it.getNotifyUserIds())));
+          aboutComment.handle(
+              complete(
+                  NotifyAboutComment.validateThenCreate(
+                      it.getHeader().getEventId(),
+                      it.getHeader().getOccurredAt(),
+                      it.getHeader().getWorkspaceId(),
+                      it.getDocumentId(),
+                      it.getTitle().toString(),
+                      it.getThreadId(),
+                      it.getAuthorId(),
+                      it.getText().toString(),
+                      it.getMentionedUserIds(),
+                      it.getNotifyUserIds())));
       default -> {
         // Nobody hears about it.
       }

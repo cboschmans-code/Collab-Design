@@ -1,11 +1,21 @@
 package com.schippernaasttilde.collab.worker.adapter.in.web;
 
+import static com.schippernaasttilde.collab.worker.adapter.in.web.WorkerProblems.valid;
+
 import com.schippernaasttilde.collab.shared.security.CurrentUser;
 import com.schippernaasttilde.collab.shared.web.Cursors;
 import com.schippernaasttilde.collab.shared.web.Problems;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.ManageNotifications;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.ManageNotifications.Browser;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.ManageNotifications.Settings;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.AddBrowserUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.AddBrowserUseCase.AddBrowser;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.ChangeNotificationSettingsUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.ChangeNotificationSettingsUseCase.ChangeNotificationSettings;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.MarkAllNotificationsReadUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.MarkAllNotificationsReadUseCase.MarkAllNotificationsRead;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.MarkNotificationsReadUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.MarkNotificationsReadUseCase.MarkNotificationsRead;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.QueryNotifications;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.RemoveBrowserUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.RemoveBrowserUseCase.RemoveBrowser;
 import com.schippernaasttilde.collab.worker.application.view.NotificationPosition;
 import com.schippernaasttilde.collab.worker.application.view.NotificationView;
 import com.schippernaasttilde.collab.worker.config.PushProperties;
@@ -27,7 +37,12 @@ class NotificationsController
 
   private static final int MAX_USER_AGENT = 500;
 
-  private final ManageNotifications notifications;
+  private final MarkNotificationsReadUseCase markRead;
+  private final MarkAllNotificationsReadUseCase markAllRead;
+  private final ChangeNotificationSettingsUseCase changeSettings;
+  private final AddBrowserUseCase addBrowser;
+  private final RemoveBrowserUseCase removeBrowser;
+  private final QueryNotifications notifications;
   private final String vapidPublicKey;
   private final HttpServletRequest request;
 
@@ -35,7 +50,19 @@ class NotificationsController
    * @param request stands for the current one
    */
   NotificationsController(
-      ManageNotifications notifications, PushProperties push, HttpServletRequest request) {
+      MarkNotificationsReadUseCase markRead,
+      MarkAllNotificationsReadUseCase markAllRead,
+      ChangeNotificationSettingsUseCase changeSettings,
+      AddBrowserUseCase addBrowser,
+      RemoveBrowserUseCase removeBrowser,
+      QueryNotifications notifications,
+      PushProperties push,
+      HttpServletRequest request) {
+    this.markRead = markRead;
+    this.markAllRead = markAllRead;
+    this.changeSettings = changeSettings;
+    this.addBrowser = addBrowser;
+    this.removeBrowser = removeBrowser;
     this.notifications = notifications;
     this.vapidPublicKey = push.publicKey();
     this.request = request;
@@ -82,14 +109,16 @@ class NotificationsController
       com.schippernaasttilde.contracts.worker.model.ReadNotifications body) {
     var ids = body.getIds() == null ? List.<UUID>of() : body.getIds();
     var all = Boolean.TRUE.equals(body.getAll());
-    if (all != ids.isEmpty() || ids.stream().anyMatch(java.util.Objects::isNull)) {
+    if (all != ids.isEmpty()) {
       throw new ErrorResponseException(
           HttpStatus.BAD_REQUEST, Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST"), null);
     }
     if (all) {
-      notifications.markAllRead(CurrentUser.get().id());
+      markAllRead.handle(new MarkAllNotificationsRead(CurrentUser.get().id()));
     } else {
-      notifications.markRead(CurrentUser.get().id(), ids);
+      markRead.handle(
+          valid(MarkNotificationsRead.validateThenCreate(CurrentUser.get().id(), ids))
+              .getOrElseThrow(WorkerProblems::exception));
     }
     return ResponseEntity.noContent().build();
   }
@@ -107,10 +136,13 @@ class NotificationsController
   @Override
   public ResponseEntity<Void> updateNotificationSettings(
       com.schippernaasttilde.contracts.worker.model.NotificationSettings body) {
-    notifications
-        .changeSettings(
-            CurrentUser.get().id(),
-            new Settings(body.getPushEnabled(), time(body.getQuietFrom()), time(body.getQuietTo())))
+    changeSettings
+        .handle(
+            new ChangeNotificationSettings(
+                CurrentUser.get().id(),
+                body.getPushEnabled(),
+                time(body.getQuietFrom()),
+                time(body.getQuietTo())))
         .getOrElseThrow(WorkerProblems::exception);
     return ResponseEntity.noContent().build();
   }
@@ -123,23 +155,25 @@ class NotificationsController
   public ResponseEntity<Void> addPushSubscription(
       com.schippernaasttilde.contracts.worker.model.PushSubscription body) {
     var userAgent = request.getHeader("User-Agent");
-    notifications
-        .addBrowser(
-            CurrentUser.get().id(),
-            new Browser(
+    valid(
+            AddBrowser.validateThenCreate(
+                CurrentUser.get().id(),
                 body.getEndpoint(),
                 body.getKeys().getP256dh(),
                 body.getKeys().getAuth(),
                 userAgent == null
                     ? null
                     : userAgent.substring(0, Math.min(userAgent.length(), MAX_USER_AGENT))))
+        .flatMap(addBrowser::handle)
         .getOrElseThrow(WorkerProblems::exception);
     return ResponseEntity.noContent().build();
   }
 
   @Override
   public ResponseEntity<Void> removePushSubscription(String endpoint) {
-    notifications.removeBrowser(CurrentUser.get().id(), endpoint);
+    removeBrowser.handle(
+        valid(RemoveBrowser.validateThenCreate(CurrentUser.get().id(), endpoint))
+            .getOrElseThrow(WorkerProblems::exception));
     return ResponseEntity.noContent().build();
   }
 

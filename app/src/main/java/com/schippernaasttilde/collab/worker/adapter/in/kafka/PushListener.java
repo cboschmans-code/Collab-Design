@@ -1,7 +1,9 @@
 package com.schippernaasttilde.collab.worker.adapter.in.kafka;
 
-import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPush;
-import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPush.RequestedPush;
+import static com.schippernaasttilde.collab.worker.adapter.in.kafka.Commands.complete;
+
+import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPushUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPushUseCase.DeliverPush;
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.context.annotation.Profile;
@@ -12,10 +14,10 @@ import org.springframework.stereotype.Component;
 @Profile("worker")
 class PushListener {
 
-  private final DeliverPush pushes;
+  private final DeliverPushUseCase deliverPush;
 
-  PushListener(DeliverPush pushes) {
-    this.pushes = pushes;
+  PushListener(DeliverPushUseCase deliverPush) {
+    this.deliverPush = deliverPush;
   }
 
   /** A few at a time: each can wait for several push services. */
@@ -30,16 +32,17 @@ class PushListener {
       })
   void push(ConsumerRecord<String, SpecificRecord> message) {
     if (message.value() instanceof com.schippernaasttilde.collab.events.NotificationRequested it) {
-      pushes.deliver(
-          new RequestedPush(
-              it.getNotificationId(),
-              it.getUserId(),
-              it.getContainerId(),
-              it.getKind() == com.schippernaasttilde.collab.events.NotificationKind.DM,
-              it.getTitle().toString(),
-              it.getBody().toString(),
-              it.getLink().toString(),
-              it.getHeader().getOccurredAt()));
+      deliverPush.handle(
+          complete(
+              DeliverPush.validateThenCreate(
+                  it.getNotificationId(),
+                  it.getUserId(),
+                  it.getContainerId(),
+                  it.getKind() == com.schippernaasttilde.collab.events.NotificationKind.DM,
+                  it.getTitle().toString(),
+                  it.getBody().toString(),
+                  it.getLink().toString(),
+                  it.getHeader().getOccurredAt())));
     }
   }
 }

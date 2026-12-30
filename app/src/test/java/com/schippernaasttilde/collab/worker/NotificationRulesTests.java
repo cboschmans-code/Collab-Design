@@ -17,8 +17,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.schippernaasttilde.collab.shared.domain.DependencyUnavailable;
-import com.schippernaasttilde.collab.worker.application.port.in.notify.Notify.PostedMessage;
-import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPush.RequestedPush;
+import com.schippernaasttilde.collab.worker.application.port.in.notify.NotifyAboutMessageUseCase.NotifyAboutMessage;
+import com.schippernaasttilde.collab.worker.application.port.in.push.DeliverPushUseCase.DeliverPush;
 import com.schippernaasttilde.collab.worker.application.port.out.UserDirectory;
 import com.schippernaasttilde.collab.worker.application.port.out.UserDirectory.Person;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
@@ -33,7 +33,8 @@ import com.schippernaasttilde.collab.worker.application.port.out.push.PushGatewa
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushSubscriptionRecord;
 import com.schippernaasttilde.collab.worker.application.port.out.push.PushThrottle;
-import com.schippernaasttilde.collab.worker.application.service.notify.NotifyHandler;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotificationDelivery;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifyAboutMessageHandler;
 import com.schippernaasttilde.collab.worker.application.service.push.DeliverPushHandler;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.InvalidInput.InvalidPushSubscription;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.InvalidInput.InvalidQuietHours;
@@ -88,19 +89,13 @@ class NotificationRulesTests {
   private final LiveNotifier live = mock();
   private final NotificationRequestPublisher requests = mock();
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-  private final NotifyHandler notifier =
-      new NotifyHandler(
-          processed,
-          notifications,
+  private final NotifyAboutMessageHandler notifier =
+      new NotifyAboutMessageHandler(
           workspaces,
           channels,
           users,
-          presence,
-          live,
-          requests,
-          jobs,
-          UUID::randomUUID,
-          clock);
+          new NotificationDelivery(processed, notifications, presence, live, requests, jobs, clock),
+          UUID::randomUUID);
 
   private final PushSubscriptionRepository subscriptions = mock();
   private final NotificationSettingsRepository settings = mock();
@@ -113,8 +108,8 @@ class NotificationRulesTests {
 
   private final PushSubscription phone = browser("phone");
   private final PushSubscription laptop = browser("laptop");
-  private final RequestedPush push =
-      new RequestedPush(UUID.randomUUID(), grace, channel, false, "t", "", "/l", NOW);
+  private final DeliverPush push =
+      new DeliverPush(UUID.randomUUID(), grace, channel, false, "t", "", "/l", NOW);
 
   @BeforeEach
   void prepare() {
@@ -293,8 +288,8 @@ class NotificationRulesTests {
 
   // The notifier
 
-  private PostedMessage message(Set<UUID> audience) {
-    return new PostedMessage(
+  private NotifyAboutMessage message(Set<UUID> audience) {
+    return new NotifyAboutMessage(
         UUID.randomUUID(),
         NOW,
         workspace,
@@ -311,7 +306,7 @@ class NotificationRulesTests {
   void recordsAnEventOnlyWhenEverythingIsSent() {
     var message = message(Set.of(grace, linus));
 
-    notifier.onMessageCreated(message);
+    notifier.handle(message);
 
     var order = inOrder(notifications, live, requests, processed);
     order.verify(notifications).saveAll(argThat(it -> it.size() == 2));
@@ -321,14 +316,13 @@ class NotificationRulesTests {
 
     doThrow(new DependencyUnavailable("Kafka", null)).when(requests).publish(any());
     var other = message(Set.of(grace));
-    assertThatThrownBy(() -> notifier.onMessageCreated(other))
-        .isInstanceOf(DependencyUnavailable.class);
+    assertThatThrownBy(() -> notifier.handle(other)).isInstanceOf(DependencyUnavailable.class);
     verify(processed, never()).add(any(), eq(other.eventId()), any());
   }
 
   @Test
   void neverPutsTheTextInAPush() {
-    notifier.onMessageCreated(message(Set.of(grace)));
+    notifier.handle(message(Set.of(grace)));
 
     verify(requests)
         .publish(
@@ -344,8 +338,8 @@ class NotificationRulesTests {
   @Test
   void doesNothingTwiceOrForNobody() {
     when(processed.contains(any(), any())).thenReturn(true);
-    notifier.onMessageCreated(message(Set.of(grace)));
-    notifier.onMessageCreated(message(Set.of()));
+    notifier.handle(message(Set.of(grace)));
+    notifier.handle(message(Set.of()));
     verifyNoInteractions(notifications, live, requests);
   }
 
@@ -355,14 +349,14 @@ class NotificationRulesTests {
   void triesOnlyTheBrowsersAgainThatDidNotAnswer() {
     when(gateway.send(to(laptop), any())).thenReturn(Result.UNAVAILABLE);
 
-    assertThatThrownBy(() -> pushes.deliver(push)).isInstanceOf(DependencyUnavailable.class);
+    assertThatThrownBy(() -> pushes.handle(push)).isInstanceOf(DependencyUnavailable.class);
 
     verify(throttle).delivered(push.notificationId(), phone.id());
     verify(throttle, never()).delivered(push.notificationId(), laptop.id());
 
     when(throttle.isDelivered(push.notificationId(), phone.id())).thenReturn(true);
     when(gateway.send(to(laptop), any())).thenReturn(Result.DELIVERED);
-    pushes.deliver(push);
+    pushes.handle(push);
     verify(gateway).send(to(phone), any());
   }
 
@@ -371,7 +365,7 @@ class NotificationRulesTests {
     when(gateway.send(to(phone), any())).thenReturn(Result.GONE);
     when(gateway.send(to(laptop), any())).thenReturn(Result.REFUSED);
 
-    pushes.deliver(push);
+    pushes.handle(push);
 
     verify(subscriptions).delete(grace, "phone");
     verify(subscriptions, never()).delete(grace, "laptop");
@@ -379,14 +373,14 @@ class NotificationRulesTests {
 
   @Test
   void keepsQuietWhenItShould() {
-    pushes.deliver(
-        new RequestedPush(
+    pushes.handle(
+        new DeliverPush(
             UUID.randomUUID(), grace, channel, true, "t", "", "/", NOW.minus(Duration.ofHours(2))));
     when(settings.find(grace)).thenReturn(Optional.of(settings("22:00", "07:00")));
-    pushes.deliver(push);
+    pushes.handle(push);
     when(settings.find(grace)).thenReturn(Optional.empty());
     when(throttle.claim(any(), any(), any())).thenReturn(false);
-    pushes.deliver(push);
+    pushes.handle(push);
 
     verifyNoInteractions(gateway);
     verify(results).result("expired");

@@ -87,16 +87,37 @@ The use cases return `WorkerFailure` from `application.port.in`, without domain 
 
 | Port | Use cases | Service |
 | --- | --- | --- |
-| `IndexContent` | `onMessageCreated/Edited/Deleted`, `onCanvasUpdated`, `onDocumentDeleted`, `onFileReady`, `onAssetDeleted` | `IndexContentHandler` |
+| `IndexMessageUseCase` | `IndexMessage`, from `MessageCreated` | `IndexMessageHandler` |
+| `IndexEditedMessageUseCase` | `IndexEditedMessage`, from `MessageEdited` | `IndexEditedMessageHandler` |
+| `IndexDocumentUseCase` | `IndexDocument`, from `CanvasUpdated` | `IndexDocumentHandler` |
+| `RemoveFromIndexUseCase` | `RemoveFromIndex`, from `MessageDeleted`, `DocumentDeleted`, `AssetDeleted` | `RemoveFromIndexHandler` |
+| `NotifyAboutMessageUseCase` | `NotifyAboutMessage`, from `MessageCreated` | `NotifyAboutMessageHandler` |
+| `NotifyAboutSharedDocumentUseCase` | `NotifyAboutSharedDocument`, from `DocumentShared` | `NotifyAboutSharedDocumentHandler` |
+| `NotifyAboutCommentUseCase` | `NotifyAboutComment`, from `CommentCreated` | `NotifyAboutCommentHandler` |
+| `DeliverPushUseCase` | `DeliverPush`, from `NotificationRequested` | `DeliverPushHandler` |
+| `ProcessAssetUseCase` | `ProcessAsset`, from `AssetUploaded` | `ProcessAssetHandler` |
+| `GiveUpOnAssetUseCase` | `GiveUpOnAsset`, from `AssetUploaded` on the dead-letter topic | `GiveUpOnAssetHandler` |
+| `ScheduleThumbnailUseCase` | `ScheduleThumbnail`, from `CanvasUpdated` | `ScheduleThumbnailHandler` |
+| `RenderExportUseCase` | `RenderExport`, from `ExportRequested` | `RenderExportHandler` |
+| `GiveUpOnExportUseCase` | `GiveUpOnExport`, from `ExportRequested` on the dead-letter topic | `GiveUpOnExportHandler` |
+| `MarkNotificationsReadUseCase` | `MarkNotificationsRead`, from the API | `MarkNotificationsReadHandler` |
+| `MarkAllNotificationsReadUseCase` | `MarkAllNotificationsRead`, from the API | `MarkAllNotificationsReadHandler` |
+| `ChangeNotificationSettingsUseCase` | `ChangeNotificationSettings`, from the API | `ChangeNotificationSettingsHandler` |
+| `AddBrowserUseCase` | `AddBrowser`, from the API | `AddBrowserHandler` |
+| `RemoveBrowserUseCase` | `RemoveBrowser`, from the API | `RemoveBrowserHandler` |
 | `SearchContent` | `search(user, workspace, query)` | `SearchContentHandler` |
-| `Notify` | `onMessageCreated`, `onDocumentShared` | `NotifyHandler` |
-| `DeliverPush` | `deliver(NotificationRequested)` | `DeliverPushHandler` |
-| `ManageNotifications` | List, mark read, settings, push subscriptions, VAPID key | `ManageNotificationsHandler` |
-| `ProcessAsset` | `process(AssetUploaded)` | `ProcessAssetHandler` |
-| `RenderCanvas` | `onCanvasChanged`, `makeNextThumbnail`, `export`, `giveUp` | `RenderCanvasHandler` |
+| `QueryNotifications` | `list`, `settings` | `QueryNotificationsHandler` |
+| `MakeNextThumbnail` | `makeNext`, a job | `MakeNextThumbnailHandler` |
 | `RunRetention` | `runDaily`, `runHourlyCleanup` | `RunRetentionHandler` |
 
 Results follow the shared contracts: jobs and commands return `Either<WorkerFailure, Void>`, except retention, indexing, notifying, push delivery and rendering, which have no failures that their caller has to know; `search` and the notification lists return `Either<WorkerFailure, T>`. An infected file is a `Right`: the scan did its work, and the result is published as `INFECTED`.
+
+What changes something takes a command, as in the shared contracts. Most commands come from an event:
+
+- An event that misses something, such as the title of a canvas, goes to the dead-letter topic at once, because a retry cannot help. `GiveUpOnAsset` and `GiveUpOnExport` need only ids, so an incomplete event still ends as `FAILED` and nobody keeps waiting.
+- A message with only files has no text, so the commands about messages accept that.
+- `AddBrowser` and `RemoveBrowser` leave the address and the keys of the browser out of `toString`: who has them can send it pushes.
+- The handlers share `NotificationDelivery` (saves, tells the clients, asks for pushes, and then records the event), `IndexedText`, and `PictureLinks`. `FileIndexing` is no use case: `ProcessAssetHandler` calls it after a scan.
 
 ### Outbound ports and adapters
 

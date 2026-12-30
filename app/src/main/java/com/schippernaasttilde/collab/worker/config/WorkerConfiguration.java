@@ -1,11 +1,24 @@
 package com.schippernaasttilde.collab.worker.config;
 
+import com.schippernaasttilde.collab.worker.application.service.assetprocessing.GiveUpOnAssetHandler;
 import com.schippernaasttilde.collab.worker.application.service.assetprocessing.ProcessAssetHandler;
-import com.schippernaasttilde.collab.worker.application.service.canvasrender.RenderCanvasHandler;
-import com.schippernaasttilde.collab.worker.application.service.notify.NotifyHandler;
+import com.schippernaasttilde.collab.worker.application.service.canvasrender.GiveUpOnExportHandler;
+import com.schippernaasttilde.collab.worker.application.service.canvasrender.MakeNextThumbnailHandler;
+import com.schippernaasttilde.collab.worker.application.service.canvasrender.PictureLinks;
+import com.schippernaasttilde.collab.worker.application.service.canvasrender.RenderExportHandler;
+import com.schippernaasttilde.collab.worker.application.service.canvasrender.ScheduleThumbnailHandler;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotificationDelivery;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifyAboutCommentHandler;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifyAboutMessageHandler;
+import com.schippernaasttilde.collab.worker.application.service.notify.NotifyAboutSharedDocumentHandler;
 import com.schippernaasttilde.collab.worker.application.service.push.DeliverPushHandler;
 import com.schippernaasttilde.collab.worker.application.service.retention.RunRetentionHandler;
-import com.schippernaasttilde.collab.worker.application.service.search.IndexContentHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.FileIndexing;
+import com.schippernaasttilde.collab.worker.application.service.search.IndexDocumentHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.IndexEditedMessageHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.IndexMessageHandler;
+import com.schippernaasttilde.collab.worker.application.service.search.IndexedText;
+import com.schippernaasttilde.collab.worker.application.service.search.RemoveFromIndexHandler;
 import com.schippernaasttilde.collab.worker.domain.service.retention.RetentionSchedule;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -21,10 +34,23 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 @EnableConfigurationProperties({WorkerProperties.class, PushProperties.class})
 @Import({
   ProcessAssetHandler.class,
-  IndexContentHandler.class,
-  NotifyHandler.class,
+  GiveUpOnAssetHandler.class,
+  IndexedText.class,
+  FileIndexing.class,
+  IndexMessageHandler.class,
+  IndexEditedMessageHandler.class,
+  IndexDocumentHandler.class,
+  RemoveFromIndexHandler.class,
+  NotificationDelivery.class,
+  NotifyAboutMessageHandler.class,
+  NotifyAboutSharedDocumentHandler.class,
+  NotifyAboutCommentHandler.class,
   DeliverPushHandler.class,
-  RenderCanvasHandler.class,
+  PictureLinks.class,
+  ScheduleThumbnailHandler.class,
+  MakeNextThumbnailHandler.class,
+  RenderExportHandler.class,
+  GiveUpOnExportHandler.class,
   RunRetentionHandler.class
 })
 class WorkerConfiguration {

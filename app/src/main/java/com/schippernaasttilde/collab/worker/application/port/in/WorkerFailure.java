@@ -17,6 +17,14 @@ public sealed interface WorkerFailure {
   enum InvalidField {
     QUIET_HOURS,
     PUSH_SUBSCRIPTION,
-    SEARCH_QUERY
+    SEARCH_QUERY,
+    NOTIFICATIONS,
+    MENTIONED,
+    AUDIENCE,
+    TITLE,
+    LINK,
+    OBJECT_KEY,
+    FILE_NAME,
+    PAGE
   }
 }

@@ -1,9 +1,8 @@
 package com.schippernaasttilde.collab.worker.application.service.assetprocessing;
 
 import com.schippernaasttilde.collab.worker.application.port.in.WorkerFailure;
-import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAsset;
-import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent;
-import com.schippernaasttilde.collab.worker.application.port.in.search.IndexContent.IndexedFile;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAssetUseCase;
+import com.schippernaasttilde.collab.worker.application.port.in.assetprocessing.ProcessAssetUseCase.ProcessAsset;
 import com.schippernaasttilde.collab.worker.application.port.out.ObjectStore;
 import com.schippernaasttilde.collab.worker.application.port.out.WorkerMetrics;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.ContentTypeDetector;
@@ -17,6 +16,8 @@ import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.Thumbnailer.Size;
 import com.schippernaasttilde.collab.worker.application.port.out.assetprocessing.VirusScanner;
 import com.schippernaasttilde.collab.worker.application.service.WorkerFailures;
+import com.schippernaasttilde.collab.worker.application.service.search.FileIndexing;
+import com.schippernaasttilde.collab.worker.application.service.search.FileIndexing.IndexedFile;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError;
 import com.schippernaasttilde.collab.worker.domain.error.WorkerError.SourceObjectMissing;
 import com.schippernaasttilde.collab.worker.domain.model.assetprocessing.ImageSize;
@@ -29,7 +30,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class ProcessAssetHandler implements ProcessAsset {
+public class ProcessAssetHandler implements ProcessAssetUseCase {
 
   private static final Logger LOG = LoggerFactory.getLogger(ProcessAssetHandler.class);
 
@@ -41,7 +42,7 @@ public class ProcessAssetHandler implements ProcessAsset {
   private final ContentTypeDetector types;
   private final Thumbnailer thumbnailer;
   private final JobResultPublisher results;
-  private final IndexContent index;
+  private final FileIndexing index;
   private final WorkerMetrics metrics;
 
   public ProcessAssetHandler(
@@ -51,7 +52,7 @@ public class ProcessAssetHandler implements ProcessAsset {
       ContentTypeDetector types,
       Thumbnailer thumbnailer,
       JobResultPublisher results,
-      IndexContent index,
+      FileIndexing index,
       WorkerMetrics metrics) {
     this.objects = objects;
     this.scratchSpace = scratchSpace;
@@ -64,7 +65,7 @@ public class ProcessAssetHandler implements ProcessAsset {
   }
 
   @Override
-  public Either<WorkerFailure, Void> process(UploadedFile file) {
+  public Either<WorkerFailure, Void> handle(ProcessAsset file) {
     return metrics
         .measure(
             "assets",
@@ -76,7 +77,7 @@ public class ProcessAssetHandler implements ProcessAsset {
         .mapLeft(WorkerFailures::of);
   }
 
-  private Either<WorkerError, Void> process(UploadedFile file, Scratch scratch) {
+  private Either<WorkerError, Void> process(ProcessAsset file, Scratch scratch) {
     var original = scratch.file("original");
     var sha256 = objects.download(file.objectKey(), original);
     if (sha256.isEmpty()) {
@@ -90,7 +91,7 @@ public class ProcessAssetHandler implements ProcessAsset {
   }
 
   /** Reports first: if deleting fails, a retry still finds the file and gives the same result. */
-  private void quarantine(UploadedFile file, Optional<String> sha256) {
+  private void quarantine(ProcessAsset file, Optional<String> sha256) {
     LOG.warn("Asset {} is infected", file.assetId());
     metrics.infected();
     results.publish(
@@ -98,7 +99,7 @@ public class ProcessAssetHandler implements ProcessAsset {
     objects.delete(List.of(file.objectKey()));
   }
 
-  private void accept(UploadedFile file, Optional<String> sha256, Path original, Scratch scratch) {
+  private void accept(ProcessAsset file, Optional<String> sha256, Path original, Scratch scratch) {
     var type = types.detect(original, file.contentType());
     var picture = picture(original, type, scratch);
     var thumbnails = picture.map(it -> thumbnails(file, it, scratch)).orElse(List.of());
@@ -110,13 +111,13 @@ public class ProcessAssetHandler implements ProcessAsset {
             picture.flatMap(Picture::size),
             sha256,
             type.conclusive()));
-    if (file.owner() != UploadedFile.Owner.USER) { // an avatar is in no channel or document
-      index.onFileReady(
+    if (file.owner() != ProcessAsset.Owner.USER) { // an avatar is in no channel or document
+      index.add(
           new IndexedFile(
               file.workspaceId(),
               file.assetId(),
               file.ownerId(),
-              file.owner() == UploadedFile.Owner.DOCUMENT,
+              file.owner() == ProcessAsset.Owner.DOCUMENT,
               file.uploadedBy(),
               file.fileName(),
               file.uploadedAt()));
@@ -137,7 +138,7 @@ public class ProcessAssetHandler implements ProcessAsset {
   }
 
   /** All of them or none. */
-  private List<String> thumbnails(UploadedFile file, Picture picture, Scratch scratch) {
+  private List<String> thumbnails(ProcessAsset file, Picture picture, Scratch scratch) {
     if (!picture.size().map(ProcessAssetHandler::isSmallEnough).orElse(true)) {
       return List.of();
     }
@@ -157,16 +158,8 @@ public class ProcessAssetHandler implements ProcessAsset {
     return ThumbnailPolicy.isSmallEnough(new ImageSize(size.width(), size.height()));
   }
 
-  @Override
-  public void giveUp(UploadedFile file) {
-    LOG.warn("Asset {} could not be scanned", file.assetId());
-    results.publish(
-        result(
-            file, Outcome.FAILED, List.of(), Optional.empty(), Optional.empty(), Optional.empty()));
-  }
-
   private static ProcessedAsset result(
-      UploadedFile file,
+      ProcessAsset file,
       Outcome outcome,
       List<String> thumbnails,
       Optional<Size> size,
